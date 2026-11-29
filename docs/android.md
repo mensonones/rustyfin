@@ -1,0 +1,130 @@
+# Rustyfin no Android (Servidor de Mídia no Smartphone)
+
+Este guia documenta o passo a passo para compilar, empacotar e rodar o **Rustyfin** nativamente em um smartphone Android (ARM64 / `aarch64`, testado no Galaxy S23 FE com Android 16) usando o projeto em [`packaging/android`](../packaging/android).
+
+---
+
+## 1. Arquitetura no Android
+
+Para rodar com desempenho nativo e sem ser encerrado pelo gerenciamento de energia do Android 15/16:
+
+1. **Binário nativo em `jniLibs` (`librustyfin.so`)**:
+   - No Android 10+, o SELinux bloqueia `execve()` em arquivos gravados na pasta de dados do app (`filesDir`).
+   - Empacotar o executável Rust como `app/src/main/jniLibs/arm64-v8a/librustyfin.so` com `packaging.jniLibs.useLegacyPackaging = true` e `android:extractNativeLibs="true"` faz o sistema extrair o binário para `applicationInfo.nativeLibraryDir` com permissão de execução.
+2. **Foreground Service (`mediaPlayback`) + Locks**:
+   - O `RustyfinService` usa `foregroundServiceType="mediaPlayback"` (que não sofre o limite de 6 horas imposto ao tipo `dataSync` no Android 15/16).
+   - Mantém `PowerManager.PARTIAL_WAKE_LOCK` e `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` para evitar queda de rede/CPU com a tela desligada.
+3. **Acesso direto ao armazenamento**:
+   - Com `MANAGE_EXTERNAL_STORAGE`, o binário Rust lê `/sdcard/...` diretamente via `std::fs`, `walkdir` e `inotify` sem passar por wrappers SAF lentos.
+   - Na UI (`MainActivity`), o botão **Escolher Pasta** usa `ActivityResultContracts.OpenDocumentTree()` e converte a URI (`primary:Pasta` → `/sdcard/Pasta`, volumes externos → `/storage/<id>/Pasta`).
+
+> **Nota sobre GPU / TPU / NPU no smartphone**: a TPU/NPU do celular é voltada para inferência de IA e não participa do servidor HTTP nem de codificação de vídeo. Para máxima performance e menor aquecimento/consumo de bateria, priorize **Direct Play** e **Remux** (`-c:v copy`).
+
+---
+
+## 2. Pré-requisitos no PC
+
+- **Rust** com o target Android ARM64:
+  ```bash
+  rustup target add aarch64-linux-android
+  ```
+- **Android SDK** (`platforms/android-36` ou superior) e **Android NDK** (testado com NDK `27.1.12297006`).
+- **Java 17 ou 21** e **Gradle 8.11.1** (ou wrapper).
+- **ADB** conectado ao aparelho (`adb devices -l`).
+
+---
+
+## 3. Compilar o Rustyfin para Android (`aarch64`) com alinhamento de 16 KB
+
+Dispositivos com Android 15/16 exigem que todos os segmentos `PT_LOAD` de arquivos em `jniLibs/` tenham **alinhamento de página de 16 KB (`16384`)**. Sem isso, o sistema exibe um aviso de incompatibilidade ao abrir o app.
+
+### No Windows (PowerShell)
+
+```powershell
+Set-Location "C:\Users\menso\Documents\rustyfin"
+$ndk = "$env:LOCALAPPDATA\Android\Sdk\ndk\27.1.12297006\toolchains\llvm\prebuilt\windows-x86_64\bin"
+
+$env:CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = "$ndk\aarch64-linux-android28-clang.cmd"
+$env:CC_aarch64_linux_android = "$ndk\aarch64-linux-android28-clang.cmd"
+$env:AR_aarch64_linux_android = "$ndk\llvm-ar.exe"
+$env:RUSTFLAGS = "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+
+cargo build --release --target aarch64-linux-android --bin rustyfin
+```
+
+### No Linux / macOS
+
+```bash
+NDK="$ANDROID_HOME/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK/aarch64-linux-android28-clang"
+export CC_aarch64_linux_android="$NDK/aarch64-linux-android28-clang"
+export AR_aarch64_linux_android="$NDK/llvm-ar"
+export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+
+cargo build --release --target aarch64-linux-android --bin rustyfin
+```
+
+### Verificar o alinhamento ELF
+
+```powershell
+& "$ndk\llvm-readobj.exe" --program-headers target\aarch64-linux-android\release\rustyfin | Select-String -Pattern "Type:|Alignment:" -Context 0,1
+```
+
+Todos os blocos `PT_LOAD` devem mostrar `Alignment: 16384`.
+
+Copie o binário para o projeto Android:
+
+```powershell
+Copy-Item target\aarch64-linux-android\release\rustyfin packaging\android\app\src\main\jniLibs\arm64-v8a\librustyfin.so -Force
+```
+
+---
+
+## 4. (Opcional) Embutir `ffmpeg` para miniaturas e remux
+
+Sem `ffmpeg`, o Rustyfin funciona normalmente em **Direct Play**. Para habilitar miniaturas (`/Items/{id}/Images/Primary`) e remux/transcode:
+
+1. **Use um `ffmpeg` compilado para Android Bionic (NDK)**, nunca um binário Linux estático (`musl`/`glibc`), pois o filtro `seccomp-bpf` de apps Android mata binários Linux estáticos com **`SIGSYS` (código de saída `159`)**.
+2. **Garanta alinhamento de 16 KB** nos segmentos `PT_LOAD` do `ffmpeg` (ex.: `ffmpeg-9.0/bin/ffmpeg` do repositório `hzw1199/Android-FFmpeg-Prebuilt`, que possui `Alignment: 16384` e usa apenas bibliotecas do sistema Android).
+3. **Se o `ffmpeg` escolhido depender de `libc++_shared.so`**, copie a `libc++_shared.so` do NDK para `jniLibs/arm64-v8a/` e defina `LD_LIBRARY_PATH` apontando para `nativeLibraryDir`.
+4. Copie o executável como `packaging/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so`. O `RustyfinService` detecta o arquivo automaticamente e exporta `RUSTYFIN_FFMPEG`.
+
+> **Nota sobre miniaturas**: em vídeos muito curtos (menores que ~5 segundos), o seek padrão de `5.0s` quando a duração ainda não está indexada pode ultrapassar o fim do vídeo e retornar 404 para aquela miniatura específica.
+
+---
+
+## 5. Compilar o APK e instalar via ADB
+
+Ajuste `sdk.dir` em `packaging/android/local.properties` se necessário e gere o APK:
+
+```powershell
+Set-Location packaging\android
+gradle assembleDebug --no-daemon
+```
+
+Instale no smartphone, conceda acesso total aos arquivos e abra o app:
+
+```powershell
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb shell appops set com.rustyfin.server MANAGE_EXTERNAL_STORAGE allow
+adb shell am start -n com.rustyfin.server/.MainActivity
+```
+
+O servidor iniciará automaticamente na porta **`8097`** com as variáveis recomendadas para smartphone:
+
+- `RUSTYFIN_TRICKPLAY=0` (evita gerar centenas de miniaturas de seek em background)
+- `RUSTYFIN_MAX_TRANSCODES=1` (limita transcodificações simultâneas na CPU)
+- `RUSTYFIN_MEDIA_DIRS=/sdcard/Movies,/sdcard/Download` (editável pelo picker visual no app)
+
+---
+
+## 6. Teste rápido via ADB (sem APK)
+
+Se quiser apenas testar o binário puro direto no aparelho conectado via USB (sem Foreground Service):
+
+```powershell
+adb shell mkdir -p /data/local/tmp/rustyfin-app/data
+adb push target\aarch64-linux-android\release\rustyfin /data/local/tmp/rustyfin-app/rustyfin
+adb shell "chmod +x /data/local/tmp/rustyfin-app/rustyfin"
+adb shell "cd /data/local/tmp/rustyfin-app && RUSTYFIN_DATA_DIR=/data/local/tmp/rustyfin-app/data RUSTYFIN_MEDIA_DIRS=/sdcard/Movies,/sdcard/Download RUSTYFIN_TRICKPLAY=0 ./rustyfin"
+```

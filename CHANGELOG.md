@@ -5,6 +5,15 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+## [0.36.0] - 2026-11-29
+
+### Adicionado
+- **Servidor no Android (`packaging/android`):** empacotamento nativo para smartphones `arm64-v8a` (`librustyfin.so` alinhado a 16 KB) com Foreground Service (`mediaPlayback`), `PARTIAL_WAKE_LOCK`, `WIFI_MODE_FULL_LOW_LATENCY`, suporte a `ffmpeg` (`RUSTYFIN_FFMPEG`), picker visual de pastas (`OpenDocumentTree`) e guia passo a passo em [docs/android.md](docs/android.md).
+
+### Corrigido
+- **Miniaturas no FFmpeg 7+/9.0 (`src/api/images.rs`):** adicionado `-strict unofficial` ao encoder `mjpeg` para aceitar quadros YUV de faixa limitada sem falhar.
+- **Painel `/admin`, aba Acervo (`src/admin.html`):** layout responsivo em grade para telas estreitas (`<= 40rem`), evitando que a coluna **Título** seja espremida pelos selos de **Situação**.
+
 ## [0.35.0] - 2026-11-29
 
 ### Adicionado

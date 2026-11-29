@@ -288,7 +288,28 @@
   .paginacao label { margin: 0; }
   .paginacao select { width: auto; min-height: 36px; }
   @media (max-width: 60rem) { .col-acervo-midia, .col-acervo-biblioteca { display: none; } }
-  @media (max-width: 40rem) { .busca-acervo { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 40rem) {
+    .busca-acervo { grid-template-columns: minmax(0, 1fr); }
+    .tabela-acervo thead { display: none; }
+    .tabela-acervo tbody tr:not(.grupo-acervo) {
+      display: grid;
+      grid-template-columns: 48px minmax(0, 1fr) auto;
+      grid-template-areas:
+        "capa titulo acoes"
+        "capa selos acoes";
+      gap: 6px 12px;
+      padding: 12px;
+      border-top: 1px solid var(--rule);
+    }
+    .tabela-acervo tbody tr:first-child { border-top: 0; }
+    .tabela-acervo tbody tr:not(.grupo-acervo) td { padding: 0; border-top: 0; width: auto; }
+    .tabela-acervo tbody tr:not(.grupo-acervo) td:nth-child(1) { grid-area: capa; }
+    .tabela-acervo tbody tr:not(.grupo-acervo) td:nth-child(2) { grid-area: titulo; }
+    .tabela-acervo tbody tr:not(.grupo-acervo) td:nth-child(5) { grid-area: selos; }
+    .tabela-acervo tbody tr:not(.grupo-acervo) td:nth-child(6) { grid-area: acoes; align-self: start; }
+    .tabela-acervo tr.em-grupo .col-capa { padding-inline-start: 0; }
+    .tabela-acervo tr.grupo-acervo, .tabela-acervo tr.grupo-acervo th { display: block; width: 100%; }
+  }
 
   /* Telas largas: as listas viram grades de cartões e as abas aproveitam a largura */
   .library-workspace { grid-template-columns: minmax(0, 1fr) clamp(340px, 24vw, 440px); }

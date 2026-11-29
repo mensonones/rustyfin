@@ -412,7 +412,7 @@ async fn thumbnail_for(
     let run = Command::new(crate::transcode::ffmpeg_path())
         .args(["-v", "error", "-y", "-ss", &format!("{seek:.1}"), "-i"])
         .arg(video)
-        .args(["-frames:v", "1", "-vf", scale, "-q:v", "4"])
+        .args(["-frames:v", "1", "-vf", scale, "-strict", "unofficial", "-q:v", "4"])
         .arg(&tmp)
         .kill_on_drop(true)
         .output();
