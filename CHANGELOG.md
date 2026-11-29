@@ -5,6 +5,20 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+## [0.35.0] - 2026-11-29
+
+### Adicionado
+- **Coleções de filmes:** os filmes de uma mesma coleção do TMDB (Jogos Vorazes, Harry Potter...) formam um item `BoxSet`,
+  como no Jellyfin, na nova pasta **Coleções** dos apps. A coleção abre com os filmes na ordem de lançamento e tem a capa, o
+  fundo e a sinopse do TMDB (sem arte, usa a do primeiro filme). Só aparece com dois ou mais filmes que o usuário pode ver;
+  os filmes continuam na biblioteca de filmes. `IncludeItemTypes=BoxSet` também lista as coleções.
+- Painel, aba **Acervo**: os episódios ficam agrupados sob o nome da série e os filmes sob o nome da coleção, com a
+  quantidade de títulos de cada grupo.
+
+### Alterado
+- Os detalhes de cada filme já identificado no TMDB são buscados de novo uma vez, na próxima varredura, para descobrir a
+  coleção.
+
 ## [0.34.1] - 2026-11-19
 
 ### Corrigido
