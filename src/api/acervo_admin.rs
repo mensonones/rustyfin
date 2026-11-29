@@ -21,6 +21,10 @@ const SQL_CAPA: &str =
     "(poster_path IS NOT NULL OR tmdb_poster IS NOT NULL OR series_poster_path IS NOT NULL)";
 const SQL_LEGENDA: &str =
     "(subtitle_path IS NOT NULL OR COALESCE(streams_json, '') LIKE '%\"Type\":\"Subtitle\"%')";
+/// Nome da coleção do filme, só quando ela tem filmes suficientes para aparecer (como nos apps).
+const SQL_COLECAO: &str = "CASE WHEN media_type = 'Movie' THEN (SELECT c.nome FROM colecoes c \
+     WHERE c.id = items.colecao_id AND (SELECT COUNT(*) FROM items x \
+     WHERE x.colecao_id = c.id AND x.media_type = 'Movie') >= ?) END";
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +59,9 @@ struct Linha {
     legenda: i64,
     assinatura: i64,
     analisado: i64,
+    colecao: Option<String>,
+    grupo: String,
+    grupo_total: i64,
 }
 
 #[derive(Serialize)]
@@ -87,6 +94,12 @@ struct Titulo {
     duracao_segundos: i64,
     tamanho: i64,
     selos: Selos,
+    /// Coleção do filme (Jogos Vorazes...), quando há outros filmes dela no acervo.
+    colecao: Option<String>,
+    /// Chave do agrupamento na lista (a série, a coleção ou o próprio título) e quantos títulos o grupo tem
+    /// com a busca e o filtro atuais.
+    grupo: String,
+    grupo_total: i64,
 }
 
 #[derive(Serialize, FromRow, Default)]
@@ -167,19 +180,25 @@ pub(super) async fn listar(
 
     let pagina = filtro.pagina.unwrap_or(1).clamp(1, 100_000);
     let por_pagina = filtro.por_pagina.unwrap_or(POR_PAGINA).clamp(10, MAX_POR_PAGINA);
+    // Episódios ficam juntos pela série e filmes pela coleção, na ordem de lançamento.
     let consulta = format!(
-        "SELECT id, name AS nome, media_type AS tipo, production_year AS ano, series_name AS serie, \
+        "SELECT *, COUNT(*) OVER (PARTITION BY grupo) AS grupo_total FROM (\
+         SELECT id, name AS nome, media_type AS tipo, production_year AS ano, series_name AS serie, \
          season_number AS temporada, episode_number AS episodio, path AS caminho, library_id AS biblioteca_id, container, \
          video_codec, audio_codec, width AS largura, height AS altura, \
          duration_ticks AS duracao_ticks, size_bytes AS tamanho, \
          (tmdb_id IS NOT NULL) AS metadados, {SQL_CAPA} AS capa, {SQL_LEGENDA} AS legenda, \
-         (content_sha256 IS NOT NULL) AS assinatura, probed AS analisado \
-         FROM items WHERE {onde} \
-         ORDER BY lower(COALESCE(series_name, name)), season_number, episode_number, lower(name), id \
+         (content_sha256 IS NOT NULL) AS assinatura, probed AS analisado, {SQL_COLECAO} AS colecao, \
+         COALESCE(series_id, CASE WHEN ({SQL_COLECAO}) IS NOT NULL THEN colecao_id END, id) AS grupo \
+         FROM items WHERE {onde}) \
+         ORDER BY lower(COALESCE(serie, colecao, nome)), grupo, temporada, episodio, ano IS NULL, ano, \
+         lower(nome), id \
          LIMIT {por_pagina} OFFSET {}",
         (pagina - 1) * por_pagina
     );
-    let mut linhas = sqlx::query_as::<_, Linha>(&consulta);
+    let mut linhas = sqlx::query_as::<_, Linha>(&consulta)
+        .bind(crate::colecoes::MIN_FILMES)
+        .bind(crate::colecoes::MIN_FILMES);
     for texto in &textos {
         linhas = linhas.bind(texto);
     }
@@ -228,6 +247,9 @@ pub(super) async fn listar(
             audio_codec: l.audio_codec,
             largura: l.largura,
             altura: l.altura,
+            colecao: l.colecao,
+            grupo: l.grupo,
+            grupo_total: l.grupo_total,
         })
         .collect();
 

@@ -41,11 +41,15 @@ async fn views_result(
     user: &AuthUser,
 ) -> Result<Json<QueryResult<BaseItemDto>>, StatusCode> {
     let libs = libraries::list(pool).await.map_err(db_err)?;
-    let items: Vec<BaseItemDto> = libs
+    let mut items: Vec<BaseItemDto> = libs
         .iter()
         .filter(|l| user.can_access_library(Some(&l.id)))
         .map(|l| collection_folder(config, l))
         .collect();
+    // Como no Jellyfin, a pasta "Coleções" só aparece quando há alguma coleção.
+    if crate::api::colecoes::existe_alguma(pool, user).await.map_err(db_err)? {
+        items.push(crate::api::colecoes::pasta(config));
+    }
     Ok(Json(QueryResult {
         total_record_count: items.len(),
         items,

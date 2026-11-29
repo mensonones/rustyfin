@@ -191,7 +191,8 @@ async fn latest_response(
     let scope = resolve_scope(pool, user, q.parent_id.as_deref()).await?;
 
     let (cond, bind): (&str, Option<String>) = match &scope {
-        Scope::Unknown => return Ok(Json(vec![])),
+        // A pasta "Coleções" não tem "adicionados recentemente" próprios.
+        Scope::Unknown | Scope::Colecoes => return Ok(Json(vec![])),
         Scope::Library { id, tv: true } => {
             let mut q2 = q;
             q2.sort_by = vec!["DateCreated".to_string()];
@@ -205,6 +206,7 @@ async fn latest_response(
         }
         Scope::Series(id) => ("WHERE i.series_id = ?", Some(id.clone())),
         Scope::Season(id) => ("WHERE i.season_id = ?", Some(id.clone())),
+        Scope::Colecao(id) => ("WHERE i.media_type = 'Movie' AND i.colecao_id = ?", Some(id.clone())),
         Scope::All => ("", None),
     };
 
@@ -282,6 +284,10 @@ pub enum Scope {
     Series(String),
     /// ID da temporada
     Season(String),
+    /// A pasta "Coleções", que lista as coleções
+    Colecoes,
+    /// ID da coleção: os filmes dela
+    Colecao(String),
     Unknown,
 }
 
@@ -294,6 +300,9 @@ pub async fn resolve_scope(
         return Ok(Scope::All);
     };
     let pid = normalize_id(raw);
+    if pid == crate::colecoes::id_da_pasta() {
+        return Ok(Scope::Colecoes);
+    }
     if let Some(lib) = crate::libraries::get_by_id(pool, &pid).await.map_err(db_err)? {
         // Biblioteca sem permissão: como se não existisse.
         if !user.can_access_library(Some(&lib.id)) {
@@ -318,6 +327,14 @@ pub async fn resolve_scope(
     if season.is_some() {
         return Ok(Scope::Season(pid));
     }
+    let colecao: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM colecoes WHERE id = ?")
+        .bind(&pid)
+        .fetch_optional(pool)
+        .await
+        .map_err(db_err)?;
+    if colecao.is_some() {
+        return Ok(Scope::Colecao(pid));
+    }
     Ok(Scope::Unknown)
 }
 
@@ -341,10 +358,11 @@ pub async fn fetch_scoped(
     scope: Scope,
 ) -> Result<Json<QueryResult<BaseItemDto>>, StatusCode> {
     // Tipos pedidos (Video = Movie + Episode).
-    let (mut want_movie, mut want_episode, mut want_series, mut want_season) =
-        (false, false, false, false);
+    let (mut want_movie, mut want_episode, mut want_series, mut want_season, mut want_boxset) =
+        (false, false, false, false, false);
     for t in &query.include_item_types {
         match t.to_lowercase().as_str() {
+            "boxset" => want_boxset = true,
             "movie" => want_movie = true,
             "episode" => want_episode = true,
             "series" => want_series = true,
@@ -356,18 +374,25 @@ pub async fn fetch_scoped(
             _ => {}
         }
     }
-    if !query.include_item_types.is_empty()
-        && !want_movie
-        && !want_episode
-        && !want_series
-        && !want_season
-    {
+    let algum_outro = want_movie || want_episode || want_series || want_season;
+    if !query.include_item_types.is_empty() && !algum_outro && !want_boxset {
         return Ok(empty_result());
+    }
+    // Só coleções: de todas as bibliotecas, de uma biblioteca de filmes ou da pasta "Coleções".
+    if want_boxset && !algum_outro {
+        return match &scope {
+            Scope::All | Scope::Colecoes => crate::api::colecoes::listar(config, pool, user, None, &query).await,
+            Scope::Library { id, tv: false } => {
+                crate::api::colecoes::listar(config, pool, user, Some(id), &query).await
+            }
+            _ => Ok(empty_result()),
+        };
     }
 
     // Séries e temporadas são itens virtuais; o resto vem da tabela `items`.
     match &scope {
         Scope::Unknown => return Ok(empty_result()),
+        Scope::Colecoes => return crate::api::colecoes::listar(config, pool, user, None, &query).await,
         Scope::Library { id, tv: true } => {
             // "Continuar assistindo" é sempre de episódios, nunca das séries agrupadas.
             if !resume_only && (!want_episode || want_series || want_season) {
@@ -386,7 +411,7 @@ pub async fn fetch_scoped(
                 return shows::list_virtual(config, pool, user, kind, None, None, &query).await;
             }
         }
-        Scope::Library { tv: false, .. } | Scope::Season(_) => {}
+        Scope::Library { tv: false, .. } | Scope::Season(_) | Scope::Colecao(_) => {}
     }
 
     let mut conds: Vec<String> = Vec::new();
@@ -408,7 +433,11 @@ pub async fn fetch_scoped(
             conds.push("i.season_id = ?".to_string());
             binds.push(sid.clone());
         }
-        Scope::All | Scope::Unknown => {}
+        Scope::Colecao(cid) => {
+            conds.push("i.media_type = 'Movie' AND i.colecao_id = ?".to_string());
+            binds.push(cid.clone());
+        }
+        Scope::All | Scope::Unknown | Scope::Colecoes => {}
     }
     // Só as bibliotecas que o usuário pode ver.
     if let Some((sql, vals)) = user.library_clause("i.library_id") {
@@ -474,6 +503,7 @@ pub async fn fetch_scoped(
             "name" | "sortname" => order.push(format!("i.name COLLATE NOCASE {dir}")),
             "datecreated" | "datelastcontentadded" => order.push(format!("i.created_at {dir}")),
             "runtime" | "runtimeticks" => order.push(format!("i.duration_ticks {dir}")),
+            "productionyear" | "premieredate" => order.push(format!("i.production_year {dir}")),
             "dateplayed" | "datelastsaved" => order.push(format!("p.last_updated {dir}")),
             "random" => order.push("RANDOM()".to_string()),
             _ => {}
@@ -482,6 +512,10 @@ pub async fn fetch_scoped(
     if order.is_empty() && matches!(scope, Scope::Series(_) | Scope::Season(_)) {
         order.push("i.season_number ASC".to_string());
         order.push("i.episode_number ASC".to_string());
+    }
+    // Filmes de uma coleção: na ordem de lançamento.
+    if order.is_empty() && matches!(scope, Scope::Colecao(_)) {
+        order.push("i.production_year IS NULL, i.production_year ASC".to_string());
     }
     if resume_only && order.is_empty() {
         order.push("p.last_updated DESC".to_string());
@@ -550,14 +584,20 @@ pub async fn get_item_by_id(
         }
         return Ok(Json(map_db_item_to_dto(&config, row)));
     }
-    // Views, séries e temporadas não estão em `items`.
+    // Views, séries, temporadas e coleções não estão em `items`.
+    if id == crate::colecoes::id_da_pasta() {
+        return Ok(Json(crate::api::colecoes::pasta(&config)));
+    }
     if let Some(view) = views::view_by_id(&config, &pool, &id).await {
         if !user.can_access_library(Some(&view.id)) {
             return Err(StatusCode::NOT_FOUND);
         }
         return Ok(Json(view));
     }
-    match shows::get_virtual_item(&config, &pool, &user, &id).await.map_err(db_err)? {
+    if let Some(dto) = shows::get_virtual_item(&config, &pool, &user, &id).await.map_err(db_err)? {
+        return Ok(Json(dto));
+    }
+    match crate::api::colecoes::obter(&config, &pool, &user, &id).await.map_err(db_err)? {
         Some(dto) => Ok(Json(dto)),
         None => Err(StatusCode::NOT_FOUND),
     }

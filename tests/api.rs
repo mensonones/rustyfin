@@ -1045,3 +1045,124 @@ async fn trickplay_aparece_no_item_e_as_folhas_so_com_login() {
     }
 }
 
+
+#[tokio::test]
+async fn filmes_da_mesma_colecao_viram_um_boxset_nos_apps_e_um_grupo_no_painel() {
+    use rustyfin::{colecoes, metadata::ColecaoTmdb};
+    let s = server("colecoes").await;
+    let config = Arc::new(test_config(&s.dir));
+    let pool = db::init_db(&config.database_url).await.unwrap();
+    for (id, nome) in [("lib1", "Filmes"), ("lib2", "Infantil")] {
+        sqlx::query("INSERT INTO libraries (id, name, collection_type) VALUES (?, ?, 'movies')")
+            .bind(id)
+            .bind(nome)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    // Fora de ordem de propósito: a coleção lista na ordem de lançamento.
+    let filmes = [
+        ("jv3", "Jogos Vorazes: A Esperança", 2014, "lib2"),
+        ("jv1", "Jogos Vorazes", 2012, "lib1"),
+        ("avulso", "Interestelar", 2014, "lib1"),
+        ("jv2", "Jogos Vorazes: Em Chamas", 2013, "lib1"),
+        ("solo", "Sozinho na Coleção", 2010, "lib1"),
+    ];
+    for (id, nome, ano, biblioteca) in filmes {
+        sqlx::query(
+            "INSERT INTO items (id, name, path, media_type, production_year, library_id) VALUES (?, ?, ?, 'Movie', ?, ?)",
+        )
+        .bind(id)
+        .bind(nome)
+        .bind(format!("/x/{id}.mkv"))
+        .bind(ano)
+        .bind(biblioteca)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let jogos = ColecaoTmdb { id: 131_635, nome: "Jogos Vorazes: Coleção".into() };
+    for id in ["jv1", "jv2", "jv3"] {
+        colecoes::ligar(&pool, id, Some(&jogos)).await;
+    }
+    colecoes::ligar(&pool, "solo", Some(&ColecaoTmdb { id: 9, nome: "Só um filme".into() })).await;
+    let colecao = colecoes::id_da_colecao(131_635);
+    let pasta = colecoes::id_da_pasta();
+
+    // A pasta "Coleções" aparece ao lado das bibliotecas; a coleção de um filme só, não.
+    let admin = login(&s.app, "Admin").await;
+    let (_, vistas) = call(&s.app, Method::GET, "/UserViews", Some(&admin), None).await;
+    let vista = vistas["Items"].as_array().unwrap().iter().find(|v| v["Name"] == "Coleções").unwrap();
+    assert_eq!((vista["Id"].as_str().unwrap(), &vista["CollectionType"]), (pasta.as_str(), &json!("boxsets")));
+    let (_, lista) = call(&s.app, Method::GET, &format!("/Items?ParentId={pasta}"), Some(&admin), None).await;
+    assert_eq!(lista["TotalRecordCount"], 1, "{lista}");
+    let caixa = &lista["Items"][0];
+    assert_eq!((&caixa["Type"], &caixa["Name"], &caixa["ChildCount"]), (&json!("BoxSet"), &json!("Jogos Vorazes: Coleção"), &json!(3)));
+    assert_eq!((&caixa["ProductionYear"], &caixa["IsFolder"]), (&json!(2012), &json!(true)));
+
+    // Os filmes da coleção vêm na ordem de lançamento, e os detalhes da coleção abrem por ID.
+    let (_, dentro) = call(&s.app, Method::GET, &format!("/Items?ParentId={colecao}"), Some(&admin), None).await;
+    let ids: Vec<&str> = dentro["Items"].as_array().unwrap().iter().map(|i| i["Id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["jv1", "jv2", "jv3"]);
+    let (status, detalhe) = call(&s.app, Method::GET, &format!("/Items/{colecao}"), Some(&admin), None).await;
+    assert_eq!((status, &detalhe["Type"]), (StatusCode::OK, &json!("BoxSet")));
+
+    // `IncludeItemTypes=BoxSet` por biblioteca só conta os filmes dela; os filmes continuam na biblioteca.
+    let por_tipo = |biblioteca: &str| format!("/Items?ParentId={biblioteca}&IncludeItemTypes=BoxSet&Recursive=true");
+    let (_, em_filmes) = call(&s.app, Method::GET, &por_tipo("lib1"), Some(&admin), None).await;
+    assert_eq!(em_filmes["TotalRecordCount"], 1);
+    let (_, no_infantil) = call(&s.app, Method::GET, &por_tipo("lib2"), Some(&admin), None).await;
+    assert_eq!(no_infantil["TotalRecordCount"], 0);
+    let (_, so_filmes) = call(&s.app, Method::GET, "/Items?ParentId=lib1&IncludeItemTypes=Movie", Some(&admin), None).await;
+    assert_eq!(so_filmes["TotalRecordCount"], 4);
+
+    // Sem arte própria, a capa da coleção é a do primeiro filme.
+    let capa = s.dir.join("jv1.jpg");
+    std::fs::write(&capa, b"capa-do-primeiro").unwrap();
+    sqlx::query("UPDATE items SET poster_path = ? WHERE id = 'jv1'")
+        .bind(capa.to_str().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, bytes) =
+        corpo(&s.app, Method::GET, &format!("/Items/{colecao}/Images/Primary?api_key={admin}"), Some(&admin), None).await;
+    assert_eq!((status, bytes.as_ref()), (StatusCode::OK, b"capa-do-primeiro".as_ref()));
+
+    // Quem só vê o Infantil enxerga um filme da coleção: nada de coleção nem de pasta.
+    let (_, novo) = call(&s.app, Method::POST, "/Users/New", Some(&admin), Some(json!({ "Name": "Kids" }))).await;
+    let kids_id = novo["Id"].as_str().unwrap().to_string();
+    let (status, _) = call(
+        &s.app,
+        Method::POST,
+        &format!("/Users/{kids_id}/Policy"),
+        Some(&admin),
+        Some(json!({ "EnableAllFolders": false, "EnabledFolders": ["lib2"] })),
+    )
+    .await;
+    assert!(status.is_success(), "política: {status}");
+    let kids = login(&s.app, "Kids").await;
+    let (_, vistas) = call(&s.app, Method::GET, "/UserViews", Some(&kids), None).await;
+    assert!(!vistas["Items"].as_array().unwrap().iter().any(|v| v["Name"] == "Coleções"), "{vistas}");
+    let (status, _) = call(&s.app, Method::GET, &format!("/Items/{colecao}"), Some(&kids), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // No painel, os filmes da coleção ficam juntos, sob o nome dela, na ordem de lançamento.
+    let (_, acervo) = call(&s.app, Method::GET, "/admin/api/acervo", None, None).await;
+    let linhas: Vec<(&str, &Value, &Value)> = acervo["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| (t["id"].as_str().unwrap(), &t["colecao"], &t["grupoTotal"]))
+        .collect();
+    let nome = json!("Jogos Vorazes: Coleção");
+    assert_eq!(
+        linhas,
+        [
+            ("avulso", &Value::Null, &json!(1)),
+            ("jv1", &nome, &json!(3)),
+            ("jv2", &nome, &json!(3)),
+            ("jv3", &nome, &json!(3)),
+            ("solo", &Value::Null, &json!(1)),
+        ]
+    );
+}

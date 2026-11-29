@@ -188,7 +188,8 @@ quem só quer assistir. Cada item é uma versão própria, com testes, documenta
 - [ ] Outras larguras (por exemplo 160 px para a TV) e intervalo configurável.
 
 ### 5. Depois
-- [ ] Playlists e coleções (`/Playlists`, `BoxSet`).
+- [x] Coleções de filmes do TMDB como `BoxSet`, na pasta **Coleções** dos apps e agrupadas no **Acervo** do painel.
+- [ ] Playlists (`/Playlists`) e coleções criadas à mão.
 - [ ] Transcodificação por GPU NVIDIA (precisa de hardware para validar).
 - [ ] Busca de legendas em um provedor externo, opcional e desligada por padrão.
 - [ ] SyncPlay (assistir junto).

@@ -61,7 +61,7 @@ pub fn spawn(config: Arc<AppConfig>) {
         };
         info!("Descoberta automática ativa (UDP {}).", DISCOVERY_PORT);
         if config.public_url.is_none() {
-            info!("Dica: em Docker defina RUSTYFIN_PUBLIC_URL (ex.: http://192.168.1.10:8096) para o endereço anunciado.");
+            info!("Dica: em Docker defina RUSTYFIN_PUBLIC_URL (ex.: http://192.168.1.10:8097) para o endereço anunciado.");
         }
 
         let mut buf = [0u8; 512];

@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod auth;
 pub mod avatars;
+pub mod colecoes;
 pub mod compat;
 mod acervo_admin;
 mod preparos;

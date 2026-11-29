@@ -33,6 +33,16 @@ pub struct Extra {
     pub tagline: Option<String>,
     #[serde(default)]
     pub trailers: Vec<Trailer>,
+    /// Coleção do TMDB a que o filme pertence (`belongs_to_collection`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colecao: Option<ColecaoTmdb>,
+}
+
+/// Coleção de filmes do TMDB, como vem em `belongs_to_collection`.
+#[derive(Debug, Default, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ColecaoTmdb {
+    pub id: i64,
+    pub nome: String,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -46,7 +56,8 @@ pub struct Person {
     pub image: Option<String>,
 }
 
-pub const EXTRA_VERSION: u8 = 2;
+/// 3: coleção do filme (`colecao`). Filmes gravados com versão menor são buscados de novo; séries, só abaixo de 2.
+pub const EXTRA_VERSION: u8 = 3;
 
 #[derive(Debug, Default, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Trailer {
@@ -177,7 +188,19 @@ fn parse_extra(v: &Value, regions: &[String]) -> Extra {
         })
         .unwrap_or_default();
 
-    Extra { v: EXTRA_VERSION, studios, people, official_rating, tagline: non_empty(v.get("tagline")), trailers }
+    let colecao = v.get("belongs_to_collection").and_then(|c| {
+        Some(ColecaoTmdb { id: c.get("id")?.as_i64()?, nome: non_empty(c.get("name"))? })
+    });
+
+    Extra {
+        v: EXTRA_VERSION,
+        studios,
+        people,
+        official_rating,
+        tagline: non_empty(v.get("tagline")),
+        trailers,
+        colecao,
+    }
 }
 
 #[derive(Debug)]
@@ -468,8 +491,9 @@ pub async fn enrich_pending(pool: &DbPool, config: &AppConfig) {
 
     // Independe dos itens pendentes: também preenche séries já enriquecidas antes desta função existir.
     enrich_seasons(pool, config, &key).await;
-    // Itens e séries enriquecidos antes de existir elenco/estúdios/classificação.
+    // Itens e séries enriquecidos antes de existir elenco/estúdios/classificação (ou coleção, nos filmes).
     enrich_extras(pool, config, &key).await;
+    enrich_colecoes(pool, config, &key).await;
 
     let rows: Result<Vec<PendingRow>, _> = sqlx::query_as(
         "SELECT id, media_type, name, production_year, series_name, season_number, episode_number, series_id
@@ -530,6 +554,8 @@ pub async fn enrich_pending(pool: &DbPool, config: &AppConfig) {
         }
     }
     info!("TMDB: {} itens enriquecidos.", found);
+    // Coleções dos filmes recém-identificados.
+    enrich_colecoes(pool, &config, &key).await;
 }
 
 /// Processa um lote sequencialmente. Devolve (enriquecidos, `abortar_ciclo`).
@@ -622,7 +648,7 @@ async fn enrich_extras(pool: &DbPool, config: &AppConfig, key: &str) {
 
     let movies: Vec<(String, i64)> = sqlx::query_as(
         "SELECT id, tmdb_id FROM items WHERE media_type = 'Movie' AND tmdb_id IS NOT NULL
-           AND (extra IS NULL OR IFNULL(json_extract(extra, '$.v'), 0) < 2)",
+           AND (extra IS NULL OR IFNULL(json_extract(extra, '$.v'), 0) < 3)",
     )
     .fetch_all(pool)
     .await
@@ -660,6 +686,9 @@ async fn enrich_extras(pool: &DbPool, config: &AppConfig, key: &str) {
             };
             let parsed = parse_extra(&v, &regions);
             store_people(pool, &parsed).await;
+            if table == "items" {
+                crate::colecoes::ligar(pool, &id, parsed.colecao.as_ref()).await;
+            }
             let extra = serde_json::to_string(&parsed).unwrap_or_else(|_| "{}".into());
             let sql = format!("UPDATE {table} SET extra = ? WHERE id = ?");
             let _ = sqlx::query(&sql).bind(extra).bind(&id).execute(pool).await;
@@ -710,6 +739,51 @@ async fn enrich_seasons(pool: &DbPool, config: &AppConfig, key: &str) {
             .bind(file)
             .execute(pool)
             .await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Sinopse e arte das coleções com pelo menos dois filmes no acervo (`/collection/{id}`), uma vez por coleção.
+async fn enrich_colecoes(pool: &DbPool, config: &AppConfig, key: &str) {
+    let pendentes: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT c.id, c.tmdb_id FROM colecoes c WHERE c.detalhes_em = 0
+           AND (SELECT COUNT(*) FROM items i WHERE i.colecao_id = c.id AND i.media_type = 'Movie') >= 2",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+    if pendentes.is_empty() {
+        return;
+    }
+    info!("TMDB: buscando detalhes de {} coleções...", pendentes.len());
+    let lang = crate::settings::tmdb_language();
+    for (id, tmdb_id) in pendentes {
+        let v = match get_json(config, key, &format!("/collection/{tmdb_id}"), &[("language", lang.as_str())]).await {
+            Ok(v) => v,
+            // 404: fica só com o nome que veio no filme.
+            Err(FetchError::Http(_)) => serde_json::json!({}),
+            Err(_) => return,
+        };
+        let poster = match non_empty(v.get("poster_path")) {
+            Some(p) => download_image(config, &p, "w500").await,
+            None => None,
+        };
+        let backdrop = match non_empty(v.get("backdrop_path")) {
+            Some(b) => download_image(config, &b, "w1280").await,
+            None => None,
+        };
+        let _ = sqlx::query(
+            "UPDATE colecoes SET nome = COALESCE(?, nome), sinopse = ?, poster = ?, backdrop = ?, detalhes_em = ?
+             WHERE id = ?",
+        )
+        .bind(non_empty(v.get("name")))
+        .bind(non_empty(v.get("overview")))
+        .bind(poster)
+        .bind(backdrop)
+        .bind(now_secs())
+        .bind(&id)
+        .execute(pool)
+        .await;
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
@@ -869,6 +943,7 @@ async fn store(pool: &DbPool, config: &AppConfig, id: &str, info: &Info) -> Resu
     .execute(pool)
     .await?;
     store_people(pool, &info.extra).await;
+    crate::colecoes::ligar(pool, id, info.extra.colecao.as_ref()).await;
     Ok(())
 }
 
@@ -941,6 +1016,18 @@ mod tests {
         assert_eq!(i.year, Some(1999));
         assert_eq!(i.genres, vec!["Ação", "Ficção"]);
         assert_eq!(i.backdrop, None);
+    }
+
+    #[test]
+    fn colecao_do_filme_vem_de_belongs_to_collection() {
+        let regioes = ["BR".to_string()];
+        let v = json!({ "belongs_to_collection": { "id": 131_635, "name": "Jogos Vorazes: Coleção", "poster_path": "/p.jpg" } });
+        let colecao = parse_extra(&v, &regioes).colecao.unwrap();
+        assert_eq!((colecao.id, colecao.nome.as_str()), (131_635, "Jogos Vorazes: Coleção"));
+        // Sem coleção (ou com `null`, como o TMDB manda), o campo nem vai para o JSON guardado.
+        let sem = parse_extra(&json!({ "belongs_to_collection": null }), &regioes);
+        assert!(sem.colecao.is_none());
+        assert!(!serde_json::to_string(&sem).unwrap().contains("colecao"));
     }
 
     #[test]

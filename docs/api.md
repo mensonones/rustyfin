@@ -51,7 +51,7 @@ O `userId` que algumas rotas trazem no caminho é ignorado: vale sempre o usuár
 |---|---|
 | `GET /UserViews`, `GET /Users/{id}/Views`, `GET /Library/MediaFolders` | Bibliotecas do usuário |
 | `GET /Items`, `GET /Users/{id}/Items` | Listagem com paginação, ordenação e filtros: `ParentId`, `IncludeItemTypes`, `SearchTerm`, `Filters`, `IsPlayed`, `Genres`, `Years`, `OfficialRatings`, `SeasonId`... |
-| `GET /Items/{id}`, `GET /Users/{id}/Items/{id}` | Detalhes de filme, episódio, série, temporada ou biblioteca |
+| `GET /Items/{id}`, `GET /Users/{id}/Items/{id}` | Detalhes de filme, episódio, série, temporada, coleção ou biblioteca |
 | `GET /Items/Latest`, `GET /UserItems/Resume` | Adicionados recentemente e "continuar assistindo" |
 | `GET /Items/Filters`, `GET /Items/Filters2` | Gêneros, classificações e anos disponíveis |
 | `GET /Genres`, `GET /Studios`, `GET /Persons` | Listas reais, com `SearchTerm`, `StartIndex`, `Limit` e `PersonTypes` (guardadas por até 60 s por escopo de bibliotecas e refeitas ao fim de cada varredura) |
@@ -63,6 +63,13 @@ Listas que o Rustyfin não modela respondem **vazias**: `Items/{id}/Ancestors`, 
 `Intros`, `Similar` e `ThemeMedia`.
 
 `GET /MediaSegments/{id}` devolve os trechos de pular (`Intro`, `Outro`, `Recap` e `Preview`) deduzidos dos capítulos do arquivo, com `StartTicks` e `EndTicks`; `includeSegmentTypes` filtra (repetido ou separado por vírgula). Item sem capítulos, ou ainda não relido, devolve a lista vazia, e item inexistente, `404`. Os detalhes do item (`GET /Items/{id}`) trazem `Chapters` (`Name` e `StartPositionTicks`) quando o arquivo tem capítulos.
+
+**Coleções.** Os filmes de uma mesma coleção do TMDB (Jogos Vorazes, Harry Potter...) formam um item `BoxSet`, como no
+Jellyfin, quando pelo menos dois deles estão em bibliotecas que o usuário vê. Os `BoxSet` ficam na pasta virtual
+**Coleções** (`CollectionFolder` com `CollectionType` `boxsets`), que aparece em `/UserViews` só quando há alguma coleção;
+`/Items?ParentId={pasta}` os lista, e `IncludeItemTypes=BoxSet` também (com `ParentId` de uma biblioteca de filmes, só as
+coleções com dois filmes nela). `/Items?ParentId={coleção}` devolve os filmes na ordem de lançamento. Os filmes continuam
+na biblioteca de filmes. A capa e o fundo são os da coleção no TMDB ou, sem eles, os do primeiro filme.
 
 ### Imagens (token obrigatório)
 

@@ -25,7 +25,8 @@ O Rustyfin é **um único binário** (`rustyfin`) sobre uma biblioteca de mesmo 
 | `src/scanner.rs` | Varredura, `ffprobe`, imagens locais, identidade de séries e temporadas |
 | `src/library.rs` | Laço do scan automático e monitoramento de pastas (`notify`) |
 | `src/parser.rs` | Interpreta nomes de arquivo e de pastas (título, ano, temporada, episódio) |
-| `src/metadata.rs` | TMDB: busca, elenco, estúdios, classificação, trailers e imagens |
+| `src/metadata.rs` | TMDB: busca, elenco, estúdios, classificação, trailers, coleções e imagens |
+| `src/colecoes.rs` | Coleções de filmes do TMDB (Jogos Vorazes...): liga cada filme à sua coleção |
 | `src/users.rs` | Usuários, senhas (Argon2), tokens, sessões e permissões por biblioteca |
 | `src/discovery.rs` | Descoberta automática (UDP 7359) |
 | `src/models.rs` | DTOs do contrato Jellyfin (PascalCase) |
@@ -57,6 +58,7 @@ SQLite com `journal_mode = WAL`, criado e migrado na inicialização (`db::init_
 |---|---|
 | `items` | Um registro por arquivo de vídeo: caminho, contêiner, duração, codecs, trilhas (JSON), identificação da série, biblioteca, dados do TMDB |
 | `series`, `season_art` | Dados e imagens de séries e temporadas (os itens `Series`/`Season` são **virtuais**, derivados dos episódios) |
+| `colecoes` | Nome, sinopse e arte das coleções de filmes do TMDB; o filme aponta para a sua em `items.colecao_id` (os itens `BoxSet` são virtuais) |
 | `playback_state` | Progresso, assistido, favorito e contagem, **por usuário e item** |
 | `libraries`, `library_paths` | Bibliotecas e suas pastas |
 | `users`, `user_libraries`, `access_tokens` | Contas, acesso por biblioteca e um token por dispositivo |

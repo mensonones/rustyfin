@@ -68,6 +68,10 @@ Para as configurações que existem nos dois lugares, **o valor salvo no painel 
 
 O servidor consulta o TMDB com o `curl`, que precisa estar no `PATH` (a imagem Docker já o inclui).
 
+Os filmes de uma mesma coleção do TMDB (Jogos Vorazes, Harry Potter...) aparecem agrupados nos apps, na pasta
+**Coleções**, e no **Acervo** do painel. Basta haver dois filmes da coleção no acervo; quem já tinha os metadados ganha as
+coleções na próxima varredura, que busca de novo os detalhes de cada filme uma vez.
+
 ## Configurações do painel
 
 Em **Configurações**:

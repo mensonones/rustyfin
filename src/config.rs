@@ -79,7 +79,7 @@ impl AppConfig {
         let port = std::env::var("RUSTYFIN_PORT")
             .ok()
             .and_then(|p| p.parse::<u16>().ok())
-            .unwrap_or(8096);
+            .unwrap_or(8097);
         
         // `RUSTYFIN_DATA_DIR` junta o banco e o cache numa pasta só (instalação nativa, serviços). Sem ela, valem os
         // padrões antigos (`./rustyfin.db` e `./cache`), e `DATABASE_URL` e `RUSTYFIN_CACHE_DIR` continuam mandando.

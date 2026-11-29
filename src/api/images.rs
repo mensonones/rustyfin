@@ -144,9 +144,15 @@ async fn serve_image(
         let Some(user) = user else {
             return Err(StatusCode::NOT_FOUND);
         };
-        let found = shows::resolve_art(pool, user, &item_id, kind == ImageKind::Backdrop)
+        let mut found = shows::resolve_art(pool, user, &item_id, kind == ImageKind::Backdrop)
             .await
             .map_err(db_error)?;
+        // Coleção: a arte dela ou a do primeiro filme.
+        if found.is_none() {
+            found = crate::api::colecoes::arte(pool, user, &item_id, kind == ImageKind::Backdrop)
+                .await
+                .map_err(db_error)?;
+        }
         if let Some((art, episode_id)) = found {
             candidates = art;
             target = episode_id;

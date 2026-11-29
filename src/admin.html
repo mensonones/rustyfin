@@ -270,6 +270,10 @@
   .tabela-acervo td { padding: 12px 16px; border-top: 1px solid var(--rule); vertical-align: top; }
   .tabela-acervo tbody tr:first-child td { border-top: 0; }
   .tabela-acervo tbody tr:hover { background: var(--paper-2); }
+  .tabela-acervo tr.grupo-acervo th { text-align: left; font-weight: 600; color: var(--ink); background: var(--paper-2); border-top: 1px solid var(--rule); padding: 10px 16px; }
+  .tabela-acervo tbody tr.grupo-acervo:first-child th { border-top: 0; }
+  .tabela-acervo tr.grupo-acervo small { margin-inline-start: 8px; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
+  .tabela-acervo tr.em-grupo .col-capa { padding-inline-start: 32px; }
   .col-capa { width: 1%; padding-inline-end: 0 !important; }
   .capa-acervo { display: block; width: 48px; height: 72px; border-radius: 4px; object-fit: cover; background: var(--paper-3); box-shadow: 0 0 0 1px var(--rule); }
   .capa-acervo.vazia { display: grid; place-items: center; color: var(--muted); }
@@ -1759,8 +1763,10 @@ function rotuloEpisodio(t) {
   const marca = t.temporada != null && t.episodio != null ? 'S' + t.temporada + 'E' + t.episodio : '';
   return [t.serie, marca].filter(Boolean).join(' ');
 }
-function linhaAcervo(t) {
-  const episodio = rotuloEpisodio(t);
+function linhaAcervo(t, emGrupo) {
+  // Dentro do grupo da série, o nome dela já está no cabeçalho: fica só S1E2.
+  const episodio = emGrupo && t.serie && t.temporada != null && t.episodio != null
+    ? 'S' + t.temporada + 'E' + t.episodio : rotuloEpisodio(t);
   const nome = el('div', { className: 'titulo-acervo' }, episodio || t.nome + (t.ano ? ' (' + t.ano + ')' : ''));
   if (episodio) nome.append(el('small', { textContent: t.nome }));
   nome.append(el('span', { className: 'caminho-acervo', textContent: t.caminho }));
@@ -1782,9 +1788,25 @@ function linhaAcervo(t) {
   const capa = el('img', { className: 'capa-acervo', alt: '', loading: 'lazy', width: 48, height: 72,
     src: '/admin/api/acervo/' + encodeURIComponent(t.id) + '/capa?maxHeight=144&quality=80' });
   capa.onerror = () => capa.replaceWith(el('span', { className: 'capa-acervo vazia' }, icone('film')));
-  return el('tr', {}, el('td', { className: 'col-capa' }, capa), el('td', {}, nome),
+  return el('tr', { className: emGrupo ? 'em-grupo' : '' }, el('td', { className: 'col-capa' }, capa), el('td', {}, nome),
     el('td', { className: 'col-acervo-biblioteca', textContent: t.biblioteca || '-' }),
     el('td', { className: 'col-acervo-midia' }, midia), el('td', {}, selosDoTitulo(t)), el('td', {}, acoes));
+}
+// Episódios da mesma série e filmes da mesma coleção (Jogos Vorazes...) ficam sob um cabeçalho com o nome.
+function linhasAcervo(itens) {
+  const linhas = [];
+  let anterior = null;
+  for (const t of itens) {
+    const emGrupo = t.grupoTotal > 1 && Boolean(t.serie || t.colecao);
+    if (emGrupo && t.grupo !== anterior) {
+      const quantos = numeroBr(t.grupoTotal) + (t.serie ? ' episódios' : ' filmes');
+      linhas.push(el('tr', { className: 'grupo-acervo' }, el('th', { colSpan: 6, scope: 'rowgroup' },
+        t.serie || t.colecao, el('small', { textContent: quantos }))));
+    }
+    anterior = t.grupo;
+    linhas.push(linhaAcervo(t, emGrupo));
+  }
+  return linhas;
 }
 function desenharFiltros(resumo) {
   $('acervoFiltros').replaceChildren(...filtrosAcervo.map(([valor, rotulo, campo]) => {
@@ -1825,7 +1847,7 @@ async function carregarAcervo() {
     el('th', { className: 'col-acervo-biblioteca', textContent: 'Biblioteca' }),
     el('th', { className: 'col-acervo-midia', textContent: 'Mídia' }),
     el('th', { textContent: 'Situação' }), el('th', { textContent: 'Ações' }));
-  const tabela = el('table', {}, el('thead', {}, cabecalho), el('tbody', {}, ...dados.itens.map(linhaAcervo)));
+  const tabela = el('table', {}, el('thead', {}, cabecalho), el('tbody', {}, ...linhasAcervo(dados.itens)));
   lista.replaceChildren(el('div', { className: 'tabela-acervo' }, tabela));
   const paginas = Math.max(1, Math.ceil(dados.total / dados.porPagina));
   if (dados.pagina > paginas) { acervo.pagina = paginas; return carregarAcervo(); }

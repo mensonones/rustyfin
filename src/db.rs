@@ -143,6 +143,8 @@ pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send 
     add_column_if_missing(&pool, "items", "tmdb_backdrop", "TEXT").await?;
     add_column_if_missing(&pool, "items", "tmdb_checked_at", "INTEGER NOT NULL DEFAULT 0").await?;
     add_column_if_missing(&pool, "items", "series_id", "TEXT").await?;
+    // Coleção do TMDB do filme (`colecoes.id`); NULL = fora de coleção ou ainda não verificado.
+    add_column_if_missing(&pool, "items", "colecao_id", "TEXT").await?;
     add_column_if_missing(&pool, "items", "library_id", "TEXT").await?;
     add_column_if_missing(&pool, "items", "season_id", "TEXT").await?;
     add_column_if_missing(&pool, "playback_state", "is_favorite", "BOOLEAN NOT NULL DEFAULT 0").await?;
@@ -257,6 +259,26 @@ pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send 
         .execute(&pool)
         .await?;
     sqlx::query("CREATE INDEX IF NOT EXISTS idx_items_created ON items(created_at)")
+        .execute(&pool)
+        .await?;
+    // Coleções de filmes do TMDB (Jogos Vorazes, Harry Potter...). `detalhes_em` = 0 enquanto a sinopse e a
+    // arte da coleção não foram buscadas.
+    sqlx::query(
+        r"
+        CREATE TABLE IF NOT EXISTS colecoes (
+            id TEXT PRIMARY KEY,
+            tmdb_id INTEGER NOT NULL,
+            nome TEXT NOT NULL,
+            sinopse TEXT,
+            poster TEXT,
+            backdrop TEXT,
+            detalhes_em INTEGER NOT NULL DEFAULT 0
+        )
+        ",
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query("CREATE INDEX IF NOT EXISTS idx_items_colecao ON items(colecao_id)")
         .execute(&pool)
         .await?;
 

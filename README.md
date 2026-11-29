@@ -66,6 +66,7 @@ vale a pena trocar.
 - Varredura automática e paralela, mais monitoramento de pastas em tempo real (novos arquivos aparecem em segundos).
 - Filmes e séries (Série → Temporada → Episódio), com "Continuar assistindo", "Próximo episódio" e contagem de não assistidos.
 - Metadados do **TMDB** (opcional): sinopse, nota, gêneros, elenco com fotos, estúdios, classificação indicativa, trailers e arte.
+  Filmes da mesma coleção (Jogos Vorazes, Harry Potter...) aparecem juntos na pasta **Coleções**.
   Imagens locais (`poster.jpg`, `fanart.jpg`, `folder.jpg`) têm prioridade.
 - Reconhece nomes comuns de arquivo: `Filme (2020).mkv`, `Serie S01E02.mkv`, `Serie/Season 1/...`.
 
