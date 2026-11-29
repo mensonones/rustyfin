@@ -249,13 +249,7 @@ pub async fn rename(pool: &DbPool, name: &str, new_name: &str) -> Result<(), Lib
     Ok(())
 }
 
-/// Banco sem bibliotecas: cria "Filmes" e "Séries" sobre as pastas configuradas por ambiente.
-pub async fn seed_if_empty(pool: &DbPool, config: &AppConfig) -> Result<(), sqlx::Error> {
-    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM libraries").fetch_one(pool).await?;
-    if count > 0 {
-        return Ok(());
-    }
-
+async fn resolve_env_paths(config: &AppConfig) -> Vec<String> {
     let mut paths = Vec::new();
     for dir in &config.media_directories {
         // Pasta padrão (ex.: ./media) é criada na primeira execução; as demais precisam existir.
@@ -271,6 +265,38 @@ pub async fn seed_if_empty(pool: &DbPool, config: &AppConfig) -> Result<(), sqlx
                 paths.push(p);
             }
         }
+    }
+    paths
+}
+
+/// Banco sem bibliotecas: cria "Filmes" e "Séries" sobre as pastas configuradas por ambiente.
+/// Quando `RUSTYFIN_SYNC_MEDIA_DIRS=1` (usado pelo app Android), sincroniza as bibliotecas padrão com o ambiente.
+pub async fn seed_if_empty(pool: &DbPool, config: &AppConfig) -> Result<(), sqlx::Error> {
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM libraries").fetch_one(pool).await?;
+    let paths = resolve_env_paths(config).await;
+    if count > 0 {
+        let sync = std::env::var("RUSTYFIN_SYNC_MEDIA_DIRS")
+            .is_ok_and(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"));
+        if sync && !paths.is_empty() {
+            let mut tx = pool.begin().await?;
+            for id in [MOVIES_LIBRARY_ID, SERIES_LIBRARY_ID] {
+                let (exists,): (i64,) =
+                    sqlx::query_as("SELECT COUNT(*) FROM libraries WHERE id = ?").bind(id).fetch_one(&mut *tx).await?;
+                if exists > 0 {
+                    sqlx::query("DELETE FROM library_paths WHERE library_id = ?").bind(id).execute(&mut *tx).await?;
+                    for p in &paths {
+                        sqlx::query("INSERT INTO library_paths (library_id, path) VALUES (?, ?)")
+                            .bind(id)
+                            .bind(p)
+                            .execute(&mut *tx)
+                            .await?;
+                    }
+                }
+            }
+            tx.commit().await?;
+            info!("Bibliotecas padrão sincronizadas com RUSTYFIN_MEDIA_DIRS ({} pasta(s)).", paths.len());
+        }
+        return Ok(());
     }
 
     for (id, name, ctype) in [
