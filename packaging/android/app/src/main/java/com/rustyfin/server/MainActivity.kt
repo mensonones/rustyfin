@@ -320,7 +320,17 @@ class MainActivity : AppCompatActivity() {
         }
         Thread {
             try {
-                val json = httpRequest("GET", "http://127.0.0.1:8097/admin/api/folders") ?: return@Thread
+                var json: String? = null
+                for (attempt in 0 until 8) {
+                    json = try {
+                        httpRequest("GET", "http://127.0.0.1:8097/admin/api/folders")
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (json != null) break
+                    Thread.sleep(400)
+                }
+                if (json == null) return@Thread
                 val arr = JSONArray(json)
                 var movies = "Sem pasta"
                 var series = "Sem pasta"
@@ -442,10 +452,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        var wasRunning = RustyfinService.isRunning
         RustyfinService.onStateChanged = {
             runOnUiThread {
+                val nowRunning = RustyfinService.isRunning
                 refreshUi()
-                fetchLibrariesFromServer()
+                if (nowRunning && !wasRunning) {
+                    fetchLibrariesFromServer()
+                }
+                wasRunning = nowRunning
             }
         }
         refreshUi()
