@@ -5,6 +5,11 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+## [0.36.3] - 2026-11-30
+
+### Corrigido
+- **App Android (`MainActivity.kt` / `RustyfinService.kt`):** removida a sobrescrita das bibliotecas no boot (`RUSTYFIN_SYNC_MEDIA_DIRS`) para manter o `/admin` como fonte da verdade; o app agora exibe e edita **Filmes** e **Séries** separadamente via `/admin/api/folders/paths`.
+
 ## [0.36.2] - 2026-11-29
 
 ### Corrigido

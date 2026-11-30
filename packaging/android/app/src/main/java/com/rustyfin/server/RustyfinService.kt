@@ -165,7 +165,6 @@ class RustyfinService : Service() {
                 val env = pb.environment()
                 env["RUSTYFIN_DATA_DIR"] = dataDir.absolutePath
                 env["RUSTYFIN_MEDIA_DIRS"] = mediaDirs
-                env["RUSTYFIN_SYNC_MEDIA_DIRS"] = "1"
                 env["RUSTYFIN_HOST"] = "0.0.0.0"
                 env["RUSTYFIN_PORT"] = "8097"
                 env["RUSTYFIN_TRICKPLAY"] = "0"

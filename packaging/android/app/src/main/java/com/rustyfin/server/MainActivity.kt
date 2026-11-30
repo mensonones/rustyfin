@@ -13,10 +13,10 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -28,17 +28,24 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusBadge: TextView
     private lateinit var urlText: TextView
-    private lateinit var mediaInput: EditText
+    private lateinit var moviesPathText: TextView
+    private lateinit var seriesPathText: TextView
     private lateinit var toggleButton: Button
     private lateinit var adminButton: Button
     private lateinit var permButton: Button
     private lateinit var logText: TextView
     private lateinit var logScroll: ScrollView
+
+    private var pendingLibraryTarget: String = "Filmes"
 
     private val pickFolderLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -50,29 +57,35 @@ class MainActivity : AppCompatActivity() {
             return@registerForActivityResult
         }
 
-        mediaInput.setText(path)
-        getSharedPreferences(RustyfinService.PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(RustyfinService.KEY_MEDIA_DIRS, path)
-            .apply()
-
-        Toast.makeText(this, "Pasta selecionada: $path", Toast.LENGTH_SHORT).show()
-
-        if (RustyfinService.isRunning) {
-            val restartIntent = Intent(this, RustyfinService::class.java).apply {
-                action = RustyfinService.ACTION_RESTART
-            }
-            ContextCompat.startForegroundService(this, restartIntent)
+        val targetLib = pendingLibraryTarget
+        if (!RustyfinService.isRunning) {
+            getSharedPreferences(RustyfinService.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(RustyfinService.KEY_MEDIA_DIRS, path)
+                .apply()
+            Toast.makeText(this, "Inicie o servidor para aplicar em $targetLib.", Toast.LENGTH_SHORT).show()
+            return@registerForActivityResult
         }
+
+        Thread {
+            val ok = updateLibraryPath(targetLib, path)
+            runOnUiThread {
+                if (ok) {
+                    Toast.makeText(this, "$targetLib → $path", Toast.LENGTH_SHORT).show()
+                    fetchLibrariesFromServer()
+                } else {
+                    Toast.makeText(this, "Falha ao atualizar $targetLib no /admin.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        val prefs = getSharedPreferences(RustyfinService.PREFS_NAME, Context.MODE_PRIVATE)
-        val dp = resources.displayMetrics.density
-        fun dp(v: Int) = (v * dp).toInt()
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -130,54 +143,39 @@ class MainActivity : AppCompatActivity() {
         headerCard.addView(headerTop)
         headerCard.addView(urlText)
 
-        // Cartão de pastas de mídia
-        val mediaCard = LinearLayout(this).apply {
+        // Cartão de bibliotecas (Filmes e Séries independentes)
+        val libsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = cardDrawable("#141821", "#232938", dp(14))
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
 
-        val mediaLabel = TextView(this).apply {
-            text = "Pasta de mídia"
+        val libsTitle = TextView(this).apply {
+            text = "Bibliotecas (/admin)"
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#E2E8F0"))
-            setPadding(0, 0, 0, dp(8))
+            setPadding(0, 0, 0, dp(10))
         }
+        libsCard.addView(libsTitle)
 
-        mediaInput = EditText(this).apply {
-            setText(prefs.getString(RustyfinService.KEY_MEDIA_DIRS, RustyfinService.DEFAULT_MEDIA_DIRS))
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#64748B"))
-            hint = "/sdcard/Movies"
-            background = cardDrawable("#0B0D12", "#2D3548", dp(10))
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            textSize = 13f
-            typeface = Typeface.MONOSPACE
-            isSingleLine = true
-        }
-
-        val pickerRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, 0)
-        }
-
-        val pickButton = styledButton("Escolher pasta", "#2563EB", Color.WHITE, dp(10)) {
+        val (moviesRow, moviesPath) = libraryRow("Filmes", ::dp) {
+            pendingLibraryTarget = "Filmes"
             pickFolderLauncher.launch(null)
         }
+        moviesPathText = moviesPath
 
-        val clearButton = styledButton("Limpar", "#1E2432", Color.parseColor("#CBD5E1"), dp(10)) {
-            mediaInput.setText("")
-            prefs.edit().putString(RustyfinService.KEY_MEDIA_DIRS, "").apply()
+        val (seriesRow, seriesPath) = libraryRow("Séries", ::dp) {
+            pendingLibraryTarget = "Séries"
+            pickFolderLauncher.launch(null)
         }
+        seriesPathText = seriesPath
 
-        pickerRow.addView(pickButton, LinearLayout.LayoutParams(0, dp(42), 1.6f).apply { marginEnd = dp(8) })
-        pickerRow.addView(clearButton, LinearLayout.LayoutParams(0, dp(42), 1f))
-
-        mediaCard.addView(mediaLabel)
-        mediaCard.addView(mediaInput)
-        mediaCard.addView(pickerRow)
+        libsCard.addView(moviesRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+        libsCard.addView(seriesRow)
 
         // Ações do servidor
         val buttonRow = LinearLayout(this).apply {
@@ -187,10 +185,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         toggleButton = styledButton("Iniciar servidor", "#10B981", Color.WHITE, dp(10)) {
-            val dirs = mediaInput.text.toString().trim().ifEmpty { RustyfinService.DEFAULT_MEDIA_DIRS }
-            mediaInput.setText(dirs)
-            prefs.edit().putString(RustyfinService.KEY_MEDIA_DIRS, dirs).apply()
-
             val intent = Intent(this@MainActivity, RustyfinService::class.java)
             if (RustyfinService.isRunning) {
                 intent.action = RustyfinService.ACTION_STOP
@@ -245,7 +239,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(headerCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(12)
         })
-        root.addView(mediaCard)
+        root.addView(libsCard)
         root.addView(buttonRow)
         root.addView(permButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply {
             topMargin = dp(10)
@@ -270,6 +264,136 @@ class MainActivity : AppCompatActivity() {
                 action = RustyfinService.ACTION_START
             }
             ContextCompat.startForegroundService(this, startIntent)
+        }
+    }
+
+    private fun libraryRow(
+        label: String,
+        dp: (Int) -> Int,
+        onPick: () -> Unit
+    ): Pair<LinearLayout, TextView> {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = cardDrawable("#0B0D12", "#2D3548", dp(10))
+            setPadding(dp(12), dp(8), dp(8), dp(8))
+        }
+
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val nameView = TextView(this).apply {
+            text = label
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        }
+
+        val pathView = TextView(this).apply {
+            text = "Carregando..."
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#94A3B8"))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }
+
+        info.addView(nameView)
+        info.addView(pathView)
+
+        val pickBtn = styledButton("Escolher", "#2563EB", Color.WHITE, dp(8), onPick)
+
+        row.addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(8)
+        })
+        row.addView(pickBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)))
+
+        return row to pathView
+    }
+
+    private fun fetchLibrariesFromServer() {
+        if (!RustyfinService.isRunning) {
+            moviesPathText.text = "(servidor parado)"
+            seriesPathText.text = "(servidor parado)"
+            return
+        }
+        Thread {
+            try {
+                val json = httpRequest("GET", "http://127.0.0.1:8097/admin/api/folders") ?: return@Thread
+                val arr = JSONArray(json)
+                var movies = "Sem pasta"
+                var series = "Sem pasta"
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val name = obj.optString("Name")
+                    val locs = obj.optJSONArray("Locations")
+                    val list = mutableListOf<String>()
+                    if (locs != null) {
+                        for (j in 0 until locs.length()) {
+                            list.add(locs.getString(j))
+                        }
+                    }
+                    val text = if (list.isEmpty()) "Sem pasta" else list.joinToString(", ")
+                    if (name == "Filmes") movies = text
+                    if (name == "Séries") series = text
+                }
+                runOnUiThread {
+                    moviesPathText.text = movies
+                    seriesPathText.text = series
+                }
+            } catch (_: Exception) {}
+        }.start()
+    }
+
+    private fun updateLibraryPath(libraryName: String, newPath: String): Boolean {
+        return try {
+            val json = httpRequest("GET", "http://127.0.0.1:8097/admin/api/folders") ?: return false
+            val arr = JSONArray(json)
+            val encLib = URLEncoder.encode(libraryName, "UTF-8")
+            var found = false
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                if (obj.optString("Name") == libraryName) {
+                    found = true
+                    val locs = obj.optJSONArray("Locations")
+                    if (locs != null) {
+                        for (j in 0 until locs.length()) {
+                            val oldPath = locs.getString(j)
+                            if (oldPath != newPath) {
+                                val encOld = URLEncoder.encode(oldPath, "UTF-8")
+                                httpRequest("DELETE", "http://127.0.0.1:8097/admin/api/folders/paths?name=$encLib&path=$encOld")
+                            }
+                        }
+                    }
+                }
+            }
+            if (!found) {
+                val ctype = if (libraryName == "Séries") "tvshows" else "movies"
+                httpRequest("POST", "http://127.0.0.1:8097/admin/api/folders?collectionType=$ctype&name=$encLib")
+            }
+            val encNew = URLEncoder.encode(newPath, "UTF-8")
+            httpRequest("POST", "http://127.0.0.1:8097/admin/api/folders/paths?name=$encLib&path=$encNew") != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun httpRequest(method: String, urlStr: String): String? {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 3000
+            readTimeout = 5000
+        }
+        return try {
+            val code = conn.responseCode
+            if (code in 200..299) {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                null
+            }
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -318,8 +442,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        RustyfinService.onStateChanged = { runOnUiThread { refreshUi() } }
+        RustyfinService.onStateChanged = {
+            runOnUiThread {
+                refreshUi()
+                fetchLibrariesFromServer()
+            }
+        }
         refreshUi()
+        fetchLibrariesFromServer()
     }
 
     override fun onPause() {

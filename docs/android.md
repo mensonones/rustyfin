@@ -14,9 +14,9 @@ Para rodar com desempenho nativo e sem ser encerrado pelo gerenciamento de energ
 2. **Foreground Service (`mediaPlayback`) + Locks**:
    - O `RustyfinService` usa `foregroundServiceType="mediaPlayback"` (que não sofre o limite de 6 horas imposto ao tipo `dataSync` no Android 15/16).
    - Mantém `PowerManager.PARTIAL_WAKE_LOCK` e `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` para evitar queda de rede/CPU com a tela desligada.
-3. **Acesso direto ao armazenamento**:
+3. **Acesso direto ao armazenamento e bibliotecas independentes**:
    - Com `MANAGE_EXTERNAL_STORAGE`, o binário Rust lê `/sdcard/...` diretamente via `std::fs`, `walkdir` e `inotify` sem passar por wrappers SAF lentos.
-   - Na UI (`MainActivity`), o botão **Escolher Pasta** usa `ActivityResultContracts.OpenDocumentTree()` e converte a URI (`primary:Pasta` → `/sdcard/Pasta`, volumes externos → `/storage/<id>/Pasta`).
+   - O banco SQLite (`/admin`) é a fonte da verdade das bibliotecas. Na UI (`MainActivity`), os botões **Escolher** de **Filmes** e **Séries** usam `ActivityResultContracts.OpenDocumentTree()`, convertem a URI (`primary:Pasta` → `/sdcard/Pasta`, volumes externos → `/storage/<id>/Pasta`) e atualizam apenas a biblioteca correspondente via `/admin/api/folders/paths`.
 
 > **Nota sobre GPU / TPU / NPU no smartphone**: a TPU/NPU do celular é voltada para inferência de IA e não participa do servidor HTTP nem de codificação de vídeo. Para máxima performance e menor aquecimento/consumo de bateria, priorize **Direct Play** e **Remux** (`-c:v copy`).
 
