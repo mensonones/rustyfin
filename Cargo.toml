@@ -1,6 +1,6 @@
 [package]
 name = "rustyfin"
-version = "0.36.0"
+version = "0.36.1"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
@@ -58,6 +58,7 @@ base64 = "0.22"
 argon2 = "0.5"
 serde_urlencoded = "0.7"
 sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
 
 # Ícone da bandeja do sistema (rustyfin-tray, só no Windows): os outros sistemas não compilam estas dependências.
 [target.'cfg(windows)'.dependencies]

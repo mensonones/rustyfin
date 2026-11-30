@@ -175,6 +175,10 @@ class RustyfinService : Service() {
                 if (ffmpegBin.exists()) {
                     env["RUSTYFIN_FFMPEG"] = ffmpegBin.absolutePath
                 }
+                val ffprobeBin = File(applicationInfo.nativeLibraryDir, "libffprobe.so")
+                if (ffprobeBin.exists()) {
+                    env["RUSTYFIN_FFPROBE"] = ffprobeBin.absolutePath
+                }
 
                 val proc = pb.start()
                 process = proc

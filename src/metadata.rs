@@ -1,17 +1,14 @@
 //! Provider de metadados TMDB (opcional: só roda com `TMDB_API_KEY`).
 //!
-//! Usa `curl` como cliente HTTP (mesma abordagem do `ffprobe`): sem dependência de TLS no
-//! binário. A chave é enviada por stdin (`curl -K -`) e nunca aparece na lista de processos.
+//! Usa `reqwest` com `rustls` e `webpki-roots` (sem depender de `curl` ou OpenSSL no sistema).
 
 use crate::{config::AppConfig, db::DbPool};
 use serde_json::Value;
 use std::{
     collections::HashMap,
-    path::PathBuf,
-    process::Stdio,
+    sync::OnceLock,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::{io::AsyncWriteExt, process::Command};
 use tracing::{info, warn};
 
 const RETRY_AFTER_SECS: i64 = 7 * 24 * 3600;
@@ -251,44 +248,31 @@ fn build_url(config: &AppConfig, key: &str, path: &str, params: &[(&str, &str)])
     url
 }
 
-/// Executa `curl` com a configuração via stdin. Retorna (status HTTP, corpo).
-async fn curl(url: &str, bearer: Option<&str>, output: Option<&PathBuf>) -> Result<(u16, Vec<u8>), FetchError> {
-    let mut cfg = format!("url = \"{url}\"\n");
-    if let Some(token) = bearer {
-        cfg.push_str(&format!("header = \"Authorization: Bearer {token}\"\n"));
-    }
-    if let Some(out) = output {
-        cfg.push_str(&format!("output = \"{}\"\n", out.to_string_lossy().replace('\\', "/")));
-    }
-
-    curl_cfg(&cfg).await
+fn http_client() -> Result<&'static reqwest::Client, FetchError> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(u64::from(REQUEST_TIMEOUT_SECS)))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(|e| FetchError::Transport(format!("cliente HTTP indisponível: {e}")))
 }
 
-/// Executa o `curl` com a configuração pronta e interpreta o status HTTP.
-async fn curl_cfg(cfg: &str) -> Result<(u16, Vec<u8>), FetchError> {
-    let mut out = executar_curl(cfg, false).await?;
-    // Uma falha na negociação TLS pode ocorrer só na rota IPv6. Tenta IPv4 uma vez.
-    if out.status.code() == Some(35) {
-        out = executar_curl(cfg, true).await?;
-    }
-
-    if !out.status.success() {
-        return Err(FetchError::Transport(
-            String::from_utf8_lossy(&out.stderr).trim().to_string(),
-        ));
-    }
-
-    // Corpo + "\n" + código HTTP
-    let stdout = out.stdout;
-    let split = stdout.iter().rposition(|b| *b == b'\n').unwrap_or(0);
-    let status: u16 = String::from_utf8_lossy(&stdout[split..])
-        .trim()
-        .parse()
-        .unwrap_or(0);
-    let body = stdout[..split].to_vec();
-
+async fn executar_requisicao(req: reqwest::RequestBuilder) -> Result<Vec<u8>, FetchError> {
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| FetchError::Transport(e.to_string()))?;
+    let status = resp.status().as_u16();
     match status {
-        200..=299 => Ok((status, body)),
+        200..=299 => resp
+            .bytes()
+            .await
+            .map(|b| b.to_vec())
+            .map_err(|e| FetchError::Transport(e.to_string())),
         401 | 403 => Err(FetchError::Unauthorized),
         s => Err(FetchError::Http(s)),
     }
@@ -297,7 +281,7 @@ async fn curl_cfg(cfg: &str) -> Result<(u16, Vec<u8>), FetchError> {
 /// Por que uma chamada HTTP a outro provedor (`AniList`) falhou.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ErroHttp {
-    /// Sem rede ou sem `curl`.
+    /// Sem rede ou falha de transporte.
     SemRede(String),
     /// 429: o provedor pediu para esperar.
     Limite,
@@ -316,77 +300,32 @@ impl From<FetchError> for ErroHttp {
     }
 }
 
-/// Texto entre aspas do arquivo de configuração do `curl`, com barra, aspas e quebras escapadas.
-fn aspas_curl(texto: &str) -> String {
-    let mut out = String::with_capacity(texto.len() + 2);
-    out.push('"');
-    for c in texto.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            outro => out.push(outro),
-        }
-    }
-    out.push('"');
-    out
-}
-
 /// POST de um corpo JSON (as consultas GraphQL do `AniList`) e a resposta em JSON.
 pub async fn post_json(url: &str, corpo: &Value) -> Result<Value, ErroHttp> {
-    let cfg = format!(
-        "url = {}\nrequest = \"POST\"\nheader = \"Content-Type: application/json\"\nheader = \"Accept: application/json\"\ndata = {}\n",
-        aspas_curl(url),
-        aspas_curl(&corpo.to_string())
-    );
-    let (_, body) = curl_cfg(&cfg).await?;
+    let client = http_client()?;
+    let req = client
+        .post(url)
+        .header("Accept", "application/json")
+        .json(corpo);
+    let body = executar_requisicao(req).await?;
     serde_json::from_slice(&body).map_err(|e| ErroHttp::SemRede(format!("JSON inválido: {e}")))
 }
 
 /// Baixa `url` para `destino` (por um arquivo temporário, para nunca deixar um arquivo pela metade).
 pub async fn baixar_arquivo(url: &str, destino: &std::path::Path) -> bool {
+    let Ok(client) = http_client() else {
+        return false;
+    };
+    let Ok(body) = executar_requisicao(client.get(url)).await else {
+        return false;
+    };
     let tmp = destino.with_extension("part");
-    let cfg = format!(
-        "url = {}\noutput = {}\n",
-        aspas_curl(url),
-        aspas_curl(&tmp.to_string_lossy().replace('\\', "/"))
-    );
-    match curl_cfg(&cfg).await {
-        Ok(_) if tokio::fs::metadata(&tmp).await.is_ok() => tokio::fs::rename(&tmp, destino).await.is_ok(),
-        _ => {
-            let _ = tokio::fs::remove_file(&tmp).await;
-            false
-        }
+    if tokio::fs::write(&tmp, &body).await.is_ok() && tokio::fs::rename(&tmp, destino).await.is_ok() {
+        true
+    } else {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        false
     }
-}
-
-async fn executar_curl(cfg: &str, ipv4: bool) -> Result<std::process::Output, FetchError> {
-    let mut comando = Command::new("curl");
-    if ipv4 {
-        comando.arg("--ipv4");
-    }
-    let mut child = comando
-        .args(["-sS", "-L", "--max-time", &REQUEST_TIMEOUT_SECS.to_string()])
-        .args(["-w", "\n%{http_code}", "-K", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| FetchError::Transport(format!("curl indisponível: {e}")))?;
-
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(cfg.as_bytes())
-            .await
-            .map_err(|e| FetchError::Transport(e.to_string()))?;
-    }
-    child
-        .wait_with_output()
-        .await
-        .map_err(|e| FetchError::Transport(e.to_string()))
 }
 
 async fn get_json(
@@ -396,8 +335,11 @@ async fn get_json(
     params: &[(&str, &str)],
 ) -> Result<Value, FetchError> {
     let url = build_url(config, key, path, params);
-    let bearer = is_bearer_token(key).then_some(key);
-    let (_, body) = curl(&url, bearer, None).await?;
+    let mut req = http_client()?.get(&url);
+    if is_bearer_token(key) {
+        req = req.bearer_auth(key);
+    }
+    let body = executar_requisicao(req).await?;
     serde_json::from_slice(&body).map_err(|e| FetchError::Transport(format!("JSON inválido: {e}")))
 }
 
@@ -462,19 +404,11 @@ pub async fn download_image(config: &AppConfig, rel: &str, size: &str) -> Option
     if tokio::fs::metadata(&dest).await.is_ok() {
         return Some(dest.to_string_lossy().to_string());
     }
-    let tmp = dir.join(format!("{size}_{name}.part"));
     let url = format!("{}/{}{}", config.tmdb_image_base.trim_end_matches('/'), size, rel);
     // Imagens do CDN não exigem chave.
-    match curl(&url, None, Some(&tmp)).await {
-        Ok(_) if tokio::fs::metadata(&tmp).await.is_ok() => {
-            tokio::fs::rename(&tmp, &dest).await.ok()?;
-            Some(dest.to_string_lossy().to_string())
-        }
-        _ => {
-            let _ = tokio::fs::remove_file(&tmp).await;
-            None
-        }
-    }
+    baixar_arquivo(&url, &dest)
+        .await
+        .then(|| dest.to_string_lossy().to_string())
 }
 
 // ---------- fluxo principal ----------

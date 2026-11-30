@@ -80,14 +80,16 @@ Copy-Item target\aarch64-linux-android\release\rustyfin packaging\android\app\sr
 
 ---
 
-## 4. (Opcional) Embutir `ffmpeg` para miniaturas e remux
+## 4. (Opcional) Embutir `ffmpeg` e `ffprobe` para miniaturas, análise e remux
 
-Sem `ffmpeg`, o Rustyfin funciona normalmente em **Direct Play**. Para habilitar miniaturas (`/Items/{id}/Images/Primary`) e remux/transcode:
+Sem `ffmpeg`/`ffprobe`, o Rustyfin funciona em **Direct Play**, mas os vídeos ficam como *"Não analisado"* e clientes como o Moonfin não recebem `ImageTags` / `BackdropImageTags`. Para habilitar análise completa, miniaturas (`/Items/{id}/Images/Primary`) e remux/transcode:
 
-1. **Use um `ffmpeg` compilado para Android Bionic (NDK)**, nunca um binário Linux estático (`musl`/`glibc`), pois o filtro `seccomp-bpf` de apps Android mata binários Linux estáticos com **`SIGSYS` (código de saída `159`)**.
-2. **Garanta alinhamento de 16 KB** nos segmentos `PT_LOAD` do `ffmpeg` (ex.: `ffmpeg-9.0/bin/ffmpeg` do repositório `hzw1199/Android-FFmpeg-Prebuilt`, que possui `Alignment: 16384` e usa apenas bibliotecas do sistema Android).
-3. **Se o `ffmpeg` escolhido depender de `libc++_shared.so`**, copie a `libc++_shared.so` do NDK para `jniLibs/arm64-v8a/` e defina `LD_LIBRARY_PATH` apontando para `nativeLibraryDir`.
-4. Copie o executável como `packaging/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so`. O `RustyfinService` detecta o arquivo automaticamente e exporta `RUSTYFIN_FFMPEG`.
+1. **Use binários compilados para Android Bionic (NDK)**, nunca binários Linux estáticos (`musl`/`glibc`), pois o filtro `seccomp-bpf` de apps Android mata binários Linux estáticos com **`SIGSYS` (código de saída `159`)**.
+2. **Garanta alinhamento de 16 KB** nos segmentos `PT_LOAD` (ex.: `ffmpeg-9.0/bin/ffmpeg` e `ffmpeg-9.0/bin/ffprobe` do repositório `hzw1199/Android-FFmpeg-Prebuilt`, que possuem `Alignment: 16384` e usam apenas bibliotecas do sistema Android).
+3. **Se o binário escolhido depender de `libc++_shared.so`**, copie a `libc++_shared.so` do NDK para `jniLibs/arm64-v8a/` e defina `LD_LIBRARY_PATH` apontando para `nativeLibraryDir`.
+4. Copie os executáveis como `packaging/android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so` e `libffprobe.so`. O `RustyfinService` detecta ambos automaticamente e exporta `RUSTYFIN_FFMPEG` e `RUSTYFIN_FFPROBE`.
+
+> **Nota sobre TMDB**: a partir da versão `0.36.1`, o Rustyfin usa `reqwest` com `rustls` + `webpki-roots` embutidos, então a busca de metadados e capas do TMDB funciona nativamente no Android sem depender de `curl`.
 
 > **Nota sobre miniaturas**: em vídeos muito curtos (menores que ~5 segundos), o seek padrão de `5.0s` quando a duração ainda não está indexada pode ultrapassar o fim do vídeo e retornar 404 para aquela miniatura específica.
 

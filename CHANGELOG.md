@@ -5,6 +5,15 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+## [0.36.1] - 2026-11-29
+
+### Adicionado
+- **Análise de mídia no Android (`libffprobe.so` / `RUSTYFIN_FFPROBE`):** `ffprobe_path()` agora aceita `RUSTYFIN_FFPROBE` e `libffprobe.so` ao lado de `libffmpeg.so`, permitindo inspecionar codecs/duração no celular e habilitar `ImageTags` e `BackdropImageTags` para clientes como o Moonfin.
+- **APK Android no GitHub Actions (`.github/workflows/release.yml`):** o workflow de release agora gera e publica `rustyfin-vX.Y.Z-android-arm64.apk` alinhado a 16 KB com `ffmpeg` e `ffprobe` embutidos.
+
+### Alterado
+- **Cliente HTTP nativo para TMDB e AniList (`src/metadata.rs`):** substituído o `curl` externo por `reqwest` (`rustls-tls-webpki-roots`), eliminando a dependência de `curl` no Android e nos demais sistemas.
+
 ## [0.36.0] - 2026-11-29
 
 ### Adicionado

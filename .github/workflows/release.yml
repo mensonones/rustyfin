@@ -87,8 +87,57 @@ jobs:
             ${{ env.ARQUIVO }}
             ${{ env.ARQUIVO }}.sha256
 
+  android:
+    name: android-arm64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Instala NDK e target Rust Android
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.1.12297006"
+          rustup target add aarch64-linux-android
+      - name: Compila Rustyfin para Android arm64 (16 KB)
+        run: |
+          NDK="$ANDROID_HOME/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK/aarch64-linux-android28-clang"
+          export CC_aarch64_linux_android="$NDK/aarch64-linux-android28-clang"
+          export AR_aarch64_linux_android="$NDK/llvm-ar"
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+          cargo build --release --locked --target aarch64-linux-android --bin rustyfin
+      - name: Baixa ffmpeg e ffprobe Android (16 KB) e monta jniLibs
+        run: |
+          JNI="packaging/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$JNI"
+          cp target/aarch64-linux-android/release/rustyfin "$JNI/librustyfin.so"
+          curl -fsSL -o "$JNI/libffmpeg.so" "https://raw.githubusercontent.com/hzw1199/Android-FFmpeg-Prebuilt/main/ffmpeg-9.0/bin/ffmpeg"
+          curl -fsSL -o "$JNI/libffprobe.so" "https://raw.githubusercontent.com/hzw1199/Android-FFmpeg-Prebuilt/main/ffmpeg-9.0/bin/ffprobe"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+      - name: Gera APK Android
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > packaging/android/local.properties
+          gradle -p packaging/android assembleDebug --no-daemon
+          APK="rustyfin-${GITHUB_REF_NAME}-android-arm64.apk"
+          cp packaging/android/app/build/outputs/apk/debug/app-debug.apk "$APK"
+          sha256sum "$APK" > "$APK.sha256"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64
+          path: |
+            ${{ env.APK }}
+            ${{ env.APK }}.sha256
+
   publicar:
-    needs: build
+    needs: [build, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
