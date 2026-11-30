@@ -5,6 +5,12 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+## [0.36.2] - 2026-11-29
+
+### Corrigido
+- **App Android (`MainActivity.kt`):** o picker de pastas agora substitui o caminho anterior em vez de concatenar, adicionada proteção de área segura inferior/superior (`WindowInsetsCompat`) no container de logs e visual renovado.
+- **GitHub Actions (`release.yml`):** removido `setup-android@v3` (que falhava buscando o pacote obsoleto `tools`) para usar o `sdkmanager` já presente em `ubuntu-latest`.
+
 ## [0.36.1] - 2026-11-29
 
 ### Adicionado

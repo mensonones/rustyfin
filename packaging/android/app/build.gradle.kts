@@ -11,8 +11,8 @@ android {
         applicationId = "com.rustyfin.server"
         minSdk = 28
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.36.1"
+        versionCode = 4
+        versionName = "0.36.2"
 
         ndk {
             abiFilters += "arm64-v8a"
