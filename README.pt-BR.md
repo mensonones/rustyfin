@@ -12,7 +12,7 @@
 [![Rust 1.85+](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org/)
 [![Versão](https://img.shields.io/github/v/tag/mensonones/rustyfin?label=vers%C3%A3o&color=success)](CHANGELOG.md)
 
-[English](README.en.md) · **Português**
+[English](README.md) · **Português**
 
 [Início rápido](#início-rápido) ·
 [Por que usar](#por-que-usar) ·

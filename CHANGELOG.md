@@ -6,7 +6,7 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 ## [Não lançado]
 
 ### Adicionado
-- **Versão em inglês ([#1](https://github.com/mensonones/rustyfin/issues/1)):** `README.en.md` e a documentação completa
+- **Versão em inglês ([#1](https://github.com/mensonones/rustyfin/issues/1)):** `README.md` em inglês (o README em português passou para `README.pt-BR.md`) e a documentação completa
   em `docs/en/`, com um link de idioma no topo de cada página.
 - **Painel `/admin` em inglês e português:** abre em inglês e tem um botão de idioma na barra (a escolha fica no
   navegador). Os erros da API chegam no idioma do painel (cabeçalho `X-Rustyfin-Lang`).

@@ -46,7 +46,7 @@ jobs:
           cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" "$pacote/"
           # No Windows, o ícone da bandeja vai junto com o servidor.
           if [ "${{ matrix.formato }}" = "zip" ]; then cp "target/${{ matrix.target }}/release/rustyfin-tray.exe" "$pacote/"; fi
-          cp -r packaging LICENSE README.md CHANGELOG.md "$pacote/"
+          cp -r packaging LICENSE README.md README.pt-BR.md CHANGELOG.md "$pacote/"
           if [ "${{ matrix.formato }}" = "zip" ]; then
             7z a -tzip "$pacote.zip" "$pacote" > /dev/null
             arquivo="$pacote.zip"
