@@ -76,7 +76,7 @@ impl Perfis {
             id,
             chave: chave.to_owned(),
             dispositivo: nome.map_or_else(
-                || "Dispositivo sem nome".into(),
+                || t!("Dispositivo sem nome", "Unnamed device").into(),
                 |s| s.chars().take(120).collect(),
             ),
             cliente: dispositivo

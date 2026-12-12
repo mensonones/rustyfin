@@ -224,7 +224,7 @@ fn paged(config: &AppConfig, mut items: Vec<BaseItemDto>, params: &HashMap<Strin
 type St = State<(Arc<AppConfig>, DbPool)>;
 
 fn db_err(e: sqlx::Error) -> StatusCode {
-    tracing::error!("Erro de banco de dados: {e}");
+    tracing::error!("{}", tf!("Erro de banco de dados: {e}", "Database error: {e}"));
     StatusCode::INTERNAL_SERVER_ERROR
 }
 

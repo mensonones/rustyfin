@@ -64,13 +64,33 @@ impl From<sqlx::Error> for LibError {
 impl std::fmt::Display for LibError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            LibError::EmptyName => write!(f, "O nome da biblioteca não pode ser vazio."),
-            LibError::InvalidType => write!(f, "Tipo inválido: use movies, tvshows ou anime."),
-            LibError::NameExists => write!(f, "Já existe uma biblioteca com esse nome."),
-            LibError::NotFound => write!(f, "Biblioteca ou pasta não encontrada."),
-            LibError::PathExists => write!(f, "Essa pasta já está na biblioteca."),
+            LibError::EmptyName => f.write_str(t!(
+                "O nome da biblioteca não pode ser vazio.",
+                "The library name cannot be empty.",
+            )),
+            LibError::InvalidType => {
+                f.write_str(t!(
+                    "Tipo inválido: use movies, tvshows ou anime.",
+                    "Invalid type: use movies, tvshows or anime.",
+                ))
+            }
+            LibError::NameExists => f.write_str(t!(
+                "Já existe uma biblioteca com esse nome.",
+                "A library with that name already exists.",
+            )),
+            LibError::NotFound => f.write_str(t!(
+                "Biblioteca ou pasta não encontrada.",
+                "Library or folder not found.",
+            )),
+            LibError::PathExists => f.write_str(t!(
+                "Essa pasta já está na biblioteca.",
+                "That folder is already in the library.",
+            )),
             LibError::InvalidPath(m) => write!(f, "{m}"),
-            LibError::Db(e) => write!(f, "Erro de banco de dados: {e}"),
+            LibError::Db(e) => f.write_str(&tf!(
+                "Erro de banco de dados: {e}",
+                "Database error: {e}",
+            )),
         }
     }
 }
@@ -89,17 +109,26 @@ pub fn normalize_type(raw: &str) -> Option<&'static str> {
 pub fn validate_path(raw: &str) -> Result<String, LibError> {
     let raw = raw.trim();
     if raw.is_empty() {
-        return Err(LibError::InvalidPath("Informe o caminho da pasta.".into()));
+        return Err(LibError::InvalidPath(t!(
+            "Informe o caminho da pasta.",
+            "Enter the folder path.",
+        ).into()));
     }
     let p = Path::new(raw);
     if !p.is_absolute() {
-        return Err(LibError::InvalidPath(format!("O caminho precisa ser absoluto: {raw}")));
+        return Err(LibError::InvalidPath(tf!(
+            "O caminho precisa ser absoluto: {raw}",
+            "The path must be absolute: {raw}",
+        )));
     }
     if !p.exists() {
-        return Err(LibError::InvalidPath(format!("A pasta não existe: {raw}")));
+        return Err(LibError::InvalidPath(tf!(
+            "A pasta não existe: {raw}",
+            "The folder does not exist: {raw}",
+        )));
     }
     if !p.is_dir() {
-        return Err(LibError::InvalidPath(format!("Não é uma pasta: {raw}")));
+        return Err(LibError::InvalidPath(tf!("Não é uma pasta: {raw}", "Not a folder: {raw}")));
     }
     let normalized: PathBuf = p.components().collect();
     Ok(normalized.to_string_lossy().to_string())
@@ -255,7 +284,12 @@ async fn resolve_env_paths(config: &AppConfig) -> Vec<String> {
         // Pasta padrão (ex.: ./media) é criada na primeira execução; as demais precisam existir.
         if !dir.exists() {
             if let Err(e) = tokio::fs::create_dir_all(dir).await {
-                warn!("Não foi possível criar {}: {}", dir.display(), e);
+                warn!("{}", tf!(
+                    "Não foi possível criar {}: {}",
+                    "Could not create {}: {}",
+                    dir.display(),
+                    e,
+                ));
                 continue;
             }
         }
@@ -294,22 +328,35 @@ pub async fn seed_if_empty(pool: &DbPool, config: &AppConfig) -> Result<(), sqlx
                 }
             }
             tx.commit().await?;
-            info!("Bibliotecas padrão sincronizadas com RUSTYFIN_MEDIA_DIRS ({} pasta(s)).", paths.len());
+            info!("{}", tf!(
+                "Bibliotecas padrão sincronizadas com RUSTYFIN_MEDIA_DIRS ({} pasta(s)).",
+                "Default libraries synced with RUSTYFIN_MEDIA_DIRS ({} folder(s)).",
+                paths.len()
+            ));
         }
         return Ok(());
     }
 
     for (id, name, ctype) in [
-        (MOVIES_LIBRARY_ID, "Filmes", "movies"),
-        (SERIES_LIBRARY_ID, "Séries", "tvshows"),
+        (MOVIES_LIBRARY_ID, t!("Filmes", "Movies"), "movies"),
+        (SERIES_LIBRARY_ID, t!("Séries", "Shows"), "tvshows"),
     ] {
         match create_with_id(pool, id, name, ctype, &paths).await {
             Ok(_) => {}
             Err(LibError::Db(e)) => return Err(e),
-            Err(e) => warn!("Biblioteca padrão '{}' não criada: {}", name, e),
+            Err(e) => warn!("{}", tf!(
+                "Biblioteca padrão '{}' não criada: {}",
+                "Default library '{}' not created: {}",
+                name,
+                e,
+            )),
         }
     }
-    info!("Bibliotecas padrão criadas (Filmes e Séries) com {} pasta(s).", paths.len());
+    info!("{}", tf!(
+        "Bibliotecas padrão criadas (Filmes e Séries) com {} pasta(s).",
+        "Default libraries created (Movies and Shows) with {} folder(s).",
+        paths.len()
+    ));
     Ok(())
 }
 

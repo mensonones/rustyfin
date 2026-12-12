@@ -12,6 +12,8 @@
 [![Rust 1.85+](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org/)
 [![Versão](https://img.shields.io/github/v/tag/mensonones/rustyfin?label=vers%C3%A3o&color=success)](CHANGELOG.md)
 
+[English](README.en.md) · **Português**
+
 [Início rápido](#início-rápido) ·
 [Por que usar](#por-que-usar) ·
 [Recursos](#recursos) ·
@@ -81,10 +83,11 @@ vale a pena trocar.
 - [Ajuste de legendas SRT](docs/reproducao.md#corrigir-uma-faixa-srt) no painel, com atraso fixo e desvio progressivo por dois pontos.
 
 **Administração**
-- Painel web em `/admin` com tema claro/escuro, paleta de comandos (Ctrl K) e avisos do que precisa de atenção: bibliotecas, usuários e permissões, dispositivos conectados e configurações, sem reiniciar.
+- Painel web em `/admin`, em português e inglês, com tema claro/escuro, paleta de comandos (Ctrl K) e avisos do que precisa de atenção: bibliotecas, usuários e permissões, dispositivos conectados e configurações, sem reiniciar.
 - [Histórico ao mover ou trocar um arquivo](docs/arquitetura.md#o-que-acontece-com-o-histórico-quando-o-arquivo-muda): favoritos e "assistido" acompanham o título.
 - Vários usuários, cada um com progresso e favoritos próprios, acesso por biblioteca e foto de perfil.
 - Descoberta automática na rede (UDP 7359): o app encontra o servidor sozinho.
+- Mensagens do servidor (logs, erros, bandeja do Windows) em português ou inglês, pelo idioma do sistema ou `RUSTYFIN_LANG`.
 
 ## Compatibilidade
 
@@ -104,7 +107,7 @@ Você precisa do **Docker** e de uma pasta com vídeos. A imagem já inclui o `f
 ```bash
 git clone https://github.com/mensonones/rustyfin.git
 cd rustyfin
-cp .env.example .env       # troque o IP pelo do seu PC em RUSTYFIN_PUBLIC_URL
+cp .env.example .env       # troque o IP em RUSTYFIN_PUBLIC_URL e defina RUSTYFIN_LANG=pt-BR
 docker compose up -d --build
 ```
 

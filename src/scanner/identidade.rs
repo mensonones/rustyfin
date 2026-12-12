@@ -69,7 +69,10 @@ fn assinar(
     }
     let atual = estado(&std::fs::metadata(caminho)?)?;
     if atual != (mtime.clone(), tamanho) || estado(&arquivo.metadata()?)? != atual {
-        return Err(io::Error::other("O arquivo mudou durante a leitura"));
+        return Err(io::Error::other(t!(
+            "O arquivo mudou durante a leitura",
+            "The file changed while being read",
+        )));
     }
     Ok(Assinatura {
         sha256: hash.finalize().to_vec(),
@@ -103,10 +106,11 @@ fn verificar(caminhos: &[String], catalogo: Vec<Catalogado>, com_historico: &Has
             Ok(true) => {}
             Err(e) => {
                 completa = false;
-                warn!(
+                warn!("{}", tf!(
                     "Não foi possível verificar o caminho anterior {}: {e}",
+                    "Could not check the previous path {}: {e}",
                     item.path
-                );
+                ));
             }
         }
     }
@@ -147,10 +151,11 @@ fn verificar(caminhos: &[String], catalogo: Vec<Catalogado>, com_historico: &Has
             Ok(None) => {}
             Err(e) => {
                 completa = false;
-                warn!(
+                warn!("{}", tf!(
                     "Não foi possível identificar {} pelo conteúdo: {e}",
+                    "Could not identify {} by its content: {e}",
                     path.display()
-                );
+                ));
             }
         }
     }
@@ -291,14 +296,21 @@ pub(super) async fn completar_pendentes(pool: &DbPool) {
             .await
             .unwrap_or_default();
     if !pendentes.is_empty() {
-        info!("Calculando a assinatura de {} arquivos em segundo plano...", pendentes.len());
+        info!("{}", tf!(
+            "Calculando a assinatura de {} arquivos em segundo plano...",
+            "Computing the fingerprint of {} files in the background...",
+            pendentes.len()
+        ));
     }
     for (caminho, tamanho) in pendentes {
         let alvo = caminho.clone();
         let resultado = tokio::task::spawn_blocking(move || {
             let (mtime, tam) = estado(&std::fs::metadata(&alvo)?)?;
             if tam != tamanho {
-                return Err(io::Error::other("O tamanho mudou desde a varredura"));
+                return Err(io::Error::other(t!(
+                    "O tamanho mudou desde a varredura",
+                    "The size changed since the scan",
+                )));
             }
             let mut buffer = vec![0; 256 * 1024];
             assinar(Path::new(&alvo), mtime, tam, &mut buffer)
@@ -314,7 +326,10 @@ pub(super) async fn completar_pendentes(pool: &DbPool) {
                     .execute(pool)
                     .await;
             }
-            Ok(Err(e)) => warn!("Assinatura adiada de {caminho} não calculada: {e}"),
+            Ok(Err(e)) => warn!("{}", tf!(
+                "Assinatura adiada de {caminho} não calculada: {e}",
+                "Deferred fingerprint of {caminho} not computed: {e}"
+            )),
             Err(_) => {}
         }
     }
@@ -353,14 +368,21 @@ impl Verificacao {
             let assinatura = self
                 .recalculadas
                 .get(destino)
-                .ok_or_else(|| io::Error::other("Assinatura do destino ausente"))?;
+                .ok_or_else(|| io::Error::other(t!(
+                    "Assinatura do destino ausente",
+                    "Destination fingerprint missing",
+                )))?;
             let metadados = tokio::fs::metadata(destino).await?;
             let (mtime, tamanho) = estado(&metadados)?;
             if mtime != assinatura.mtime
                 || tamanho != assinatura.tamanho
                 || tokio::fs::try_exists(origem).await?
             {
-                return Err(io::Error::other("Origem ou destino mudou durante a varredura").into());
+                return Err(io::Error::other(t!(
+                    "Origem ou destino mudou durante a varredura",
+                    "Source or destination changed during the scan"
+                ))
+                .into());
             }
         }
         let mut tx = pool.begin().await?;
@@ -389,13 +411,22 @@ impl Verificacao {
         }
         tx.commit().await?;
         for (_, origem, destino) in &self.movimentos {
-            info!("Arquivo movido: {origem} → {destino}");
+            info!("{}", tf!(
+                "Arquivo movido: {origem} → {destino}",
+                "File moved: {origem} → {destino}",
+            ));
         }
         for (_, origem, destino) in &self.edicoes {
-            info!("Edição renomeada, histórico mantido (sem a posição): {origem} → {destino}");
+            info!("{}", tf!(
+                "Edição renomeada, histórico mantido (sem a posição): {origem} → {destino}",
+                "Edition renamed, history kept (without the position): {origem} → {destino}"
+            ));
         }
         for id in &self.trocas {
-            info!("Conteúdo trocado no mesmo caminho: a posição de retomada de {id} foi zerada");
+            info!("{}", tf!(
+                "Conteúdo trocado no mesmo caminho: a posição de retomada de {id} foi zerada",
+                "Content replaced at the same path: the resume position of {id} was reset"
+            ));
         }
         Ok(())
     }

@@ -1,5 +1,7 @@
 # Instalação direta no sistema (sem Docker)
 
+> 🇺🇸 [Read in English](en/native-install.md)
+
 O Rustyfin é um único binário. Dá para rodá-lo **direto no Windows, no Linux ou no macOS**, sem Docker. Esta página
 mostra como, nos três sistemas, e como deixá-lo subindo sozinho como serviço.
 

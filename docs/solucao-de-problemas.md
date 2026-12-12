@@ -1,5 +1,7 @@
 # Solução de problemas
 
+> 🇺🇸 [Read in English](en/troubleshooting.md)
+
 Para ver mais detalhes, aumente o nível de log: `RUST_LOG=rustyfin=debug` (no Docker, em `environment` do compose) e
 leia com `docker compose logs -f`.
 

@@ -1,5 +1,7 @@
 # Usuários e segurança
 
+> 🇺🇸 [Read in English](en/users-and-security.md)
+
 ## Contas
 
 - Na primeira execução é criado o usuário **`Admin`**, **sem senha**. Defina uma senha em `/admin` → **Usuários**.

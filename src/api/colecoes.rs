@@ -176,7 +176,7 @@ pub async fn existe_alguma(pool: &DbPool, usuario: &AuthUser) -> Result<bool, sq
 pub fn pasta(config: &AppConfig) -> BaseItemDto {
     BaseItemDto {
         id: id_da_pasta(),
-        name: "Coleções".to_owned(),
+        name: t!("Coleções", "Collections").to_owned(),
         server_id: config.server_id.clone(),
         r#type: "CollectionFolder".to_owned(),
         is_folder: true,

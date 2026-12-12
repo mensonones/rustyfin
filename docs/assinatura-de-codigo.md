@@ -1,5 +1,7 @@
 # Assinatura de código e antivírus (Windows)
 
+> 🇺🇸 [Read in English](en/code-signing.md)
+
 ## Situação atual
 
 **Os executáveis do Rustyfin para Windows ainda não são assinados digitalmente.** Isso tem três efeitos:

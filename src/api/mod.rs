@@ -169,6 +169,9 @@ pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::
             auth::AuthState { pool: pool.clone(), anonymous_images: config.anonymous_images },
             auth::require_user,
         ))
+        // O painel pede o idioma das mensagens (X-Rustyfin-Lang); fica por fora da autenticação para valer
+        // também nas recusas.
+        .layer(axum::middleware::from_fn(idioma_pedido))
         // Allow permissive CORS for web clients and cross-origin mobile apps
         .layer(CorsLayer::permissive())
         // Log por requisição (nível DEBUG): RUST_LOG=tower_http=debug
@@ -179,4 +182,23 @@ pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::
         // A camada mais externa: antes de qualquer regra de "rede local", troca o endereço da conexão pelo do cliente real
         // (atrás de um proxy reverso a conexão sempre vem do proxy).
         .layer(from_fn_with_state(Arc::<[crate::proxy::Rede]>::from(config.trusted_proxies.clone()), crate::proxy::resolver_cliente))
+}
+
+/// Cabeçalho com que o painel pede o idioma das mensagens de resposta (`en` ou `pt-BR`).
+pub const CABECALHO_IDIOMA: &str = "x-rustyfin-lang";
+
+/// Responde à requisição no idioma pedido em [`CABECALHO_IDIOMA`]; sem ele, vale o do servidor.
+async fn idioma_pedido(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let pedido = req
+        .headers()
+        .get(CABECALHO_IDIOMA)
+        .and_then(|v| v.to_str().ok())
+        .and_then(crate::i18n::Idioma::de_codigo);
+    match pedido {
+        Some(idioma) => crate::i18n::com_idioma(idioma, next.run(req)).await,
+        None => next.run(req).await,
+    }
 }

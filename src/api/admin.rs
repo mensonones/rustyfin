@@ -190,7 +190,14 @@ async fn guard(
     next: Next,
 ) -> Response {
     if !is_private(addr.ip()) {
-        return (StatusCode::FORBIDDEN, "A administração só está disponível na rede local.").into_response();
+        return (
+            StatusCode::FORBIDDEN,
+            t!(
+                "A administração só está disponível na rede local.",
+                "Administration is only available on the local network.",
+            ),
+        )
+            .into_response();
     }
     // Vale para o painel e para as rotas de biblioteca do Jellyfin (criam/apagam bibliotecas).
     let path = req.uri().path();
@@ -198,13 +205,19 @@ async fn guard(
         match panel_access(&st, req.headers(), req.uri().query()).await {
             Access::Allowed => {}
             Access::Forbidden => {
-                return (StatusCode::FORBIDDEN, "Apenas administradores.").into_response();
+                return (StatusCode::FORBIDDEN, t!(
+                    "Apenas administradores.",
+                    "Administrators only.",
+                )).into_response();
             }
             Access::Unauthorized => {
                 return Response::builder()
                     .status(StatusCode::UNAUTHORIZED)
                     .header(header::WWW_AUTHENTICATE, "Basic realm=\"Rustyfin Admin\"")
-                    .body(axum::body::Body::from("Login de administrador necessário."))
+                    .body(axum::body::Body::from(t!(
+                        "Login de administrador necessário.",
+                        "Administrator sign-in required.",
+                    )))
                     .unwrap_or_else(|_| StatusCode::UNAUTHORIZED.into_response());
             }
         }
@@ -220,7 +233,7 @@ fn err_response(e: LibError) -> Response {
         LibError::NameExists | LibError::PathExists => StatusCode::CONFLICT,
         LibError::NotFound => StatusCode::NOT_FOUND,
         LibError::Db(err) => {
-            tracing::error!("Erro de banco de dados: {}", err);
+            tracing::error!("{}", tf!("Erro de banco de dados: {}", "Database error: {}", err));
             StatusCode::INTERNAL_SERVER_ERROR
         }
     };
@@ -228,7 +241,7 @@ fn err_response(e: LibError) -> Response {
 }
 
 fn db_error(e: sqlx::Error) -> Response {
-    tracing::error!("Erro de banco de dados: {}", e);
+    tracing::error!("{}", tf!("Erro de banco de dados: {}", "Database error: {}", e));
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
@@ -659,7 +672,10 @@ async fn put_settings(State(st): State<AdminState>, Json(body): Json<Value>) -> 
         let l = l.trim();
         let ok = l.is_empty() || (l.len() <= 10 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
         if !ok {
-            return (StatusCode::BAD_REQUEST, Json(json!({ "Message": "Idioma inválido (ex.: pt-BR, en-US)." })))
+            return (StatusCode::BAD_REQUEST, Json(json!({ "Message": t!(
+                "Idioma inválido (ex.: pt-BR, en-US).",
+                "Invalid language (e.g. en-US, pt-BR).",
+            ) })))
                 .into_response();
         }
     }
@@ -721,9 +737,14 @@ async fn default_browse_start(st: &AdminState) -> PathBuf {
 
 fn list_dirs(dir: &Path) -> Result<Value, String> {
     if !dir.is_absolute() {
-        return Err("O caminho precisa ser absoluto.".into());
+        return Err(t!("O caminho precisa ser absoluto.", "The path must be absolute.").into());
     }
-    let entries = std::fs::read_dir(dir).map_err(|e| format!("Não foi possível abrir {}: {}", dir.display(), e))?;
+    let entries = std::fs::read_dir(dir).map_err(|e| tf!(
+        "Não foi possível abrir {}: {}",
+        "Could not open {}: {}",
+        dir.display(),
+        e,
+    ))?;
     let mut dirs: Vec<(String, String)> = entries
         .filter_map(std::result::Result::ok)
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))

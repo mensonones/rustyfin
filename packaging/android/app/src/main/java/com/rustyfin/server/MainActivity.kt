@@ -45,7 +45,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var logText: TextView
     private lateinit var logScroll: ScrollView
 
-    private var pendingLibraryTarget: String = "Filmes"
+    /** As duas bibliotecas que o app gerencia: achadas pelo ID fixo do servidor (o nome padrão muda com o idioma). */
+    private enum class Biblioteca(val id: String, val tipo: String, val nomesPadrao: Set<String>) {
+        FILMES("f137a2dd21bbc1b99aa5c0f6bf02a805", "movies", setOf("Filmes", "Movies")),
+        SERIES("7b2a4f1e9c3d4a58b6e1d0f3a9c52e47", "tvshows", setOf("Séries", "Shows")),
+    }
+
+    private fun rotulo(b: Biblioteca): String =
+        getString(if (b == Biblioteca.FILMES) R.string.library_movies else R.string.library_shows)
+
+    /** A biblioteca do servidor que corresponde a `b`: pelo ID ou, se foi recriada, pelo nome padrão. */
+    private fun corresponde(obj: org.json.JSONObject, b: Biblioteca): Boolean =
+        obj.optString("ItemId") == b.id || obj.optString("Name") in b.nomesPadrao
+
+    private var pendingLibraryTarget: Biblioteca = Biblioteca.FILMES
 
     private val pickFolderLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -53,7 +66,7 @@ class MainActivity : AppCompatActivity() {
         if (uri == null) return@registerForActivityResult
         val path = treeUriToPath(uri)
         if (path == null) {
-            Toast.makeText(this, "Não foi possível resolver o caminho dessa pasta.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.folder_path_unresolved), Toast.LENGTH_SHORT).show()
             return@registerForActivityResult
         }
 
@@ -63,7 +76,7 @@ class MainActivity : AppCompatActivity() {
                 .edit()
                 .putString(RustyfinService.KEY_MEDIA_DIRS, path)
                 .apply()
-            Toast.makeText(this, "Inicie o servidor para aplicar em $targetLib.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.start_server_to_apply, rotulo(targetLib)), Toast.LENGTH_SHORT).show()
             return@registerForActivityResult
         }
 
@@ -71,10 +84,10 @@ class MainActivity : AppCompatActivity() {
             val ok = updateLibraryPath(targetLib, path)
             runOnUiThread {
                 if (ok) {
-                    Toast.makeText(this, "$targetLib → $path", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.library_path_set, rotulo(targetLib), path), Toast.LENGTH_SHORT).show()
                     fetchLibrariesFromServer()
                 } else {
-                    Toast.makeText(this, "Falha ao atualizar $targetLib no /admin.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.library_update_failed, rotulo(targetLib)), Toast.LENGTH_SHORT).show()
                 }
             }
         }.start()
@@ -118,7 +131,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "Rustyfin Server"
+            text = getString(R.string.app_name)
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -151,7 +164,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val libsTitle = TextView(this).apply {
-            text = "Bibliotecas (/admin)"
+            text = getString(R.string.libraries_title)
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#E2E8F0"))
@@ -159,14 +172,14 @@ class MainActivity : AppCompatActivity() {
         }
         libsCard.addView(libsTitle)
 
-        val (moviesRow, moviesPath) = libraryRow("Filmes", ::dp) {
-            pendingLibraryTarget = "Filmes"
+        val (moviesRow, moviesPath) = libraryRow(rotulo(Biblioteca.FILMES), ::dp) {
+            pendingLibraryTarget = Biblioteca.FILMES
             pickFolderLauncher.launch(null)
         }
         moviesPathText = moviesPath
 
-        val (seriesRow, seriesPath) = libraryRow("Séries", ::dp) {
-            pendingLibraryTarget = "Séries"
+        val (seriesRow, seriesPath) = libraryRow(rotulo(Biblioteca.SERIES), ::dp) {
+            pendingLibraryTarget = Biblioteca.SERIES
             pickFolderLauncher.launch(null)
         }
         seriesPathText = seriesPath
@@ -184,7 +197,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, 0)
         }
 
-        toggleButton = styledButton("Iniciar servidor", "#10B981", Color.WHITE, dp(10)) {
+        toggleButton = styledButton(getString(R.string.start_server), "#10B981", Color.WHITE, dp(10)) {
             val intent = Intent(this@MainActivity, RustyfinService::class.java)
             if (RustyfinService.isRunning) {
                 intent.action = RustyfinService.ACTION_STOP
@@ -195,7 +208,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        adminButton = styledButton("Abrir /admin", "#1E2432", Color.WHITE, dp(10)) {
+        adminButton = styledButton(getString(R.string.open_admin), "#1E2432", Color.WHITE, dp(10)) {
             val url = if (RustyfinService.isRunning) "${RustyfinService.currentUrl}/admin" else "http://127.0.0.1:8097/admin"
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }
@@ -203,7 +216,7 @@ class MainActivity : AppCompatActivity() {
         buttonRow.addView(toggleButton, LinearLayout.LayoutParams(0, dp(44), 1.2f).apply { marginEnd = dp(8) })
         buttonRow.addView(adminButton, LinearLayout.LayoutParams(0, dp(44), 1f))
 
-        permButton = styledButton("Permitir acesso aos arquivos", "#D97706", Color.WHITE, dp(10)) {
+        permButton = styledButton(getString(R.string.allow_file_access), "#D97706", Color.WHITE, dp(10)) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -215,7 +228,7 @@ class MainActivity : AppCompatActivity() {
 
         // Container de logs
         val logLabel = TextView(this).apply {
-            text = "Logs do servidor"
+            text = getString(R.string.server_logs)
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#94A3B8"))
@@ -291,7 +304,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val pathView = TextView(this).apply {
-            text = "Carregando..."
+            text = getString(R.string.loading)
             textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#94A3B8"))
@@ -302,7 +315,7 @@ class MainActivity : AppCompatActivity() {
         info.addView(nameView)
         info.addView(pathView)
 
-        val pickBtn = styledButton("Escolher", "#2563EB", Color.WHITE, dp(8), onPick)
+        val pickBtn = styledButton(getString(R.string.choose), "#2563EB", Color.WHITE, dp(8), onPick)
 
         row.addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dp(8)
@@ -314,8 +327,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun fetchLibrariesFromServer() {
         if (!RustyfinService.isRunning) {
-            moviesPathText.text = "(servidor parado)"
-            seriesPathText.text = "(servidor parado)"
+            moviesPathText.text = getString(R.string.server_stopped_paren)
+            seriesPathText.text = getString(R.string.server_stopped_paren)
             return
         }
         Thread {
@@ -332,11 +345,11 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (json == null) return@Thread
                 val arr = JSONArray(json)
-                var movies = "Sem pasta"
-                var series = "Sem pasta"
+                val semPasta = getString(R.string.no_folder)
+                var movies = semPasta
+                var series = semPasta
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
-                    val name = obj.optString("Name")
                     val locs = obj.optJSONArray("Locations")
                     val list = mutableListOf<String>()
                     if (locs != null) {
@@ -344,9 +357,9 @@ class MainActivity : AppCompatActivity() {
                             list.add(locs.getString(j))
                         }
                     }
-                    val text = if (list.isEmpty()) "Sem pasta" else list.joinToString(", ")
-                    if (name == "Filmes") movies = text
-                    if (name == "Séries") series = text
+                    val text = if (list.isEmpty()) semPasta else list.joinToString(", ")
+                    if (corresponde(obj, Biblioteca.FILMES)) movies = text
+                    if (corresponde(obj, Biblioteca.SERIES)) series = text
                 }
                 runOnUiThread {
                     moviesPathText.text = movies
@@ -356,16 +369,19 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun updateLibraryPath(libraryName: String, newPath: String): Boolean {
+    private fun updateLibraryPath(biblioteca: Biblioteca, newPath: String): Boolean {
         return try {
             val json = httpRequest("GET", "http://127.0.0.1:8097/admin/api/folders") ?: return false
             val arr = JSONArray(json)
-            val encLib = URLEncoder.encode(libraryName, "UTF-8")
+            // As rotas de pastas usam o nome: o da biblioteca encontrada, ou o rótulo no idioma do aparelho se for criada.
+            var libraryName = rotulo(biblioteca)
             var found = false
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
-                if (obj.optString("Name") == libraryName) {
+                if (!found && corresponde(obj, biblioteca)) {
                     found = true
+                    libraryName = obj.optString("Name")
+                    val encLib = URLEncoder.encode(libraryName, "UTF-8")
                     val locs = obj.optJSONArray("Locations")
                     if (locs != null) {
                         for (j in 0 until locs.length()) {
@@ -378,9 +394,9 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+            val encLib = URLEncoder.encode(libraryName, "UTF-8")
             if (!found) {
-                val ctype = if (libraryName == "Séries") "tvshows" else "movies"
-                httpRequest("POST", "http://127.0.0.1:8097/admin/api/folders?collectionType=$ctype&name=$encLib")
+                httpRequest("POST", "http://127.0.0.1:8097/admin/api/folders?collectionType=${biblioteca.tipo}&name=$encLib")
             }
             val encNew = URLEncoder.encode(newPath, "UTF-8")
             httpRequest("POST", "http://127.0.0.1:8097/admin/api/folders/paths?name=$encLib&path=$encNew") != null
@@ -476,7 +492,7 @@ class MainActivity : AppCompatActivity() {
         val running = RustyfinService.isRunning
         val dp = resources.displayMetrics.density
         val radius = (999 * dp)
-        statusBadge.text = if (running) "● ATIVO" else "○ PARADO"
+        statusBadge.text = getString(if (running) R.string.status_running else R.string.status_stopped)
         statusBadge.setTextColor(Color.parseColor(if (running) "#34D399" else "#F87171"))
         statusBadge.background = GradientDrawable().apply {
             setColor(Color.parseColor(if (running) "#123026" else "#2D161A"))
@@ -484,9 +500,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         val ip = RustyfinService.detectLanIp()
-        urlText.text = if (running) RustyfinService.currentUrl else "http://$ip:8097 (parado)"
+        urlText.text = if (running) RustyfinService.currentUrl else getString(R.string.url_stopped, ip)
 
-        toggleButton.text = if (running) "Parar servidor" else "Iniciar servidor"
+        toggleButton.text = getString(if (running) R.string.stop_server else R.string.start_server)
         (toggleButton.background as? GradientDrawable)?.setColor(
             Color.parseColor(if (running) "#DC2626" else "#10B981")
         )
@@ -500,7 +516,7 @@ class MainActivity : AppCompatActivity() {
         }
         permButton.visibility = if (hasAllFiles) View.GONE else View.VISIBLE
 
-        logText.text = RustyfinService.getLogs().ifEmpty { "Aguardando inicialização..." }
+        logText.text = RustyfinService.getLogs().ifEmpty { getString(R.string.waiting_startup) }
         logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
     }
 

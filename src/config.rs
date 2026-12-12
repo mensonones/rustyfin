@@ -58,7 +58,11 @@ fn data_dir_from_env() -> Option<PathBuf> {
         .filter(|d| !d.as_os_str().is_empty())?;
     if let Err(erro) = std::fs::create_dir_all(&dir) {
         // O servidor segue e o erro ao abrir o banco mostrará o caminho; aqui só avisamos de onde ele veio.
-        eprintln!("Não foi possível criar RUSTYFIN_DATA_DIR ({}): {erro}", dir.display());
+        eprintln!("{}", tf!(
+            "Não foi possível criar RUSTYFIN_DATA_DIR ({}): {erro}",
+            "Could not create RUSTYFIN_DATA_DIR ({}): {erro}",
+            dir.display()
+        ));
     }
     Some(dir)
 }
@@ -122,14 +126,21 @@ impl AppConfig {
             crate::proxy::ler_lista(&std::env::var("RUSTYFIN_TRUSTED_PROXIES").unwrap_or_default());
         for erro in invalidos {
             // Ignorar é o lado seguro: o servidor passa a confiar em menos proxies, nunca em mais.
-            eprintln!("RUSTYFIN_TRUSTED_PROXIES: entrada ignorada ({erro}).");
+            eprintln!("{}", tf!(
+                "RUSTYFIN_TRUSTED_PROXIES: entrada ignorada ({erro}).",
+                "RUSTYFIN_TRUSTED_PROXIES: entry ignored ({erro}).",
+            ));
         }
         let tmdb_api_key = std::env::var("TMDB_API_KEY")
             .ok()
             .map(|k| k.trim().to_string())
             .filter(|k| !k.is_empty());
-        let tmdb_language =
-            std::env::var("RUSTYFIN_TMDB_LANGUAGE").unwrap_or_else(|_| "pt-BR".to_string());
+        // Sem idioma do TMDB definido, os metadados seguem o idioma das mensagens do servidor.
+        let tmdb_language = std::env::var("RUSTYFIN_TMDB_LANGUAGE")
+            .ok()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .unwrap_or_else(|| t!("pt-BR", "en-US").to_string());
         let tmdb_base_url = std::env::var("RUSTYFIN_TMDB_BASE_URL")
             .unwrap_or_else(|_| "https://api.themoviedb.org/3".to_string());
         let tmdb_image_base = std::env::var("RUSTYFIN_TMDB_IMAGE_BASE")

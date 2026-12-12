@@ -1,5 +1,7 @@
 # Guia para uma LLM: descobrir e recomendar o perfil de execução do Rustyfin
 
+> 🇺🇸 [Read in English](en/llm-guide.md)
+
 Este guia é para um **assistente de IA** (Claude, Codex ou outro) que ajuda uma pessoa a decidir **como rodar o Rustyfin
 na máquina dela**: Docker ou nativo, com GPU ou sem. Siga os passos na ordem. A decisão tem que sair de **uma medição
 real**, não de suposição.

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Administração do servidor de mídia Rustyfin: bibliotecas, usuários, sessões, configurações e diagnóstico.">
 <title>Rustyfin Admin</title>
-<script>try{var t=localStorage.getItem('rustyfin-tema');if(!t&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>(function(){var r=document.documentElement;try{var t=localStorage.getItem('rustyfin-tema');if(!t&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)r.dataset.theme=t}catch(e){}var l;try{l=localStorage.getItem('rustyfin-idioma')}catch(e){}if(l!=='en'&&l!=='pt'){var n=(navigator.languages&&navigator.languages[0])||navigator.language||'';l=/^pt\b/i.test(n)?'pt':'en'}r.lang=l==='en'?'en':'pt-BR'})()</script>
 <link rel="icon" type="image/png" href="/admin/favicon.png">
 <link rel="icon" type="image/png" href="/admin/favicon-dark.png" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="/assets/fontes/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -389,6 +389,7 @@
   <symbol id="i-hard-drive" viewBox="0 0 24 24"><path d="M10 16h.01" /> <path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /> <path d="M21.946 12.013H2.054" /> <path d="M6 16h.01" /></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 16v-4" /> <path d="M12 8h.01" /></symbol>
+  <symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6" /> <path d="m4 14 6-6 2-3" /> <path d="M2 5h12" /> <path d="M7 2h1" /> <path d="m22 22-5-10-5 10" /> <path d="M14 18h6" /></symbol>
   <symbol id="i-key-round" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
   <symbol id="i-loader-circle" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></symbol>
   <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" /> <line x1="8" x2="16" y1="21" y2="21" /> <line x1="12" x2="12" y1="17" y2="21" /></symbol>
@@ -430,6 +431,7 @@
     <div class="bar-tools">
       <div class="health" id="saude" aria-label="O que precisa de atenção"></div>
       <button class="btn ghost small" type="button" id="abrePaleta" aria-label="Buscar telas e ações"><svg class="i sm" aria-hidden="true"><use href="#i-search"/></svg><kbd>Ctrl K</kbd></button>
+      <button class="btn ghost small" type="button" id="idioma"><svg class="i sm" aria-hidden="true"><use href="#i-languages"/></svg><span id="idiomaRotulo"></span></button>
       <button class="btn ghost icon" type="button" id="tema" aria-label="Alternar entre tema claro e escuro"><svg class="i" aria-hidden="true"><use href="#i-sun-moon"/></svg></button>
     </div>
   </div>
@@ -756,7 +758,7 @@
 <dialog id="pickDialog">
   <div class="body">
     <h2>Escolher pasta</h2>
-    <p class="hint">Caminhos como o <strong>servidor</strong> os enxerga. No Docker, só aparecem as pastas <strong>montadas como volume</strong> no <code>docker-compose.yml</code> (ex.: <code>/media</code>, <code>/mnt/...</code>); para usar uma pasta do seu PC, monte-a lá.</p>
+    <p class="hint" data-i18n="escolher-pasta">Caminhos como o <strong>servidor</strong> os enxerga. No Docker, só aparecem as pastas <strong>montadas como volume</strong> no <code>docker-compose.yml</code> (ex.: <code>/media</code>, <code>/mnt/...</code>); para usar uma pasta do seu PC, monte-a lá.</p>
     <div class="row" style="flex-wrap:nowrap">
       <button class="btn small" id="pickUp"><svg class="i sm" aria-hidden="true"><use href="#i-arrow-up"/></svg>Acima</button>
       <input id="pickPath" style="flex:1">
@@ -801,6 +803,400 @@
 <div id="toast" role="status"></div>
 
 <script>
+// ---- idioma do painel: português (original) ou inglês. O script do <head> já escolheu e marcou <html lang>.
+const IDIOMA = document.documentElement.lang === 'en' ? 'en' : 'pt';
+const LOCALE = IDIOMA === 'en' ? 'en' : 'pt-BR';
+// Português → inglês. A chave é o texto original; o que faltar aparece em português.
+const I18N = {
+  'Administração': 'Administration',
+  'Bibliotecas': 'Libraries',
+  'Acervo': 'Collection',
+  'Usuários': 'Users',
+  'Sessões': 'Sessions',
+  'Configurações': 'Settings',
+  'Diagnóstico': 'Diagnostics',
+  'O que precisa de atenção': 'What needs attention',
+  'Buscar telas e ações': 'Search screens and actions',
+  'Alternar entre tema claro e escuro': 'Toggle between light and dark theme',
+  'Pastas de mídia de cada biblioteca. Mudanças disparam uma varredura automática.': 'Media folders for each library. Changes trigger an automatic scan.',
+  'Nova biblioteca': 'New library',
+  'Bibliotecas cadastradas': 'Registered libraries',
+  'Varredura do acervo': 'Collection scan',
+  'Consultando estado…': 'Checking status…',
+  'Varredura em andamento': 'Scan in progress',
+  'Iniciar varredura': 'Start scan',
+  'Tentar novamente': 'Try again',
+  'Todos os filmes e episódios que a varredura encontrou, com o que falta em cada um. Use para achar nomes mal entendidos, capas ausentes e arquivos ainda sem assinatura.': 'Every movie and episode the scan found, with what each one is missing. Use it to find misread names, missing covers and files without a fingerprint yet.',
+  'Filtrar por situação': 'Filter by status',
+  'Buscar por título, série ou caminho': 'Search by title, show or path',
+  'Biblioteca': 'Library',
+  'Todas': 'All',
+  'Páginas do acervo': 'Collection pages',
+  'Por página': 'Per page',
+  'Primeira': 'First',
+  'Anterior': 'Previous',
+  'Próxima': 'Next',
+  'Última': 'Last',
+  'Cada usuário tem seu próprio progresso, favoritos e acesso às bibliotecas. Os apps pedem usuário e senha ao conectar.': 'Each user has their own progress, favorites and library access. Apps ask for a user name and password when connecting.',
+  'Novo usuário': 'New user',
+  'Entrar na TV com um código': 'Sign in on the TV with a code',
+  'No app da TV, escolha "Quick Connect" e digite aqui o código de seis dígitos que ele mostra. O código vale 10 minutos e serve a um único login.': 'In the TV app, choose "Quick Connect" and type here the six-digit code it shows. The code is valid for 10 minutes and works for a single sign-in.',
+  'Código': 'Code',
+  'Entrar como': 'Sign in as',
+  'Autorizar': 'Authorize',
+  'Sessões e dispositivos': 'Sessions and devices',
+  'Cada app ou TV conectado tem uma sessão. Encerrar uma sessão faz o aparelho voltar à tela de login.': 'Each connected app or TV has a session. Ending a session sends the device back to the sign-in screen.',
+  'Encerrar todas': 'End all',
+  'Servidor': 'Server',
+  'Valem na hora, sem reiniciar. Os valores salvos aqui têm prioridade sobre as variáveis de ambiente.': 'They apply right away, without restarting. Values saved here take priority over environment variables.',
+  'Nome do servidor': 'Server name',
+  '(aparece nos apps e na descoberta automática)': '(shown in the apps and in automatic discovery)',
+  'Intervalo da varredura automática': 'Automatic scan interval',
+  'segundos (0 desativa)': 'seconds (0 turns it off)',
+  'Transcodificações simultâneas': 'Simultaneous transcodes',
+  'Nenhuma alteração': 'No changes',
+  'Descartar': 'Discard',
+  'Salvar servidor': 'Save server',
+  'Metadados online (TMDB)': 'Online metadata (TMDB)',
+  'Sinopse, nota, gêneros, posters e nomes de episódios. Chave v3 (32 caracteres) ou token v4 em themoviedb.org/settings/api.': 'Overview, rating, genres, posters and episode names. v3 key (32 characters) or v4 token at themoviedb.org/settings/api.',
+  'Chave de API': 'API key',
+  'Deixe em branco para manter a atual': 'Leave blank to keep the current one',
+  'Idioma dos metadados': 'Metadata language',
+  'pt-BR': 'en-US',
+  'Remover chave': 'Remove key',
+  'Salvar metadados': 'Save metadata',
+  'Versões recomendadas': 'Recommended versions',
+  'Conversões MP4 que apareceram em pelo menos duas sessões. O preparo aguarda a reprodução terminar.': 'MP4 conversions that showed up in at least two sessions. Preparation waits for playback to finish.',
+  'Atualizar recomendações': 'Refresh recommendations',
+  'Diagnóstico antes do Play': 'Diagnostics before Play',
+  'Compare o plano de reprodução em até dois dispositivos deste servidor.': 'Compare the playback plan on up to two devices of this server.',
+  'Buscar filme ou episódio': 'Search for a movie or episode',
+  'Buscar títulos': 'Search titles',
+  'Título': 'Title',
+  'Dispositivo': 'Device',
+  'Comparar com': 'Compare with',
+  'Áudio': 'Audio',
+  'Legenda': 'Subtitle',
+  'Simular reprodução': 'Simulate playback',
+  'Última decisão por dispositivo': 'Latest decision per device',
+  'Ajustar legenda SRT': 'Adjust SRT subtitle',
+  'A correção é aplicada à faixa servida aos apps. O arquivo original é preservado.': 'The fix is applied to the track served to the apps. The original file is left untouched.',
+  'Buscar título para ajustar legenda': 'Search for a title to adjust its subtitle',
+  'Buscar': 'Search',
+  'Título da legenda': 'Subtitle title',
+  'Faixa SRT': 'SRT track',
+  'Tipo de correção': 'Type of fix',
+  'Atraso fixo': 'Fixed delay',
+  'Desvio progressivo': 'Progressive drift',
+  'Deslocamento em segundos': 'Offset in seconds',
+  'Valores positivos atrasam a legenda. Negativos adiantam.': 'Positive values delay the subtitle. Negative values bring it forward.',
+  'Use dois inícios de fala. Informe o tempo da legenda original e quando a fala começa no vídeo, em segundos.': 'Use the start of two lines. Enter the time in the original subtitle and when the line starts in the video, in seconds.',
+  'Primeiro ponto na legenda': 'First point in the subtitle',
+  'Primeira fala no vídeo': 'First line in the video',
+  'Usar posição atual no primeiro ponto': 'Use current position for the first point',
+  'Segundo ponto na legenda': 'Second point in the subtitle',
+  'Segunda fala no vídeo': 'Second line in the video',
+  'Usar posição atual no segundo ponto': 'Use current position for the second point',
+  'Prévia da legenda ajustada': 'Preview of the adjusted subtitle',
+  'O navegador não reproduz este arquivo. Confira os tempos nos trechos abaixo.': 'The browser cannot play this file. Check the times in the excerpts below.',
+  'Gerar prévia': 'Generate preview',
+  'Salvar ajuste': 'Save adjustment',
+  'Remover ajuste': 'Remove adjustment',
+  'Ative o JavaScript para administrar o servidor.': 'Enable JavaScript to administer the server.',
+  'Nome': 'Name',
+  'Filmes': 'Movies',
+  'Tipo': 'Type',
+  'Séries': 'Shows',
+  'Pasta inicial': 'Initial folder',
+  'Nenhuma pasta escolhida': 'No folder chosen',
+  'Escolher…': 'Choose…',
+  'Cancelar': 'Cancel',
+  'Criar': 'Create',
+  'Senha': 'Password',
+  'opcional': 'optional',
+  'Vazio = entra sem senha': 'Empty = signs in without a password',
+  'Administrador': 'Administrator',
+  'Definir senha': 'Set password',
+  'Os dispositivos conectados desse usuário serão desconectados. Deixe vazio para remover a senha.': 'This user\'s connected devices will be signed out. Leave it empty to remove the password.',
+  'Nova senha': 'New password',
+  'Salvar': 'Save',
+  'Permissões': 'Permissions',
+  'Conta desativada (não consegue entrar)': 'Account disabled (cannot sign in)',
+  'Acesso a todas as bibliotecas': 'Access to all libraries',
+  'Áudio e legenda': 'Audio and subtitles',
+  'O servidor indica essas faixas aos apps ao iniciar a reprodução. Sem nenhuma escolha, os animes usam áudio japonês e legenda em português.': 'The server suggests these tracks to the apps when playback starts. With no choice at all, anime uses Japanese audio and Portuguese subtitles.',
+  'Idioma do áudio': 'Audio language',
+  'Do arquivo': 'From the file',
+  'Português': 'Portuguese',
+  'Inglês': 'English',
+  'Japonês': 'Japanese',
+  'Espanhol': 'Spanish',
+  'Francês': 'French',
+  'Alemão': 'German',
+  'Italiano': 'Italian',
+  'Coreano': 'Korean',
+  'Chinês': 'Chinese',
+  'Russo': 'Russian',
+  'Tocar a faixa de áudio padrão do arquivo, mesmo que o idioma escolhido exista': 'Play the file\'s default audio track, even if the chosen language exists',
+  'Idioma da legenda': 'Subtitle language',
+  'Nenhum': 'None',
+  'Legendas': 'Subtitles',
+  'Padrão do arquivo (faixa padrão ou forçada)': 'File default (default or forced track)',
+  'Inteligente (só quando o áudio é de outro idioma)': 'Smart (only when the audio is in another language)',
+  'Só as forçadas': 'Forced only',
+  'Sempre': 'Always',
+  'Nunca': 'Never',
+  'Escolher pasta': 'Choose folder',
+  'Acima': 'Up',
+  'Ir': 'Go',
+  'Usar esta pasta': 'Use this folder',
+  'Confirmar': 'Confirm',
+  'Novo nome': 'New name',
+  'Paleta de comandos': 'Command palette',
+  'Administração do servidor de mídia Rustyfin: bibliotecas, usuários, sessões, configurações e diagnóstico.': 'Administration of the Rustyfin media server: libraries, users, sessions, settings and diagnostics.',
+  'Confira a conexão com o servidor.': 'Check the connection to the server.',
+  'Carregando': 'Loading',
+  'Mais ações': 'More actions',
+  'Não foi possível carregar esta tela.': 'This screen could not be loaded.',
+  'Aguardando sessões ativas.': 'Waiting for active sessions.',
+  'Preparando MP4…': 'Preparing MP4…',
+  'Versão pronta.': 'Version ready.',
+  'O preparo falhou. Confira a mídia e o espaço disponível.': 'Preparation failed. Check the media and the available space.',
+  'Nenhuma conversão recorrente observada.': 'No recurring conversion observed.',
+  'Já preparada': 'Already prepared',
+  'Preparar MP4': 'Prepare MP4',
+  'Nenhuma biblioteca ainda': 'No libraries yet',
+  'Aponte uma pasta com filmes ou séries.': 'Point to a folder with movies or shows.',
+  'Remover pasta': 'Remove folder',
+  'Remover esta pasta da biblioteca "{0}"?': 'Remove this folder from the "{0}" library?',
+  'Remover': 'Remove',
+  'Pasta removida. Reescaneando…': 'Folder removed. Rescanning…',
+  'Remover a pasta {0}': 'Remove the folder {0}',
+  'Sem pastas': 'No folders',
+  'Pasta adicionada. Escaneando…': 'Folder added. Scanning…',
+  'Adicionar pasta': 'Add folder',
+  'Mais ações para {0}': 'More actions for {0}',
+  'Renomear': 'Rename',
+  'Renomear biblioteca': 'Rename library',
+  'Novo nome da biblioteca': 'New library name',
+  'Biblioteca renomeada.': 'Library renamed.',
+  'Excluir': 'Delete',
+  'Os arquivos serão mantidos. Os itens somem do servidor na próxima varredura.': 'The files will be kept. The items disappear from the server on the next scan.',
+  'Excluir a biblioteca "{0}"?': 'Delete the "{0}" library?',
+  'Biblioteca excluída.': 'Library deleted.',
+  'Informe o nome da biblioteca.': 'Enter the library name.',
+  'Biblioteca criada. Escaneando…': 'Library created. Scanning…',
+  'Sem subpastas aqui.': 'No subfolders here.',
+  'agora há pouco': 'just now',
+  '{0} min atrás': '{0} min ago',
+  '{0} h atrás': '{0} h ago',
+  '{0} dias atrás': '{0} days ago',
+  'Nenhum dispositivo conectado agora': 'No devices connected right now',
+  'Quando um app entrar, ele aparece aqui e você pode encerrar a sessão.': 'When an app signs in, it shows up here and you can end its session.',
+  'Dispositivo desconhecido': 'Unknown device',
+  'Último uso {0}. Conectado {1}': 'Last used {0}. Connected {1}',
+  'Encerrar': 'End',
+  'O aparelho volta à tela de login.': 'The device goes back to the sign-in screen.',
+  'Encerrar a sessão de "{0}"?': 'End the session of "{0}"?',
+  'Sessão encerrada.': 'Session ended.',
+  'Todos os apps e TVs voltarão à tela de login.': 'Every app and TV will go back to the sign-in screen.',
+  'Encerrar todas as sessões?': 'End all sessions?',
+  'Senha é opcional: sem ela, o painel e os apps ficam abertos a quem está na sua rede local. Se quiser, defina uma senha para um administrador (o painel passa a pedir login).': 'A password is optional: without one, the panel and the apps are open to anyone on your local network. If you want, set a password for an administrator (the panel will then ask for sign-in).',
+  'Nenhum usuário': 'No users',
+  'Crie o primeiro para entrar nos apps.': 'Create the first one to sign in to the apps.',
+  'Desativado': 'Disabled',
+  'Com senha': 'Has password',
+  'Sem senha': 'No password',
+  'todas as bibliotecas': 'all libraries',
+  'nenhuma biblioteca': 'no libraries',
+  'Foto': 'Picture',
+  'Remover foto': 'Remove picture',
+  'Foto removida.': 'Picture removed.',
+  'Renomear usuário': 'Rename user',
+  'Usuário renomeado.': 'User renamed.',
+  'O progresso e os favoritos dele também serão apagados.': 'Their progress and favorites will be deleted too.',
+  'Excluir o usuário "{0}"?': 'Delete the user "{0}"?',
+  'Usuário excluído.': 'User deleted.',
+  'Acesso: {0}': 'Access: {0}',
+  'Alterar senha': 'Change password',
+  'A imagem passa de 8 MB.': 'The image is larger than 8 MB.',
+  'Use uma imagem JPEG, PNG, WebP ou GIF.': 'Use a JPEG, PNG, WebP or GIF image.',
+  'Foto atualizada.': 'Picture updated.',
+  'Usuário criado.': 'User created.',
+  'Senha de {0}': 'Password for {0}',
+  'Senha atualizada.': 'Password updated.',
+  'Código desconhecido ou vencido. Confira o que a TV está mostrando.': 'Unknown or expired code. Check what the TV is showing.',
+  'Autorizado como {0}. A TV entra em instantes.': 'Authorized as {0}. The TV will sign in shortly.',
+  'Autorizado. A TV entra em instantes.': 'Authorized. The TV will sign in shortly.',
+  'Aparelho autorizado.': 'Device authorized.',
+  'Permissões de {0}': 'Permissions for {0}',
+  'Permissões salvas.': 'Permissions saved.',
+  'Chave atual: {0} (deixe em branco para manter)': 'Current key: {0} (leave blank to keep it)',
+  'Cole sua chave do TMDB': 'Paste your TMDB key',
+  'configurada': 'configured',
+  'não configurada': 'not configured',
+  'Alterações não salvas': 'Unsaved changes',
+  'Servidor atualizado.': 'Server updated.',
+  'Configurações salvas.': 'Settings saved.',
+  'Os metadados online param até você informar outra chave.': 'Online metadata stops until you enter another key.',
+  'Remover a chave do TMDB?': 'Remove the TMDB key?',
+  'Chave removida.': 'Key removed.',
+  'O cliente não informou capacidades de vídeo.': 'The client did not report video capabilities.',
+  'O scanner ainda não identificou o codec de vídeo.': 'The scanner has not identified the video codec yet.',
+  'A conversão está indisponível porque o FFmpeg não está ativo.': 'Conversion is unavailable because FFmpeg is not active.',
+  'O cliente desativou a conversão.': 'The client turned conversion off.',
+  'O cliente desativou a reprodução direta.': 'The client turned direct play off.',
+  'O contêiner não está no perfil do cliente.': 'The container is not in the client\'s profile.',
+  'O codec de vídeo não está no perfil do cliente.': 'The video codec is not in the client\'s profile.',
+  'O codec da faixa de áudio não está no perfil do cliente.': 'The audio track\'s codec is not in the client\'s profile.',
+  'O bitrate do arquivo excede o limite informado pelo cliente.': 'The file\'s bitrate exceeds the limit reported by the client.',
+  'O cliente não declarou suporte à combinação de contêiner, vídeo e áudio.': 'The client did not declare support for this combination of container, video and audio.',
+  'A legenda de imagem precisa ser incorporada ao vídeo.': 'The image subtitle must be burned into the video.',
+  'A legenda de imagem exige conversão, que está indisponível.': 'The image subtitle requires conversion, which is unavailable.',
+  'Reprodução direta': 'Direct play',
+  'Transcodificação': 'Transcoding',
+  'Áudio: {0}': 'Audio: {0}',
+  'Converte vídeo': 'Converts video',
+  'Converte áudio': 'Converts audio',
+  'Padrão do arquivo': 'File default',
+  'Sem legenda': 'No subtitles',
+  'Buscando títulos e perfis…': 'Searching titles and profiles…',
+  'Informe parte do título.': 'Enter part of the title.',
+  'Nenhum perfil recebido. Reproduza um título no app para capturar o perfil.': 'No profile received. Play a title in the app to capture its profile.',
+  'Nenhum título encontrado.': 'No titles found.',
+  'Sem comparação': 'No comparison',
+  'Simulando…': 'Simulating…',
+  'Falha ao simular.': 'Simulation failed.',
+  'Carregando…': 'Loading…',
+  'A faixa mudou ou a assinatura do vídeo ainda está sendo calculada em segundo plano. Atualize a busca e tente de novo em instantes.': 'The track changed or the video\'s fingerprint is still being computed in the background. Refresh the search and try again shortly.',
+  'Não foi possível gerar uma legenda. Confira o SRT e os tempos informados.': 'A subtitle could not be generated. Check the SRT and the times you entered.',
+  'O SRT ultrapassa o limite de 2 MiB.': 'The SRT exceeds the 2 MiB limit.',
+  'Confira a ordem dos pontos e o intervalo entre eles.': 'Check the order of the points and the interval between them.',
+  'Ajustado: {0}': 'Adjusted: {0}',
+  'fora do vídeo': 'outside the video',
+  'Reproduzir trecho': 'Play excerpt',
+  'Este título não tem faixa SRT.': 'This title has no SRT track.',
+  'O arquivo foi alterado. O ajuste anterior está inativo.': 'The file changed. The previous adjustment is inactive.',
+  'Ajuste salvo para esta faixa.': 'Adjustment saved for this track.',
+  'SRT externo': 'External SRT',
+  'SRT embutido': 'Embedded SRT',
+  'Preencha os tempos da correção.': 'Fill in the times for the fix.',
+  'Prévia do ajuste': 'Adjustment preview',
+  'Confira os trechos antes de salvar.': 'Check the excerpts before saving.',
+  'Ajuste salvo. Reabra a reprodução no app para carregar a faixa corrigida.': 'Adjustment saved. Reopen playback in the app to load the fixed track.',
+  'Ajuste removido. A faixa original voltou a ser servida.': 'Adjustment removed. The original track is served again.',
+  'FFmpeg ausente': 'FFmpeg missing',
+  'Painel sem senha': 'Panel without password',
+  '{0}, porta {1}': '{0}, port {1}',
+  'Última conclusão: {0} ({1} arquivos).': 'Last completed: {0} ({1} files).',
+  'Nenhuma varredura registrada.': 'No scan recorded.',
+  'Em andamento.': 'In progress.',
+  'Aguardando início.': 'Waiting to start.',
+  'Assinaturas pendentes: {0}. Ajustar legendas funciona quando chegar a zero.': 'Pending fingerprints: {0}. Subtitle adjustment works once it reaches zero.',
+  'Episódios': 'Episodes',
+  'Serviços': 'Services',
+  'Ativo': 'Active',
+  'Ausente': 'Missing',
+  'Encoder {0}, até {1} transcodificações': 'Encoder {0}, up to {1} transcodes',
+  'Apenas Direct Play ({0})': 'Direct Play only ({0})',
+  'Configurado': 'Configured',
+  'Idioma {0}': 'Language {0}',
+  'Descoberta automática': 'Automatic discovery',
+  'Ativa': 'Active',
+  'Desativada': 'Disabled',
+  'Anuncia {0}': 'Announces {0}',
+  'RUSTYFIN_PUBLIC_URL ausente': 'RUSTYFIN_PUBLIC_URL missing',
+  'Acesso ao painel': 'Panel access',
+  'Com login': 'With sign-in',
+  'Acessível pela rede local': 'Reachable from the local network',
+  'Detalhes do servidor': 'Server details',
+  'ID do servidor: {0}': 'Server ID: {0}',
+  'Estado indisponível.': 'Status unavailable.',
+  'Varredura solicitada.': 'Scan requested.',
+  'Idioma do painel: português. Clique para mudar para English.': 'Panel language: English. Click to switch to Português.',
+  'Todos': 'All',
+  'Sem metadados': 'No metadata',
+  'Sem capa': 'No cover',
+  'Assinatura pendente': 'Fingerprint pending',
+  'Não analisados': 'Not analyzed',
+  'Não analisado': 'Not analyzed',
+  'Completo': 'Complete',
+  'Ações de {0}': 'Actions for {0}',
+  'Ajustar legenda': 'Adjust subtitle',
+  'Copiar caminho': 'Copy path',
+  'Caminho copiado.': 'Path copied.',
+  'Não foi possível copiar.': 'Could not copy.',
+  'Nada encontrado': 'Nothing found',
+  'Nenhum título combina com a busca e o filtro escolhidos.': 'No title matches the chosen search and filter.',
+  'Limpar filtros': 'Clear filters',
+  'O acervo está vazio': 'The collection is empty',
+  'Crie uma biblioteca e inicie a varredura para ver os títulos aqui.': 'Create a library and start the scan to see the titles here.',
+  'Ir para Bibliotecas': 'Go to Libraries',
+  'Capa': 'Cover',
+  'Mídia': 'Media',
+  'Situação': 'Status',
+  'Ações': 'Actions',
+  'Mostrando {0} a {1} de {2} títulos. Página {3} de {4}.': 'Showing {0} to {1} of {2} titles. Page {3} of {4}.',
+  'tela': 'screen',
+  'Ir para Usuários': 'Go to Users',
+  'Ir para Acervo': 'Go to Collection',
+  'Ir para Sessões': 'Go to Sessions',
+  'Ir para Configurações': 'Go to Settings',
+  'Ir para Diagnóstico': 'Go to Diagnostics',
+  'Iniciar varredura do acervo': 'Start collection scan',
+  'ação': 'action',
+  'Encerrar todas as sessões': 'End all sessions',
+  'Alternar tema claro e escuro': 'Toggle light and dark theme',
+  'Mudar o idioma do painel (English / Português)': 'Change the panel language (English / Português)',
+  '{0} sessão': '{0} session',
+  '{0} sessões': '{0} sessions',
+  '{0} pasta': '{0} folder',
+  '{0} pastas': '{0} folders',
+  '{0} sessão encerrada.': '{0} session ended.',
+  '{0} sessões encerradas.': '{0} sessions ended.',
+  '{0} assinatura pendente': '{0} fingerprint pending',
+  '{0} assinaturas pendentes': '{0} fingerprints pending',
+  '{0} episódio': '{0} episode',
+  '{0} episódios': '{0} episodes',
+  '{0} filme': '{0} movie',
+  '{0} filmes': '{0} movies',
+};
+// Trechos com marcação (elementos com data-i18n).
+const I18N_HTML = {
+  'escolher-pasta': 'Paths as the <strong>server</strong> sees them. With Docker, only folders <strong>mounted as volumes</strong> in <code>docker-compose.yml</code> show up (e.g. <code>/media</code>, <code>/mnt/...</code>); to use a folder from your PC, mount it there.',
+};
+const formatar = (texto, args) => texto.replace(/\{(\d+)\}/g, (m, i) => (i < args.length ? String(args[i]) : m));
+// t('texto em português', ...args): devolve a tradução (ou o próprio texto) com {0}, {1}... preenchidos.
+function t(texto, ...args) {
+  return formatar(IDIOMA === 'en' && Object.hasOwn(I18N, texto) ? I18N[texto] : texto, args);
+}
+// Singular ou plural pela quantidade, que entra já formatada como {0}.
+const tf = (n, um, varios) => t(Number(n) === 1 ? um : varios, Number(n).toLocaleString(LOCALE));
+// Traduz o HTML fixo da página: textos, atributos e os trechos com marcação (data-i18n).
+function traduzirPagina() {
+  if (IDIOMA !== 'en') return;
+  const descricao = document.querySelector('meta[name=description]');
+  if (descricao) descricao.content = t(descricao.content);
+  for (const n of document.querySelectorAll('[data-i18n]')) {
+    if (Object.hasOwn(I18N_HTML, n.dataset.i18n)) n.innerHTML = I18N_HTML[n.dataset.i18n];
+  }
+  const filtro = { acceptNode: (n) => (n.parentElement.closest('script, style, [data-i18n]')
+    ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) };
+  const textos = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, filtro);
+  for (let n = textos.nextNode(); n; n = textos.nextNode()) {
+    const chave = n.nodeValue.replace(/\s+/g, ' ').trim();
+    if (!chave || !Object.hasOwn(I18N, chave)) continue;
+    const [, antes, , depois] = n.nodeValue.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    n.nodeValue = antes + I18N[chave] + depois;
+  }
+  for (const n of document.body.querySelectorAll('[placeholder], [aria-label], [title], [label]')) {
+    for (const nome of ['placeholder', 'aria-label', 'title', 'label']) {
+      const valor = n.getAttribute(nome);
+      if (valor && Object.hasOwn(I18N, valor)) n.setAttribute(nome, I18N[valor]);
+    }
+  }
+}
+traduzirPagina();
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -817,7 +1213,7 @@ function toast(msg, isErr = false) {
   toastTimer = setTimeout(() => (t.className = ''), isErr ? 5000 : 2500);
 }
 async function api(method, url, body) {
-  const opt = { method, headers: {} };
+  const opt = { method, headers: { 'X-Rustyfin-Lang': LOCALE } };
   if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
   const r = await fetch(url, opt);
   if (!r.ok) {
@@ -829,7 +1225,7 @@ async function api(method, url, body) {
   return text ? JSON.parse(text) : null;
 }
 const mensagemErro = (erro) => erro instanceof TypeError
-  ? 'Confira a conexão com o servidor.' : erro.message;
+  ? t('Confira a conexão com o servidor.') : erro.message;
 const act = async (fn, okMsg) => {
   try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
   catch (e) { toast(mensagemErro(e), true); }
@@ -844,7 +1240,7 @@ function icone(nome, tamanho = '') {
   svg.append(uso);
   return svg;
 }
-const esqueleto = () => el('div', { className: 'skel', role: 'status', ariaLabel: 'Carregando' }, el('i'), el('i'), el('i'));
+const esqueleto = () => el('div', { className: 'skel', role: 'status', ariaLabel: t('Carregando') }, el('i'), el('i'), el('i'));
 function vazio(nomeIcone, titulo, texto, rotuloAcao, acao) {
   return el('div', { className: 'empty' }, icone(nomeIcone), el('b', { textContent: titulo }),
     el('span', { textContent: texto }),
@@ -852,7 +1248,7 @@ function vazio(nomeIcone, titulo, texto, rotuloAcao, acao) {
 }
 // Menu de ações raras: <details> que fecha ao clicar fora e com Esc (tratados mais abaixo).
 function menu(rotulo, itens) {
-  const caixa = el('details', { className: 'actions' }, el('summary', { title: 'Mais ações' }, icone('ellipsis')));
+  const caixa = el('details', { className: 'actions' }, el('summary', { title: t('Mais ações') }, icone('ellipsis')));
   caixa.firstChild.setAttribute('aria-label', rotulo);
   caixa.append(el('div', {}, ...itens.map(([texto, acao, perigo, nomeIcone]) => el('button', {
     type: 'button', className: 'btn small' + (perigo ? ' danger' : ''),
@@ -861,7 +1257,7 @@ function menu(rotulo, itens) {
   return caixa;
 }
 // Confirmação e pergunta em diálogos do painel, no lugar de confirm() e prompt() do navegador.
-function confirmar(texto, { titulo = 'Confirmar', rotulo = 'Confirmar', perigo = false } = {}) {
+function confirmar(texto, { titulo = t('Confirmar'), rotulo = t('Confirmar'), perigo = false } = {}) {
   return new Promise((resolver) => {
     const d = $('confirmDialog');
     $('confirmTitulo').textContent = titulo;
@@ -919,9 +1315,9 @@ async function carregar(aba) {
       aviso.remove();
     } catch (erro) {
       aviso.replaceChildren(el('div', { className: 'err', role: 'alert' }, icone('circle-alert'),
-        el('div', {}, el('b', { textContent: 'Não foi possível carregar esta tela.' }),
+        el('div', {}, el('b', { textContent: t('Não foi possível carregar esta tela.') }),
           el('p', { className: 'hint', textContent: mensagemErro(erro) }),
-          el('button', { className: 'btn small', type: 'button', textContent: 'Tentar novamente', onclick: () => {
+          el('button', { className: 'btn small', type: 'button', textContent: t('Tentar novamente'), onclick: () => {
             aviso.remove();
             carregar(aba);
           } }))));
@@ -967,19 +1363,19 @@ window.addEventListener('popstate', abrirAba);
 window.addEventListener('hashchange', abrirAba);
 
 // ---- bibliotecas
-const typeLabel = { movies: 'Filmes', tvshows: 'Séries', anime: 'Anime' };
+const typeLabel = { movies: t('Filmes'), tvshows: t('Séries'), anime: t('Anime') };
 let bibliotecasExibidas;
 async function listarPreparos() {
   try {
     const dados = await api('GET', '/admin/api/preparos');
     const estado = dados.trabalho?.[1];
-    const status = { aguardando: 'Aguardando sessões ativas.', preparando: 'Preparando MP4…',
-      pronta: 'Versão pronta.', falhou: 'O preparo falhou. Confira a mídia e o espaço disponível.' };
+    const status = { aguardando: t('Aguardando sessões ativas.'), preparando: t('Preparando MP4…'),
+      pronta: t('Versão pronta.'), falhou: t('O preparo falhou. Confira a mídia e o espaço disponível.') };
     $('mensagemPreparos').textContent = status[estado] || (dados.sugestoes.length
-      ? '' : 'Nenhuma conversão recorrente observada.');
+      ? '' : t('Nenhuma conversão recorrente observada.'));
     $('listaPreparos').replaceChildren(...dados.sugestoes.map((s) => {
       const botao = el('button', { type: 'button', className: 'btn small',
-        textContent: s.pronta ? 'Já preparada' : 'Preparar MP4',
+        textContent: s.pronta ? t('Já preparada') : t('Preparar MP4'),
         disabled: s.pronta || estado === 'aguardando' || estado === 'preparando',
         onclick: () => act(async () => {
           await api('POST', '/admin/api/preparos/' + encodeURIComponent(s.chave));
@@ -987,7 +1383,7 @@ async function listarPreparos() {
         }),
       });
       return el('div', { className: 'row' }, el('strong', { textContent: s.titulo }),
-        s.sessoes + ' sessões', botao);
+        tf(s.sessoes, '{0} sessão', '{0} sessões'), botao);
     }));
   } catch (erro) { $('mensagemPreparos').textContent = mensagemErro(erro); }
 }
@@ -1002,24 +1398,24 @@ async function loadLibs() {
   const root = $('libs');
   root.replaceChildren();
   if (!libs.length) {
-    root.append(vazio('folder', 'Nenhuma biblioteca ainda', 'Aponte uma pasta com filmes ou séries.',
-      'Nova biblioteca', () => $('newLib').click()));
+    root.append(vazio('folder', t('Nenhuma biblioteca ainda'), t('Aponte uma pasta com filmes ou séries.'),
+      t('Nova biblioteca'), () => $('newLib').click()));
   }
   for (const lib of libs) {
     const list = el('ul', { className: 'paths' });
     for (const p of lib.Locations) {
-      const remover = el('button', { className: 'btn small icon ghost danger', type: 'button', title: 'Remover pasta',
+      const remover = el('button', { className: 'btn small icon ghost danger', type: 'button', title: t('Remover pasta'),
         onclick: async () => {
-          if (await confirmar('Remover esta pasta da biblioteca "' + lib.Name + '"?\n' + p,
-            { titulo: 'Remover pasta', rotulo: 'Remover', perigo: true })) act(async () => {
+          if (await confirmar(t('Remover esta pasta da biblioteca "{0}"?', lib.Name) + '\n' + p,
+            { titulo: t('Remover pasta'), rotulo: t('Remover'), perigo: true })) act(async () => {
             await api('DELETE', '/admin/api/folders/paths?name=' + encodeURIComponent(lib.Name) + '&path=' + encodeURIComponent(p));
             await loadLibs(); setTimeout(poll, 500);
-          }, 'Pasta removida. Reescaneando…');
+          }, t('Pasta removida. Reescaneando…'));
         } }, icone('x', 'sm'));
-      remover.setAttribute('aria-label', 'Remover a pasta ' + p);
+      remover.setAttribute('aria-label', t('Remover a pasta {0}', p));
       list.append(el('li', {}, el('span', { textContent: p }), remover));
     }
-    if (!lib.Locations.length) list.append(el('li', {}, el('span', { className: 'empty', textContent: 'Sem pastas' })));
+    if (!lib.Locations.length) list.append(el('li', {}, el('span', { className: 'empty', textContent: t('Sem pastas') })));
     const adicionar = el('button', { className: 'btn small', type: 'button',
       onclick: () => pickFolder(async (path) => {
         await act(async () => {
@@ -1027,24 +1423,24 @@ async function loadLibs() {
             + '&path=' + encodeURIComponent(path));
           await loadLibs();
           setTimeout(poll, 500);
-        }, 'Pasta adicionada. Escaneando…');
-      }) }, icone('folder-plus', 'sm'), 'Adicionar pasta');
-    const acoes = menu('Mais ações para ' + lib.Name, [
-      ['Renomear', async () => {
-        const n = await pedirTexto('Renomear biblioteca', 'Novo nome da biblioteca', lib.Name);
+        }, t('Pasta adicionada. Escaneando…'));
+      }) }, icone('folder-plus', 'sm'), t('Adicionar pasta'));
+    const acoes = menu(t('Mais ações para {0}', lib.Name), [
+      [t('Renomear'), async () => {
+        const n = await pedirTexto(t('Renomear biblioteca'), t('Novo nome da biblioteca'), lib.Name);
         if (n && n !== lib.Name) act(async () => {
           await api('POST', '/admin/api/folders/name?name=' + encodeURIComponent(lib.Name)
             + '&newName=' + encodeURIComponent(n));
           await loadLibs();
-        }, 'Biblioteca renomeada.');
+        }, t('Biblioteca renomeada.'));
       }, false, 'pencil'],
-      ['Excluir', async () => {
-        if (await confirmar('Os arquivos serão mantidos. Os itens somem do servidor na próxima varredura.',
-          { titulo: 'Excluir a biblioteca "' + lib.Name + '"?', rotulo: 'Excluir', perigo: true })) act(async () => {
+      [t('Excluir'), async () => {
+        if (await confirmar(t('Os arquivos serão mantidos. Os itens somem do servidor na próxima varredura.'),
+          { titulo: t('Excluir a biblioteca "{0}"?', lib.Name), rotulo: t('Excluir'), perigo: true })) act(async () => {
           await api('DELETE', '/admin/api/folders?name=' + encodeURIComponent(lib.Name));
           await loadLibs();
           setTimeout(poll, 500);
-        }, 'Biblioteca excluída.');
+        }, t('Biblioteca excluída.'));
       }, true, 'trash-2'],
     ]);
     const quantidade = lib.Locations.length;
@@ -1053,7 +1449,7 @@ async function loadLibs() {
       el('div', { className: 'library-identity' }, el('h3', { textContent: lib.Name }),
         el('div', { className: 'meta' },
           el('span', { className: 'tag', textContent: typeLabel[lib.RustyfinType || lib.CollectionType] || lib.CollectionType }),
-          el('span', { className: 'hint', style: 'margin:0', textContent: quantidade + (quantidade === 1 ? ' pasta' : ' pastas') })),
+          el('span', { className: 'hint', style: 'margin:0', textContent: tf(quantidade, '{0} pasta', '{0} pastas') })),
         list),
       el('div', { className: 'library-tools' }, adicionar, acoes));
     linha.dataset.library = lib.Name;
@@ -1079,13 +1475,13 @@ $('libCancel').onclick = () => $('libDialog').close();
 $('pickPathNew').onclick = () => pickFolder((p) => ($('libPath').value = p));
 $('libCreate').onclick = () => act(async () => {
   const name = $('libName').value.trim();
-  if (!name) throw new Error('Informe o nome da biblioteca.');
+  if (!name) throw new Error(t('Informe o nome da biblioteca.'));
   const path = $('libPath').value;
   await api('POST', '/admin/api/folders?collectionType=' + $('libType').value + '&name=' + encodeURIComponent(name),
     { LibraryOptions: { PathInfos: path ? [{ Path: path }] : [] } });
   $('libDialog').close();
   await loadLibs(); setTimeout(poll, 500);
-}, 'Biblioteca criada. Escaneando…');
+}, t('Biblioteca criada. Escaneando…'));
 
 // ---- seletor de pasta
 let pickCb = null;
@@ -1096,7 +1492,7 @@ async function browseTo(path) {
   $('pickUp').dataset.parent = r.parent || '';
   const list = $('pickList');
   list.replaceChildren();
-  if (!r.dirs.length) list.append(el('p', { className: 'empty', textContent: 'Sem subpastas aqui.' }));
+  if (!r.dirs.length) list.append(el('p', { className: 'empty', textContent: t('Sem subpastas aqui.') }));
   r.dirs.forEach((d) => list.append(el('button', { type: 'button', onclick: () => browseTo(d.path).catch((e) => toast(e.message, true)) }, icone('folder', 'sm'), d.name)));
 }
 function pickFolder(cb) { pickCb = cb; $('pickDialog').showModal(); browseTo('').catch((e) => toast(e.message, true)); }
@@ -1111,10 +1507,10 @@ let allLibs = [];
 // ---- sessões
 function ago(ts) {
   const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
-  if (s < 90) return 'agora há pouco';
-  if (s < 5400) return Math.round(s / 60) + ' min atrás';
-  if (s < 129600) return Math.round(s / 3600) + ' h atrás';
-  return Math.round(s / 86400) + ' dias atrás';
+  if (s < 90) return t('agora há pouco');
+  if (s < 5400) return t('{0} min atrás', Math.round(s / 60));
+  if (s < 129600) return t('{0} h atrás', Math.round(s / 3600));
+  return t('{0} dias atrás', Math.round(s / 86400));
 }
 async function loadSessions() {
   const list = await api('GET', '/admin/api/sessions');
@@ -1122,25 +1518,25 @@ async function loadSessions() {
   const root = $('sessions');
   root.replaceChildren();
   if (!list.length) {
-    root.append(vazio('monitor', 'Nenhum dispositivo conectado agora',
-      'Quando um app entrar, ele aparece aqui e você pode encerrar a sessão.'));
+    root.append(vazio('monitor', t('Nenhum dispositivo conectado agora'),
+      t('Quando um app entrar, ele aparece aqui e você pode encerrar a sessão.')));
   }
   for (const s of list) {
-    const title = [s.device, s.client].filter(Boolean).join(' / ') || 'Dispositivo desconhecido';
+    const title = [s.device, s.client].filter(Boolean).join(' / ') || t('Dispositivo desconhecido');
     root.append(el('article', { className: 'person compact' },
       el('div', { className: 'person-id' },
         el('div', { className: 'row' }, el('h3', { textContent: title }), el('span', { className: 'badge', textContent: s.userName })),
-        el('p', { className: 'hint', textContent: 'Último uso ' + ago(s.lastUsed) + '. Conectado ' + ago(s.createdAt) })),
+        el('p', { className: 'hint', textContent: t('Último uso {0}. Conectado {1}', ago(s.lastUsed), ago(s.createdAt)) })),
       el('div', { className: 'person-tools' },
-        el('button', { className: 'btn small danger', type: 'button', textContent: 'Encerrar', onclick: async () => {
-          if (await confirmar('O aparelho volta à tela de login.', { titulo: 'Encerrar a sessão de "' + title + '"?',
-            rotulo: 'Encerrar', perigo: true })) act(async () => { await api('DELETE', '/admin/api/sessions/' + s.id); await loadSessions(); }, 'Sessão encerrada.');
+        el('button', { className: 'btn small danger', type: 'button', textContent: t('Encerrar'), onclick: async () => {
+          if (await confirmar(t('O aparelho volta à tela de login.'), { titulo: t('Encerrar a sessão de "{0}"?', title),
+            rotulo: t('Encerrar'), perigo: true })) act(async () => { await api('DELETE', '/admin/api/sessions/' + s.id); await loadSessions(); }, t('Sessão encerrada.'));
         } }))));
   }
 }
 $('revokeAll').onclick = async () => {
-  if (await confirmar('Todos os apps e TVs voltarão à tela de login.', { titulo: 'Encerrar todas as sessões?',
-    rotulo: 'Encerrar todas', perigo: true })) act(async () => { const r = await api('DELETE', '/admin/api/sessions'); await loadSessions(); toast(r.revoked + ' sessões encerradas.'); });
+  if (await confirmar(t('Todos os apps e TVs voltarão à tela de login.'), { titulo: t('Encerrar todas as sessões?'),
+    rotulo: t('Encerrar todas'), perigo: true })) act(async () => { const r = await api('DELETE', '/admin/api/sessions'); await loadSessions(); toast(tf(r.revoked, '{0} sessão encerrada.', '{0} sessões encerradas.')); });
 };
 
 async function loadUsers() {
@@ -1153,36 +1549,36 @@ async function loadUsers() {
   $('qcUsuarioCampo').hidden = ativos.length < 2; // com um só usuário, não há o que escolher
   const noPassAdmin = users.some((u) => u.isAdmin && !u.isDisabled && !u.hasPassword);
   $('usersWarn').replaceChildren(noPassAdmin ? el('div', { className: 'warnbox' }, icone('triangle-alert'),
-    el('span', { textContent: 'Senha é opcional: sem ela, o painel e os apps ficam abertos a quem está na sua rede local. Se quiser, defina uma senha para um administrador (o painel passa a pedir login).' })) : '');
+    el('span', { textContent: t('Senha é opcional: sem ela, o painel e os apps ficam abertos a quem está na sua rede local. Se quiser, defina uma senha para um administrador (o painel passa a pedir login).') })) : '');
   if (!users.length) {
-    root.append(vazio('users', 'Nenhum usuário', 'Crie o primeiro para entrar nos apps.', 'Novo usuário', () => $('newUser').click()));
+    root.append(vazio('users', t('Nenhum usuário'), t('Crie o primeiro para entrar nos apps.'), t('Novo usuário'), () => $('newUser').click()));
   }
   for (const u of users) {
     const badges = el('div', { className: 'meta' });
-    if (u.isAdmin) badges.append(el('span', { className: 'badge', textContent: 'Administrador' }));
-    if (u.isDisabled) badges.append(el('span', { className: 'badge bad', textContent: 'Desativado' }));
-    badges.append(el('span', { className: 'badge' + (u.hasPassword ? '' : ' warn'), textContent: u.hasPassword ? 'Com senha' : 'Sem senha' }));
-    const names = u.allLibraries ? 'todas as bibliotecas' : (u.libraries.map((id) => (libs.find((l) => l.Id === id) || {}).Name).filter(Boolean).join(', ') || 'nenhuma biblioteca');
+    if (u.isAdmin) badges.append(el('span', { className: 'badge', textContent: t('Administrador') }));
+    if (u.isDisabled) badges.append(el('span', { className: 'badge bad', textContent: t('Desativado') }));
+    badges.append(el('span', { className: 'badge' + (u.hasPassword ? '' : ' warn'), textContent: u.hasPassword ? t('Com senha') : t('Sem senha') }));
+    const names = u.allLibraries ? t('todas as bibliotecas') : (u.libraries.map((id) => (libs.find((l) => l.Id === id) || {}).Name).filter(Boolean).join(', ') || t('nenhuma biblioteca'));
     const avatar = u.avatarTag
       ? el('div', { className: 'ico avatar' }, el('img', { src: '/Users/' + u.id + '/Images/Primary?tag=' + u.avatarTag, alt: '' }))
       : el('div', { className: 'ico avatar', textContent: u.name.slice(0, 1).toUpperCase() });
-    const itens = [['Foto', () => pickAvatar(u), false, 'camera']];
-    if (u.avatarTag) itens.push(['Remover foto', () => act(async () => { await api('DELETE', '/admin/api/users/' + u.id + '/avatar'); await loadUsers(); }, 'Foto removida.'), false, 'image']);
-    itens.push(['Renomear', async () => {
-      const n = await pedirTexto('Renomear usuário', 'Novo nome', u.name);
-      if (n && n !== u.name) act(async () => { await api('POST', '/admin/api/users/' + u.id + '/rename', { name: n }); await loadUsers(); }, 'Usuário renomeado.');
+    const itens = [[t('Foto'), () => pickAvatar(u), false, 'camera']];
+    if (u.avatarTag) itens.push([t('Remover foto'), () => act(async () => { await api('DELETE', '/admin/api/users/' + u.id + '/avatar'); await loadUsers(); }, t('Foto removida.')), false, 'image']);
+    itens.push([t('Renomear'), async () => {
+      const n = await pedirTexto(t('Renomear usuário'), t('Novo nome'), u.name);
+      if (n && n !== u.name) act(async () => { await api('POST', '/admin/api/users/' + u.id + '/rename', { name: n }); await loadUsers(); }, t('Usuário renomeado.'));
     }, false, 'pencil']);
-    itens.push(['Excluir', async () => {
-      if (await confirmar('O progresso e os favoritos dele também serão apagados.', { titulo: 'Excluir o usuário "' + u.name + '"?',
-        rotulo: 'Excluir', perigo: true })) act(async () => { await api('DELETE', '/admin/api/users/' + u.id); await loadUsers(); }, 'Usuário excluído.');
+    itens.push([t('Excluir'), async () => {
+      if (await confirmar(t('O progresso e os favoritos dele também serão apagados.'), { titulo: t('Excluir o usuário "{0}"?', u.name),
+        rotulo: t('Excluir'), perigo: true })) act(async () => { await api('DELETE', '/admin/api/users/' + u.id); await loadUsers(); }, t('Usuário excluído.'));
     }, true, 'trash-2']);
     root.append(el('article', { className: 'person' }, avatar,
       el('div', { className: 'person-id' }, el('h3', { textContent: u.name }), badges,
-        el('p', { className: 'hint', textContent: 'Acesso: ' + names })),
+        el('p', { className: 'hint', textContent: t('Acesso: {0}', names) })),
       el('div', { className: 'person-tools' },
-        el('button', { className: 'btn small', type: 'button', onclick: () => askPassword(u) }, icone('key-round', 'sm'), u.hasPassword ? 'Alterar senha' : 'Definir senha'),
-        el('button', { className: 'btn small', type: 'button', textContent: 'Permissões', onclick: () => editPerms(u) }),
-        menu('Mais ações para ' + u.name, itens))));
+        el('button', { className: 'btn small', type: 'button', onclick: () => askPassword(u) }, icone('key-round', 'sm'), u.hasPassword ? t('Alterar senha') : t('Definir senha')),
+        el('button', { className: 'btn small', type: 'button', textContent: t('Permissões'), onclick: () => editPerms(u) }),
+        menu(t('Mais ações para {0}', u.name), itens))));
   }
 }
 function pickAvatar(u) {
@@ -1190,12 +1586,12 @@ function pickAvatar(u) {
   input.onchange = () => {
     const f = input.files[0];
     if (!f) return;
-    if (f.size > 8 * 1024 * 1024) return toast('A imagem passa de 8 MB.', true);
+    if (f.size > 8 * 1024 * 1024) return toast(t('A imagem passa de 8 MB.'), true);
     act(async () => {
-      const r = await fetch('/admin/api/users/' + u.id + '/avatar', { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream' }, body: f });
-      if (!r.ok) throw new Error(r.status === 400 ? 'Use uma imagem JPEG, PNG, WebP ou GIF.' : r.status + ' ' + r.statusText);
+      const r = await fetch('/admin/api/users/' + u.id + '/avatar', { method: 'POST', headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Rustyfin-Lang': LOCALE }, body: f });
+      if (!r.ok) throw new Error(r.status === 400 ? t('Use uma imagem JPEG, PNG, WebP ou GIF.') : r.status + ' ' + r.statusText);
       await loadUsers();
-    }, 'Foto atualizada.');
+    }, t('Foto atualizada.'));
   };
   input.click();
 }
@@ -1206,17 +1602,17 @@ $('userCreate').onclick = () => act(async () => {
   $('userDialog').close();
   $('uPass').value = '';
   await loadUsers();
-}, 'Usuário criado.');
+}, t('Usuário criado.'));
 
 let passUser = null;
-function askPassword(u) { passUser = u; $('passTitle').textContent = 'Senha de ' + u.name; $('pNew').value = ''; $('passDialog').showModal(); }
+function askPassword(u) { passUser = u; $('passTitle').textContent = t('Senha de {0}', u.name); $('pNew').value = ''; $('passDialog').showModal(); }
 $('passCancel').onclick = () => { $('pNew').value = ''; $('passDialog').close(); };
 $('passSave').onclick = () => act(async () => {
   await api('POST', '/admin/api/users/' + passUser.id + '/password', { password: $('pNew').value });
   $('pNew').value = '';
   $('passDialog').close();
   await loadUsers();
-}, 'Senha atualizada.');
+}, t('Senha atualizada.'));
 
 // Quick Connect: só habilita com seis dígitos, aceita Enter e mostra o resultado ali mesmo.
 $('qcCodigo').oninput = () => {
@@ -1233,14 +1629,14 @@ $('qcForm').onsubmit = (e) => {
     try {
       await api('POST', '/admin/api/quickconnect/authorize', { code: $('qcCodigo').value, userId: $('qcUsuario').value });
     } catch (erro) {
-      $('qcDica').textContent = erro.status === 404 ? 'Código desconhecido ou vencido. Confira o que a TV está mostrando.' : mensagemErro(erro);
+      $('qcDica').textContent = erro.status === 404 ? t('Código desconhecido ou vencido. Confira o que a TV está mostrando.') : mensagemErro(erro);
       throw erro;
     }
     const nome = $('qcUsuario').selectedOptions[0]?.textContent || '';
     $('qcCodigo').value = '';
     $('qcAutorizar').disabled = true;
-    $('qcDica').textContent = 'Autorizado' + (nome ? ' como ' + nome : '') + '. A TV entra em instantes.';
-  }, 'Aparelho autorizado.');
+    $('qcDica').textContent = nome ? t('Autorizado como {0}. A TV entra em instantes.', nome) : t('Autorizado. A TV entra em instantes.');
+  }, t('Aparelho autorizado.'));
 };
 
 let permUser = null;
@@ -1252,7 +1648,7 @@ function escolherOpcao(select, valor) {
 }
 function editPerms(u) {
   permUser = u;
-  $('permTitle').textContent = 'Permissões de ' + u.name;
+  $('permTitle').textContent = t('Permissões de {0}', u.name);
   $('permAdmin').checked = u.isAdmin; $('permDisabled').checked = u.isDisabled; $('permAll').checked = u.allLibraries;
   escolherOpcao($('prefAudio'), u.audioLanguage); escolherOpcao($('prefLegenda'), u.subtitleLanguage);
   $('prefPadrao').checked = u.playDefaultAudio; $('prefModo').value = u.subtitleMode || 'Default';
@@ -1277,7 +1673,7 @@ $('permSave').onclick = () => act(async () => {
   });
   $('permDialog').close();
   await loadUsers();
-}, 'Permissões salvas.');
+}, t('Permissões salvas.'));
 
 // ---- configurações
 async function loadSettings() {
@@ -1287,9 +1683,9 @@ async function loadSettings() {
   $('srvScan').value = s.scanIntervalSecs;
   $('srvTx').value = s.maxTranscodes;
   $('tmdbKey').value = '';
-  $('tmdbKey').placeholder = s.tmdbConfigured ? 'Chave atual: ' + s.tmdbKeyPreview + ' (deixe em branco para manter)' : 'Cole sua chave do TMDB';
+  $('tmdbKey').placeholder = s.tmdbConfigured ? t('Chave atual: {0} (deixe em branco para manter)', s.tmdbKeyPreview) : t('Cole sua chave do TMDB');
   const st = $('tmdbState');
-  st.textContent = s.tmdbConfigured ? 'configurada' : 'não configurada';
+  st.textContent = s.tmdbConfigured ? t('configurada') : t('não configurada');
   st.className = 'badge ' + (s.tmdbConfigured ? 'ok' : 'warn');
   fixarBase();
 }
@@ -1304,7 +1700,7 @@ function atualizarSujeira() {
   $('saveServer').disabled = $('descartarServidor').disabled = !a;
   $('saveSettings').disabled = $('descartarTmdb').disabled = !b;
   for (const [id, sujo] of [['estadoServidor', a], ['estadoTmdb', b]]) {
-    $(id).textContent = sujo ? 'Alterações não salvas' : 'Nenhuma alteração';
+    $(id).textContent = sujo ? t('Alterações não salvas') : t('Nenhuma alteração');
     $(id).classList.toggle('dirty', sujo);
   }
 }
@@ -1322,32 +1718,32 @@ $('saveServer').onclick = () => act(async () => {
     maxTranscodes: Number($('srvTx').value),
   });
   await loadSettings();
-}, 'Servidor atualizado.');
+}, t('Servidor atualizado.'));
 $('saveSettings').onclick = () => act(async () => {
   const body = { tmdbLanguage: $('tmdbLang').value.trim() };
   if ($('tmdbKey').value.trim()) body.tmdbApiKey = $('tmdbKey').value.trim();
   await api('PUT', '/admin/api/settings', body);
   await loadSettings();
-}, 'Configurações salvas.');
-$('clearKey').onclick = async () => { if (await confirmar('Os metadados online param até você informar outra chave.', { titulo: 'Remover a chave do TMDB?', rotulo: 'Remover', perigo: true })) act(async () => { await api('PUT', '/admin/api/settings', { tmdbApiKey: '' }); await loadSettings(); }, 'Chave removida.'); };
+}, t('Configurações salvas.'));
+$('clearKey').onclick = async () => { if (await confirmar(t('Os metadados online param até você informar outra chave.'), { titulo: t('Remover a chave do TMDB?'), rotulo: t('Remover'), perigo: true })) act(async () => { await api('PUT', '/admin/api/settings', { tmdbApiKey: '' }); await loadSettings(); }, t('Chave removida.')); };
 
 // ---- diagnóstico de reprodução
 const motivosReproducao = {
-  sem_perfil: 'O cliente não informou capacidades de vídeo.',
-  sem_dados_de_video: 'O scanner ainda não identificou o codec de vídeo.',
-  ffmpeg_indisponivel: 'A conversão está indisponível porque o FFmpeg não está ativo.',
-  conversao_desabilitada: 'O cliente desativou a conversão.',
-  direct_play_desabilitado: 'O cliente desativou a reprodução direta.',
-  container_incompativel: 'O contêiner não está no perfil do cliente.',
-  video_incompativel: 'O codec de vídeo não está no perfil do cliente.',
-  audio_incompativel: 'O codec da faixa de áudio não está no perfil do cliente.',
-  limite_de_bitrate: 'O bitrate do arquivo excede o limite informado pelo cliente.',
-  combinacao_incompativel: 'O cliente não declarou suporte à combinação de contêiner, vídeo e áudio.',
-  legenda_de_imagem: 'A legenda de imagem precisa ser incorporada ao vídeo.',
-  legenda_de_imagem_sem_conversao: 'A legenda de imagem exige conversão, que está indisponível.',
+  sem_perfil: t('O cliente não informou capacidades de vídeo.'),
+  sem_dados_de_video: t('O scanner ainda não identificou o codec de vídeo.'),
+  ffmpeg_indisponivel: t('A conversão está indisponível porque o FFmpeg não está ativo.'),
+  conversao_desabilitada: t('O cliente desativou a conversão.'),
+  direct_play_desabilitado: t('O cliente desativou a reprodução direta.'),
+  container_incompativel: t('O contêiner não está no perfil do cliente.'),
+  video_incompativel: t('O codec de vídeo não está no perfil do cliente.'),
+  audio_incompativel: t('O codec da faixa de áudio não está no perfil do cliente.'),
+  limite_de_bitrate: t('O bitrate do arquivo excede o limite informado pelo cliente.'),
+  combinacao_incompativel: t('O cliente não declarou suporte à combinação de contêiner, vídeo e áudio.'),
+  legenda_de_imagem: t('A legenda de imagem precisa ser incorporada ao vídeo.'),
+  legenda_de_imagem_sem_conversao: t('A legenda de imagem exige conversão, que está indisponível.'),
 };
 const modoReproducao = {
-  direct_play: 'Reprodução direta', remux: 'Remux', transcode: 'Transcodificação',
+  direct_play: t('Reprodução direta'), remux: 'Remux', transcode: t('Transcodificação'),
 };
 const opcao = (valor, rotulo) => el('option', { value: valor, textContent: rotulo });
 function rotuloTitulo(item) {
@@ -1357,9 +1753,9 @@ function rotuloTitulo(item) {
   return item.nome + (item.ano ? ' (' + item.ano + ')' : '');
 }
 function mostrarPlano(titulo, plano) {
-  const detalhes = [plano.audioOrigem && 'Áudio: ' + plano.audioOrigem,
+  const detalhes = [plano.audioOrigem && t('Áudio: {0}', plano.audioOrigem),
     plano.container && plano.container.toUpperCase(), plano.protocolo,
-    !plano.videoCopiado && 'Converte vídeo', !plano.audioCopiado && 'Converte áudio'].filter(Boolean);
+    !plano.videoCopiado && t('Converte vídeo'), !plano.audioCopiado && t('Converte áudio')].filter(Boolean);
   const motivos = plano.motivos.map((motivo) => el('li', {
     textContent: motivosReproducao[motivo] || motivo,
   }));
@@ -1370,8 +1766,8 @@ function mostrarPlano(titulo, plano) {
 }
 function limparFaixas() {
   $('preflightFaixas').hidden = true;
-  $('preflightAudio').replaceChildren(opcao('', 'Padrão do arquivo'));
-  $('preflightLegenda').replaceChildren(opcao('', 'Sem legenda'));
+  $('preflightAudio').replaceChildren(opcao('', t('Padrão do arquivo')));
+  $('preflightLegenda').replaceChildren(opcao('', t('Sem legenda')));
 }
 $('preflightItem').onchange = () => {
   limparFaixas();
@@ -1383,11 +1779,11 @@ $('preflightBusca').onsubmit = async (evento) => {
   const saida = $('preflightResultado');
   botao.disabled = true;
   $('preflightForm').hidden = true;
-  saida.textContent = 'Buscando títulos e perfis…';
+  saida.textContent = t('Buscando títulos e perfis…');
   limparFaixas();
   try {
     const termo = $('preflightTermo').value.trim();
-    if (!termo) throw new Error('Informe parte do título.');
+    if (!termo) throw new Error(t('Informe parte do título.'));
     const [itens, perfis] = await Promise.all([
       api('GET', '/admin/api/reproducao/titulos?busca=' + encodeURIComponent(termo)),
       api('GET', '/admin/api/reproducao/perfis'),
@@ -1396,18 +1792,18 @@ $('preflightBusca').onsubmit = async (evento) => {
     $('preflightHistorico').replaceChildren(...perfis.map((p) =>
       mostrarPlano(p.dispositivo + ' / ' + p.ultimaDecisao.titulo, p.ultimaDecisao.resultado)));
     if (!perfis.length) {
-      saida.textContent = 'Nenhum perfil recebido. Reproduza um título no app para capturar o perfil.';
+      saida.textContent = t('Nenhum perfil recebido. Reproduza um título no app para capturar o perfil.');
       return;
     }
     if (!itens.length) {
-      saida.textContent = 'Nenhum título encontrado.';
+      saida.textContent = t('Nenhum título encontrado.');
       return;
     }
     $('preflightItem').replaceChildren(...itens.map((item) => opcao(item.id, rotuloTitulo(item))));
     const dispositivos = () => perfis.map((p) =>
       opcao(p.id, p.cliente ? p.dispositivo + ' / ' + p.cliente : p.dispositivo));
     $('preflightA').replaceChildren(...dispositivos());
-    $('preflightB').replaceChildren(opcao('', 'Sem comparação'), ...dispositivos());
+    $('preflightB').replaceChildren(opcao('', t('Sem comparação')), ...dispositivos());
     $('preflightForm').hidden = false;
     saida.textContent = '';
   } catch (erro) {
@@ -1425,7 +1821,7 @@ $('preflightForm').onsubmit = async (evento) => {
   const audio = $('preflightAudio').value;
   const legenda = $('preflightLegenda').value;
   for (const campo of elementos) campo.disabled = true;
-  saida.textContent = 'Simulando…';
+  saida.textContent = t('Simulando…');
   try {
     const dados = await api('POST', '/admin/api/reproducao/simular', {
       itemId, perfis, audioIndex: audio === '' ? null : Number(audio),
@@ -1441,14 +1837,14 @@ $('preflightForm').onsubmit = async (evento) => {
     $('preflightLegenda').value = legenda;
     $('preflightFaixas').hidden = !dados.faixas.length;
     const origem = [dados.container, dados.video,
-      dados.bitrate && (dados.bitrate / 1000000).toLocaleString('pt-BR', {
+      dados.bitrate && (dados.bitrate / 1000000).toLocaleString(LOCALE, {
         maximumFractionDigits: 2,
       }) + ' Mbps'].filter(Boolean);
     saida.replaceChildren(el('h3', { textContent: dados.titulo }),
       el('p', { className: 'hint', textContent: origem.join(' / ') }),
       ...dados.resultados.map((p) => mostrarPlano(p.dispositivo, p.resultado)));
   } catch (erro) {
-    saida.textContent = 'Falha ao simular. ' + mensagemErro(erro);
+    saida.textContent = t('Falha ao simular.') + ' ' + mensagemErro(erro);
   } finally {
     for (const campo of elementos) campo.disabled = false;
   }
@@ -1458,20 +1854,20 @@ $('preflightForm').onsubmit = async (evento) => {
 let legendaAtual;
 let previaLegenda;
 let urlFaixa;
-const tempoLegenda = (ms) => (ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + ' s';
+const tempoLegenda = (ms) => (ms / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 3 }) + ' s';
 const rotaLegenda = () => '/admin/api/legendas/' + encodeURIComponent($('legTitulo').value);
 const rotaFaixa = () => rotaLegenda() + '/' + $('legFaixa').value;
 async function operarLegenda(operacao) {
   $('legBox').disabled = true;
-  $('legMensagem').textContent = 'Carregando…';
+  $('legMensagem').textContent = t('Carregando…');
   try {
     $('legMensagem').textContent = (await operacao()) || '';
   } catch (erro) {
     $('legMensagem').textContent = ({
-      409: 'A faixa mudou ou a assinatura do vídeo ainda está sendo calculada em segundo plano. Atualize a busca e tente de novo em instantes.',
-      422: 'Não foi possível gerar uma legenda. Confira o SRT e os tempos informados.',
-      413: 'O SRT ultrapassa o limite de 2 MiB.',
-      400: 'Confira a ordem dos pontos e o intervalo entre eles.',
+      409: t('A faixa mudou ou a assinatura do vídeo ainda está sendo calculada em segundo plano. Atualize a busca e tente de novo em instantes.'),
+      422: t('Não foi possível gerar uma legenda. Confira o SRT e os tempos informados.'),
+      413: t('O SRT ultrapassa o limite de 2 MiB.'),
+      400: t('Confira a ordem dos pontos e o intervalo entre eles.'),
     })[erro.status] || mensagemErro(erro);
   } finally {
     $('legBox').disabled = false;
@@ -1492,11 +1888,11 @@ function mostrarAmostrasLegenda(amostras, corrigidas) {
   const video = $('legVideo');
   $('legAmostras').replaceChildren(...amostras.map(({ trecho, inicioCorrigidoMs }) => {
     const posicao = corrigidas ? inicioCorrigidoMs : trecho.inicioMs;
-    const original = 'Original: ' + tempoLegenda(trecho.inicioMs);
-    const tempo = corrigidas ? original + ' / Ajustado: '
-      + (posicao === null ? 'fora do vídeo' : tempoLegenda(posicao)) : original;
+    const original = t('Original: {0}', tempoLegenda(trecho.inicioMs));
+    const tempo = corrigidas ? original + ' / ' + t('Ajustado: {0}',
+      posicao === null ? t('fora do vídeo') : tempoLegenda(posicao)) : original;
     const botao = el('button', {
-      className: 'btn small', type: 'button', textContent: 'Reproduzir trecho',
+      className: 'btn small', type: 'button', textContent: t('Reproduzir trecho'),
       disabled: posicao === null || Boolean(video.error),
       onclick: () => {
         video.currentTime = Math.max(0, posicao / 1000 - 0.75);
@@ -1525,7 +1921,7 @@ async function carregarLegenda() {
   limparPreviaLegenda();
   $('legForm').hidden = true;
   legendaAtual = undefined;
-  if (!$('legFaixa').value) return 'Este título não tem faixa SRT.';
+  if (!$('legFaixa').value) return t('Este título não tem faixa SRT.');
   const dados = await api('GET', rotaFaixa());
   legendaAtual = dados;
   const ajuste = dados.ajuste;
@@ -1546,15 +1942,15 @@ async function carregarLegenda() {
   }
   $('legForm').hidden = false;
   mostrarAmostrasLegenda(dados.amostras, false);
-  if (dados.obsoleto) return 'O arquivo foi alterado. O ajuste anterior está inativo.';
-  if (ajuste) return 'Ajuste salvo para esta faixa.';
+  if (dados.obsoleto) return t('O arquivo foi alterado. O ajuste anterior está inativo.');
+  if (ajuste) return t('Ajuste salvo para esta faixa.');
 }
 async function carregarFaixasLegenda() {
   limparPreviaLegenda();
   $('legForm').hidden = true;
   const faixas = await api('GET', rotaLegenda());
   $('legFaixa').replaceChildren(...faixas.map((f) => opcao(f.indice,
-    [f.externa ? 'SRT externo' : 'SRT embutido', f.idioma, '#' + f.indice]
+    [f.externa ? t('SRT externo') : t('SRT embutido'), f.idioma, '#' + f.indice]
       .filter(Boolean).join(' / '))));
   return carregarLegenda();
 }
@@ -1565,9 +1961,9 @@ $('legBusca').onsubmit = (evento) => {
     $('legForm').hidden = true;
     limparPreviaLegenda();
     const termo = $('legTermo').value.trim();
-    if (!termo) return 'Informe parte do título.';
+    if (!termo) return t('Informe parte do título.');
     const itens = await api('GET', '/admin/api/reproducao/titulos?busca=' + encodeURIComponent(termo));
-    if (!itens.length) return 'Nenhum título encontrado.';
+    if (!itens.length) return t('Nenhum título encontrado.');
     $('legTitulo').replaceChildren(...itens.map((item) => opcao(item.id, rotuloTitulo(item))));
     $('legSelecao').hidden = false;
     return carregarFaixasLegenda();
@@ -1601,16 +1997,16 @@ $('legForm').onsubmit = (evento) => {
   operarLegenda(async () => {
     limparPreviaLegenda();
     const pedido = pedidoLegenda();
-    if (!pedido) return 'Preencha os tempos da correção.';
+    if (!pedido) return t('Preencha os tempos da correção.');
     const dados = await api('POST', rotaFaixa() + '/previa', pedido);
     urlFaixa = URL.createObjectURL(new Blob([dados.vtt], { type: 'text/vtt' }));
-    const faixa = el('track', { kind: 'subtitles', label: 'Prévia do ajuste', src: urlFaixa });
+    const faixa = el('track', { kind: 'subtitles', label: t('Prévia do ajuste'), src: urlFaixa });
     $('legVideo').append(faixa);
     faixa.track.mode = 'showing';
     mostrarAmostrasLegenda(dados.amostras, true);
     previaLegenda = pedido;
     $('legSalvar').disabled = false;
-    return 'Confira os trechos antes de salvar.';
+    return t('Confira os trechos antes de salvar.');
   });
 };
 $('legSalvar').onclick = () => {
@@ -1619,13 +2015,13 @@ $('legSalvar').onclick = () => {
     await api('PUT', rotaFaixa(), previaLegenda);
     limparPreviaLegenda();
     await carregarLegenda();
-    return 'Ajuste salvo. Reabra a reprodução no app para carregar a faixa corrigida.';
+    return t('Ajuste salvo. Reabra a reprodução no app para carregar a faixa corrigida.');
   });
 };
 $('legExcluir').onclick = () => operarLegenda(async () => {
   await api('DELETE', rotaFaixa());
   await carregarLegenda();
-  return 'Ajuste removido. A faixa original voltou a ser servida.';
+  return t('Ajuste removido. A faixa original voltou a ser servida.');
 });
 
 // ---- diagnóstico e varredura
@@ -1638,10 +2034,10 @@ const servico = (nome, estado, detalhe, classe = '') => el('div', { className: '
 // A barra do topo mostra só o que precisa de atenção; o resto fica no Diagnóstico.
 function atualizarSaude(s) {
   const itens = [];
-  if (!s.ffmpeg.available) itens.push(['bad', 'triangle-alert', 'FFmpeg ausente', '#status']);
-  if (!s.passwordProtected) itens.push(['warn', 'triangle-alert', 'Painel sem senha', '#users']);
+  if (!s.ffmpeg.available) itens.push(['bad', 'triangle-alert', t('FFmpeg ausente'), '#status']);
+  if (!s.passwordProtected) itens.push(['warn', 'triangle-alert', t('Painel sem senha'), '#users']);
   const pendentes = s.scan.signaturesPending || 0;
-  if (pendentes) itens.push(['', 'loader-circle', pendentes + (pendentes === 1 ? ' assinatura pendente' : ' assinaturas pendentes'), '#libs']);
+  if (pendentes) itens.push(['', 'loader-circle', tf(pendentes, '{0} assinatura pendente', '{0} assinaturas pendentes'), '#libs']);
   $('saude').replaceChildren(...itens.map(([classe, nome, texto, destino]) => el('a', { className: ('chip ' + classe).trim(), href: destino },
     icone(nome), texto)));
 }
@@ -1657,21 +2053,21 @@ async function loadStatus() {
 async function atualizarStatus() {
   const s = await api('GET', '/admin/api/status');
   $('srv').textContent = 'v' + s.version;
-  $('srv').title = s.serverName + ', porta ' + s.port;
+  $('srv').title = t('{0}, porta {1}', s.serverName, s.port);
   atualizarSaude(s);
   const sc = s.scan;
   const anterior = sc.lastFinished
-    ? 'Última conclusão: ' + new Date(sc.lastFinished * 1000).toLocaleString('pt-BR')
-      + ' (' + sc.lastFiles + ' arquivos).'
-    : 'Nenhuma varredura registrada.';
-  const texto = sc.running ? 'Em andamento. ' + anterior
-    : sc.pending ? 'Aguardando início. ' + anterior : anterior;
+    ? t('Última conclusão: {0} ({1} arquivos).', new Date(sc.lastFinished * 1000).toLocaleString(LOCALE),
+      numeroBr(sc.lastFiles))
+    : t('Nenhuma varredura registrada.');
+  const texto = sc.running ? t('Em andamento.') + ' ' + anterior
+    : sc.pending ? t('Aguardando início.') + ' ' + anterior : anterior;
   if ($('scanState').textContent !== texto) $('scanState').textContent = texto;
   $('scanBar').hidden = !sc.running;
   const pendentes = sc.signaturesPending || 0;
   $('assinaturas').hidden = !pendentes;
   $('assinaturas').textContent = pendentes
-    ? 'Assinaturas pendentes: ' + pendentes + '. Ajustar legendas funciona quando chegar a zero.' : '';
+    ? t('Assinaturas pendentes: {0}. Ajustar legendas funciona quando chegar a zero.', pendentes) : '';
   $('scanBtn').disabled = varreduraSolicitada || sc.running || sc.pending;
   $('retryScan').hidden = true;
   const diagnostico = JSON.stringify([s.items, s.libraries, s.users, s.ffmpeg,
@@ -1680,25 +2076,25 @@ async function atualizarStatus() {
   ultimoDiagnostico = diagnostico;
   const detalhes = $('serverDetails')?.open;
   $('statusGrid').replaceChildren(
-    el('dl', { className: 'metrics' }, metrica('Filmes', s.items.movies),
-      metrica('Séries', s.items.series), metrica('Episódios', s.items.episodes),
-      metrica('Bibliotecas', s.libraries), metrica('Usuários', s.users)),
-    el('h3', { textContent: 'Serviços' }),
+    el('dl', { className: 'metrics' }, metrica(t('Filmes'), s.items.movies),
+      metrica(t('Séries'), s.items.series), metrica(t('Episódios'), s.items.episodes),
+      metrica(t('Bibliotecas'), s.libraries), metrica(t('Usuários'), s.users)),
+    el('h3', { textContent: t('Serviços') }),
     el('div', { className: 'records', role: 'list' },
-      servico('FFmpeg', s.ffmpeg.available ? 'Ativo' : 'Ausente',
-        s.ffmpeg.available ? 'Encoder ' + s.ffmpeg.encoder + ', até ' + s.ffmpeg.maxTranscodes
-          + ' transcodificações' : 'Apenas Direct Play (' + s.ffmpeg.path + ')',
+      servico('FFmpeg', s.ffmpeg.available ? t('Ativo') : t('Ausente'),
+        s.ffmpeg.available ? t('Encoder {0}, até {1} transcodificações', s.ffmpeg.encoder, s.ffmpeg.maxTranscodes)
+          : t('Apenas Direct Play ({0})', s.ffmpeg.path),
         s.ffmpeg.available ? 'ok' : 'bad'),
-      servico('TMDB', s.tmdb.configured ? 'Configurado' : 'Desativado',
-        'Idioma ' + s.tmdb.language, s.tmdb.configured ? 'ok' : 'warn'),
-      servico('Descoberta automática', s.discovery ? 'Ativa' : 'Desativada',
-        s.publicUrl ? 'Anuncia ' + s.publicUrl : 'RUSTYFIN_PUBLIC_URL ausente',
+      servico('TMDB', s.tmdb.configured ? t('Configurado') : t('Desativado'),
+        t('Idioma {0}', s.tmdb.language), s.tmdb.configured ? 'ok' : 'warn'),
+      servico(t('Descoberta automática'), s.discovery ? t('Ativa') : t('Desativada'),
+        s.publicUrl ? t('Anuncia {0}', s.publicUrl) : t('RUSTYFIN_PUBLIC_URL ausente'),
         s.discovery ? 'ok' : 'warn'),
-      servico('Acesso ao painel', s.passwordProtected ? 'Com login' : 'Sem senha',
-        'Acessível pela rede local', s.passwordProtected ? 'ok' : 'warn')),
+      servico(t('Acesso ao painel'), s.passwordProtected ? t('Com login') : t('Sem senha'),
+        t('Acessível pela rede local'), s.passwordProtected ? 'ok' : 'warn')),
     el('details', { id: 'serverDetails', open: Boolean(detalhes) },
-      el('summary', { textContent: 'Detalhes do servidor' }),
-      el('p', { textContent: 'ID do servidor: ' + s.serverId })));
+      el('summary', { textContent: t('Detalhes do servidor') }),
+      el('p', { textContent: t('ID do servidor: {0}', s.serverId) })));
   return s;
 }
 let temporizador;
@@ -1712,7 +2108,7 @@ async function poll() {
     ultimaConclusao = s.scan.lastFinished;
     if (mudou && abaAtual?.dataset.tab === 'libs') carregar('libs');
   } catch (erro) {
-    $('scanState').textContent = 'Estado indisponível. ' + mensagemErro(erro);
+    $('scanState').textContent = t('Estado indisponível.') + ' ' + mensagemErro(erro);
     $('retryScan').hidden = false;
     $('scanBtn').disabled = true;
   }
@@ -1723,7 +2119,7 @@ $('scanBtn').onclick = async () => {
   $('scanBtn').disabled = true;
   try {
     await api('POST', '/admin/api/scan');
-    toast('Varredura solicitada.');
+    toast(t('Varredura solicitada.'));
   } catch (erro) {
     toast(mensagemErro(erro), true);
   } finally {
@@ -1744,22 +2140,31 @@ $('tema').onclick = () => {
   try { localStorage.setItem('rustyfin-tema', proximo); } catch (_) { /* navegador sem armazenamento */ }
 };
 
+// ---- idioma do painel (a escolha fica neste navegador; sem ela, vale o idioma do navegador)
+$('idiomaRotulo').textContent = IDIOMA === 'en' ? 'EN' : 'PT';
+$('idioma').title = t('Idioma do painel: português. Clique para mudar para English.');
+$('idioma').setAttribute('aria-label', $('idioma').title);
+$('idioma').onclick = () => {
+  try { localStorage.setItem('rustyfin-idioma', IDIOMA === 'en' ? 'pt' : 'en'); } catch (_) { /* navegador sem armazenamento */ }
+  location.reload();
+};
+
 // ---- paleta de comandos (Ctrl K)
 // ---- acervo
 const acervo = { busca: '', biblioteca: '', problema: '', pagina: 1, porPagina: 50, paginas: 1, tmdb: false, preparado: false, tokenBusca: 0 };
 const filtrosAcervo = [
-  ['', 'Todos', 'total'], ['metadados', 'Sem metadados', 'semMetadados'], ['capa', 'Sem capa', 'semCapa'],
-  ['legenda', 'Sem legenda', 'semLegenda'], ['assinatura', 'Assinatura pendente', 'semAssinatura'],
-  ['analise', 'Não analisados', 'naoAnalisados'],
+  ['', t('Todos'), 'total'], ['metadados', t('Sem metadados'), 'semMetadados'], ['capa', t('Sem capa'), 'semCapa'],
+  ['legenda', t('Sem legenda'), 'semLegenda'], ['assinatura', t('Assinatura pendente'), 'semAssinatura'],
+  ['analise', t('Não analisados'), 'naoAnalisados'],
 ];
-const numeroBr = (n) => Number(n).toLocaleString('pt-BR');
+const numeroBr = (n) => Number(n).toLocaleString(LOCALE);
 function tamanhoLegivel(bytes) {
   if (!bytes) return '';
   const unidades = ['B', 'KB', 'MB', 'GB', 'TB'];
   let i = 0;
   let v = bytes;
   while (v >= 1024 && i < unidades.length - 1) { v /= 1024; i += 1; }
-  return v.toFixed(i > 1 ? 1 : 0).replace('.', ',') + ' ' + unidades[i];
+  return Number(v.toFixed(i > 1 ? 1 : 0)).toLocaleString(LOCALE) + ' ' + unidades[i];
 }
 function duracaoLegivel(segundos) {
   if (!segundos) return '';
@@ -1767,65 +2172,65 @@ function duracaoLegivel(segundos) {
   const m = Math.floor((segundos % 3600) / 60);
   return h ? h + ' h ' + String(m).padStart(2, '0') + ' min' : m + ' min';
 }
-function selosDoTitulo(t) {
-  const s = t.selos;
+function selosDoTitulo(it) {
+  const s = it.selos;
   const faltas = [];
   const aviso = (texto, importante) => faltas.push(el('span', { className: 'badge' + (importante ? ' warn' : ''), textContent: texto }));
-  if (!s.analisado) aviso('Não analisado', true);
-  if (!s.metadados) aviso('Sem metadados', acervo.tmdb);
-  if (!s.capa) aviso('Sem capa', acervo.tmdb);
-  if (!s.assinatura) aviso('Assinatura pendente', true);
-  if (!s.legenda) aviso('Sem legenda', false);
-  if (!faltas.length) faltas.push(el('span', { className: 'badge ok', textContent: 'Completo' }));
+  if (!s.analisado) aviso(t('Não analisado'), true);
+  if (!s.metadados) aviso(t('Sem metadados'), acervo.tmdb);
+  if (!s.capa) aviso(t('Sem capa'), acervo.tmdb);
+  if (!s.assinatura) aviso(t('Assinatura pendente'), true);
+  if (!s.legenda) aviso(t('Sem legenda'), false);
+  if (!faltas.length) faltas.push(el('span', { className: 'badge ok', textContent: t('Completo') }));
   return el('div', { className: 'selos' }, ...faltas);
 }
-function rotuloEpisodio(t) {
-  if (!t.serie) return '';
-  const marca = t.temporada != null && t.episodio != null ? 'S' + t.temporada + 'E' + t.episodio : '';
-  return [t.serie, marca].filter(Boolean).join(' ');
+function rotuloEpisodio(it) {
+  if (!it.serie) return '';
+  const marca = it.temporada != null && it.episodio != null ? 'S' + it.temporada + 'E' + it.episodio : '';
+  return [it.serie, marca].filter(Boolean).join(' ');
 }
-function linhaAcervo(t, emGrupo) {
+function linhaAcervo(it, emGrupo) {
   // Dentro do grupo da série, o nome dela já está no cabeçalho: fica só S1E2.
-  const episodio = emGrupo && t.serie && t.temporada != null && t.episodio != null
-    ? 'S' + t.temporada + 'E' + t.episodio : rotuloEpisodio(t);
-  const nome = el('div', { className: 'titulo-acervo' }, episodio || t.nome + (t.ano ? ' (' + t.ano + ')' : ''));
-  if (episodio) nome.append(el('small', { textContent: t.nome }));
-  nome.append(el('span', { className: 'caminho-acervo', textContent: t.caminho }));
-  const formato = [t.altura ? t.altura + 'p' : '', (t.container || '').toUpperCase()].filter(Boolean).join(' ');
-  const detalhes = [[t.videoCodec, t.audioCodec].filter(Boolean).join(' + '), tamanhoLegivel(t.tamanho),
-    duracaoLegivel(t.duracaoSegundos)].filter(Boolean).join(', ');
+  const episodio = emGrupo && it.serie && it.temporada != null && it.episodio != null
+    ? 'S' + it.temporada + 'E' + it.episodio : rotuloEpisodio(it);
+  const nome = el('div', { className: 'titulo-acervo' }, episodio || it.nome + (it.ano ? ' (' + it.ano + ')' : ''));
+  if (episodio) nome.append(el('small', { textContent: it.nome }));
+  nome.append(el('span', { className: 'caminho-acervo', textContent: it.caminho }));
+  const formato = [it.altura ? it.altura + 'p' : '', (it.container || '').toUpperCase()].filter(Boolean).join(' ');
+  const detalhes = [[it.videoCodec, it.audioCodec].filter(Boolean).join(' + '), tamanhoLegivel(it.tamanho),
+    duracaoLegivel(it.duracaoSegundos)].filter(Boolean).join(', ');
   const midia = el('div', { className: 'midia-acervo' }, formato || '-', el('small', { textContent: detalhes }));
-  const acoes = menu('Ações de ' + t.nome, [
-    ['Ajustar legenda', () => {
+  const acoes = menu(t('Ações de {0}', it.nome), [
+    [t('Ajustar legenda'), () => {
       navegar('status');
       $('legPainel').open = true;
-      $('legTermo').value = t.nome;
+      $('legTermo').value = it.nome;
       $('legBusca').requestSubmit();
       $('legPainel').scrollIntoView({ block: 'start' });
     }, false, 'pencil'],
-    ['Copiar caminho', () => navigator.clipboard?.writeText(t.caminho)
-      .then(() => toast('Caminho copiado.'), () => toast('Não foi possível copiar.', true)), false, 'external-link'],
+    [t('Copiar caminho'), () => navigator.clipboard?.writeText(it.caminho)
+      .then(() => toast(t('Caminho copiado.')), () => toast(t('Não foi possível copiar.'), true)), false, 'external-link'],
   ]);
   const capa = el('img', { className: 'capa-acervo', alt: '', loading: 'lazy', width: 48, height: 72,
-    src: '/admin/api/acervo/' + encodeURIComponent(t.id) + '/capa?maxHeight=144&quality=80' });
+    src: '/admin/api/acervo/' + encodeURIComponent(it.id) + '/capa?maxHeight=144&quality=80' });
   capa.onerror = () => capa.replaceWith(el('span', { className: 'capa-acervo vazia' }, icone('film')));
   return el('tr', { className: emGrupo ? 'em-grupo' : '' }, el('td', { className: 'col-capa' }, capa), el('td', {}, nome),
-    el('td', { className: 'col-acervo-biblioteca', textContent: t.biblioteca || '-' }),
-    el('td', { className: 'col-acervo-midia' }, midia), el('td', {}, selosDoTitulo(t)), el('td', {}, acoes));
+    el('td', { className: 'col-acervo-biblioteca', textContent: it.biblioteca || '-' }),
+    el('td', { className: 'col-acervo-midia' }, midia), el('td', {}, selosDoTitulo(it)), el('td', {}, acoes));
 }
 // Episódios da mesma série e filmes da mesma coleção (Jogos Vorazes...) ficam sob um cabeçalho com o nome.
 function linhasAcervo(itens) {
   const linhas = [];
   let anterior = null;
-  for (const t of itens) {
-    const emGrupo = t.grupoTotal > 1 && Boolean(t.serie || t.colecao);
-    if (emGrupo && t.grupo !== anterior) {
-      const quantos = numeroBr(t.grupoTotal) + (t.serie ? ' episódios' : ' filmes');
+  for (const it of itens) {
+    const emGrupo = it.grupoTotal > 1 && Boolean(it.serie || it.colecao);
+    if (emGrupo && it.grupo !== anterior) {
+      const quantos = it.serie ? tf(it.grupoTotal, '{0} episódio', '{0} episódios') : tf(it.grupoTotal, '{0} filme', '{0} filmes');
       linhas.push(el('tr', { className: 'grupo-acervo' }, el('th', { colSpan: 6, scope: 'rowgroup' },
-        t.serie || t.colecao, el('small', { textContent: quantos }))));
+        it.serie || it.colecao, el('small', { textContent: quantos }))));
     }
-    anterior = t.grupo;
-    linhas.push(linhaAcervo(t, emGrupo));
+    anterior = it.grupo;
+    linhas.push(linhaAcervo(it, emGrupo));
   }
   return linhas;
 }
@@ -1852,22 +2257,22 @@ async function carregarAcervo() {
   const lista = $('acervoLista');
   if (!dados.itens.length) {
     lista.replaceChildren(dados.resumo.total
-      ? vazio('search', 'Nada encontrado', 'Nenhum título combina com a busca e o filtro escolhidos.', 'Limpar filtros', () => {
+      ? vazio('search', t('Nada encontrado'), t('Nenhum título combina com a busca e o filtro escolhidos.'), t('Limpar filtros'), () => {
         Object.assign(acervo, { busca: '', biblioteca: '', problema: '', pagina: 1 });
         $('acervoTermo').value = '';
         $('acervoBiblioteca').value = '';
         carregarAcervo().catch((e) => toast(mensagemErro(e), true));
       })
-      : vazio('film', 'O acervo está vazio', 'Crie uma biblioteca e inicie a varredura para ver os títulos aqui.',
-        'Ir para Bibliotecas', () => navegar('libs')));
+      : vazio('film', t('O acervo está vazio'), t('Crie uma biblioteca e inicie a varredura para ver os títulos aqui.'),
+        t('Ir para Bibliotecas'), () => navegar('libs')));
     $('acervoPaginas').hidden = true;
     return;
   }
-  const cabecalho = el('tr', {}, el('th', { className: 'col-capa' }, el('span', { className: 'sr', textContent: 'Capa' })),
-    el('th', { textContent: 'Título' }),
-    el('th', { className: 'col-acervo-biblioteca', textContent: 'Biblioteca' }),
-    el('th', { className: 'col-acervo-midia', textContent: 'Mídia' }),
-    el('th', { textContent: 'Situação' }), el('th', { textContent: 'Ações' }));
+  const cabecalho = el('tr', {}, el('th', { className: 'col-capa' }, el('span', { className: 'sr', textContent: t('Capa') })),
+    el('th', { textContent: t('Título') }),
+    el('th', { className: 'col-acervo-biblioteca', textContent: t('Biblioteca') }),
+    el('th', { className: 'col-acervo-midia', textContent: t('Mídia') }),
+    el('th', { textContent: t('Situação') }), el('th', { textContent: t('Ações') }));
   const tabela = el('table', {}, el('thead', {}, cabecalho), el('tbody', {}, ...linhasAcervo(dados.itens)));
   lista.replaceChildren(el('div', { className: 'tabela-acervo' }, tabela));
   const paginas = Math.max(1, Math.ceil(dados.total / dados.porPagina));
@@ -1875,8 +2280,8 @@ async function carregarAcervo() {
   acervo.paginas = paginas;
   $('acervoPaginas').hidden = false;
   const primeiro = (dados.pagina - 1) * dados.porPagina + 1;
-  $('acervoPosicao').textContent = 'Mostrando ' + numeroBr(primeiro) + ' a ' + numeroBr(primeiro + dados.itens.length - 1)
-    + ' de ' + numeroBr(dados.total) + ' títulos. Página ' + dados.pagina + ' de ' + paginas + '.';
+  $('acervoPosicao').textContent = t('Mostrando {0} a {1} de {2} títulos. Página {3} de {4}.', numeroBr(primeiro),
+    numeroBr(primeiro + dados.itens.length - 1), numeroBr(dados.total), numeroBr(dados.pagina), numeroBr(paginas));
   $('acervoPrimeira').disabled = $('acervoAnterior').disabled = dados.pagina <= 1;
   $('acervoProxima').disabled = $('acervoUltima').disabled = dados.pagina >= paginas;
 }
@@ -1884,7 +2289,7 @@ async function loadAcervo() {
   const [libs, estado] = await Promise.all([api('GET', '/admin/api/folders'), api('GET', '/admin/api/status')]);
   acervo.tmdb = Boolean(estado.tmdb?.configured);
   const caixa = $('acervoBiblioteca');
-  caixa.replaceChildren(opcao('', 'Todas'), ...libs.map((l) => opcao(l.ItemId, l.Name)));
+  caixa.replaceChildren(opcao('', t('Todas')), ...libs.map((l) => opcao(l.ItemId, l.Name)));
   caixa.value = libs.some((l) => l.ItemId === acervo.biblioteca) ? acervo.biblioteca : '';
   acervo.biblioteca = caixa.value;
   if (!acervo.preparado) {
@@ -1916,14 +2321,15 @@ async function loadAcervo() {
 consultas.acervo = ['acervoPainel', loadAcervo];
 
 const comandos = [
-  ['Ir para Bibliotecas', 'tela', () => navegar('libs')], ['Ir para Usuários', 'tela', () => navegar('users')],
-  ['Ir para Acervo', 'tela', () => navegar('acervo')], ['Ir para Sessões', 'tela', () => navegar('sessions')], ['Ir para Configurações', 'tela', () => navegar('settings')],
-  ['Ir para Diagnóstico', 'tela', () => navegar('status')],
-  ['Iniciar varredura do acervo', 'ação', () => { navegar('libs'); $('scanBtn').click(); }],
-  ['Nova biblioteca', 'ação', () => { navegar('libs'); $('newLib').click(); }],
-  ['Novo usuário', 'ação', () => { navegar('users'); $('newUser').click(); }],
-  ['Encerrar todas as sessões', 'ação', () => { navegar('sessions'); $('revokeAll').click(); }],
-  ['Alternar tema claro e escuro', 'ação', () => $('tema').click()],
+  [t('Ir para Bibliotecas'), t('tela'), () => navegar('libs')], [t('Ir para Usuários'), t('tela'), () => navegar('users')],
+  [t('Ir para Acervo'), t('tela'), () => navegar('acervo')], [t('Ir para Sessões'), t('tela'), () => navegar('sessions')], [t('Ir para Configurações'), t('tela'), () => navegar('settings')],
+  [t('Ir para Diagnóstico'), t('tela'), () => navegar('status')],
+  [t('Iniciar varredura do acervo'), t('ação'), () => { navegar('libs'); $('scanBtn').click(); }],
+  [t('Nova biblioteca'), t('ação'), () => { navegar('libs'); $('newLib').click(); }],
+  [t('Novo usuário'), t('ação'), () => { navegar('users'); $('newUser').click(); }],
+  [t('Encerrar todas as sessões'), t('ação'), () => { navegar('sessions'); $('revokeAll').click(); }],
+  [t('Alternar tema claro e escuro'), t('ação'), () => $('tema').click()],
+  [t('Mudar o idioma do painel (English / Português)'), t('ação'), () => $('idioma').click()],
 ];
 const paleta = $('paleta');
 let selecionado = 0;
@@ -1937,7 +2343,7 @@ function desenharPaleta() {
     item.setAttribute('role', 'option');
     item.setAttribute('aria-selected', String(i === selecionado));
     return item;
-  }) : [el('li', { textContent: 'Nada encontrado' })]));
+  }) : [el('li', { textContent: t('Nada encontrado') })]));
 }
 function executar(acao) { paleta.close(); acao(); }
 function abrirPaleta() { $('palIn').value = ''; selecionado = 0; desenharPaleta(); paleta.showModal(); $('palIn').focus(); }

@@ -145,7 +145,10 @@ pub(super) async fn get_playback_info(
     let avaliacao = fonte.avaliar(&req, &streams, ffmpeg_ok);
     perfis.registrar(&creds.device, &req, &fonte, &avaliacao).await;
     let Avaliacao { plano, motivos, legenda_queimada, .. } = avaliacao;
-    tracing::debug!(item = fonte.id, ?motivos, ?plano, "Decisão de reprodução");
+    tracing::debug!(item = fonte.id, ?motivos, ?plano, "{}", t!(
+        "Decisão de reprodução",
+        "Playback decision",
+    ));
 
     if let Some(i) = legenda_queimada {
         if let Some(s) = streams.iter_mut().find(|s| s.index == i) {
@@ -245,7 +248,12 @@ pub(super) async fn report_progress(
     if let (Some(item_id), Some(position_ticks)) = (payload.item_id, payload.position_ticks) {
         let item_id = crate::api::shows::normalize_id(&item_id);
         if let Err(e) = save_position(&pool, &user.id, &item_id, position_ticks, false).await {
-            tracing::warn!("Falha ao salvar progresso de {}: {}", item_id, e);
+            tracing::warn!("{}", tf!(
+                "Falha ao salvar progresso de {}: {}",
+                "Failed to save progress for {}: {}",
+                item_id,
+                e,
+            ));
         }
     }
     StatusCode::NO_CONTENT
@@ -265,7 +273,12 @@ pub(super) async fn report_stopped(
     if let (Some(item_id), Some(position_ticks)) = (payload.item_id, payload.position_ticks) {
         let item_id = crate::api::shows::normalize_id(&item_id);
         if let Err(e) = save_position(&pool, &user.id, &item_id, position_ticks, true).await {
-            tracing::warn!("Falha ao salvar fim de reprodução de {}: {}", item_id, e);
+            tracing::warn!("{}", tf!(
+                "Falha ao salvar fim de reprodução de {}: {}",
+                "Failed to save end of playback for {}: {}",
+                item_id,
+                e,
+            ));
         }
     }
     StatusCode::NO_CONTENT

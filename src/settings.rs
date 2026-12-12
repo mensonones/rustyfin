@@ -150,14 +150,23 @@ pub async fn update(
     let name = alteracoes.server_name.map(str::trim);
     if let Some(n) = name {
         if n.is_empty() || n.chars().count() > 64 || n.chars().any(char::is_control) {
-            return Ok(Err("Nome do servidor inválido (1 a 64 caracteres)."));
+            return Ok(Err(t!(
+                "Nome do servidor inválido (1 a 64 caracteres).",
+                "Invalid server name (1 to 64 characters).",
+            )));
         }
     }
     if alteracoes.scan_interval_secs.is_some_and(|s| s != 0 && !(10..=86_400).contains(&s)) {
-        return Ok(Err("Intervalo do scan: 0 (desligado) ou de 10 a 86400 segundos."));
+        return Ok(Err(t!(
+            "Intervalo do scan: 0 (desligado) ou de 10 a 86400 segundos.",
+            "Scan interval: 0 (off) or from 10 to 86400 seconds."
+        )));
     }
     if alteracoes.max_transcodes.is_some_and(|m| !(1..=MAX_TRANSCODES_LIMIT).contains(&m)) {
-        return Ok(Err("Transcodificações simultâneas: de 1 a 16."));
+        return Ok(Err(t!(
+            "Transcodificações simultâneas: de 1 a 16.",
+            "Simultaneous transcodes: from 1 to 16.",
+        )));
     }
     static GUARD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _guard = GUARD.lock().await;

@@ -189,17 +189,24 @@ pub async fn require_user(State(state): State<AuthState>, mut req: Request, next
                 req.extensions_mut().insert(user);
             }
             Ok(None) if !public => {
-                recusada(&req, "token inválido, expirado ou revogado");
+                recusada(&req, t!(
+                    "token inválido, expirado ou revogado",
+                    "invalid, expired or revoked token",
+                ));
                 return StatusCode::UNAUTHORIZED.into_response();
             }
             Ok(None) => {}
             Err(e) => {
-                tracing::error!("Erro ao validar token: {}", e);
+                tracing::error!("{}", tf!(
+                    "Erro ao validar token: {}",
+                    "Error validating token: {}",
+                    e,
+                ));
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
         }
     } else if !public {
-        recusada(&req, "requisição sem token");
+        recusada(&req, t!("requisição sem token", "request without token"));
         return StatusCode::UNAUTHORIZED.into_response();
     }
     req.extensions_mut().insert(creds);
@@ -270,7 +277,7 @@ pub fn user_dto(config: &AppConfig, u: &User) -> UserDto {
 }
 
 fn db_error(e: sqlx::Error) -> Response {
-    tracing::error!("Erro de banco de dados: {}", e);
+    tracing::error!("{}", tf!("Erro de banco de dados: {}", "Database error: {}", e));
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
@@ -280,7 +287,7 @@ pub fn user_error_response(e: UserError) -> Response {
         UserError::NameExists | UserError::LastAdmin => StatusCode::CONFLICT,
         UserError::NotFound => StatusCode::NOT_FOUND,
         UserError::Hash | UserError::Db(_) => {
-            tracing::error!("Erro em usuários: {}", e);
+            tracing::error!("{}", tf!("Erro em usuários: {}", "User error: {}", e));
             StatusCode::INTERNAL_SERVER_ERROR
         }
     };
@@ -332,11 +339,17 @@ pub async fn authenticate_by_name(
         Err(AuthError::Locked(secs)) => (
             StatusCode::TOO_MANY_REQUESTS,
             [(header::RETRY_AFTER, secs.to_string())],
-            "Muitas tentativas. Aguarde antes de tentar de novo.",
+            t!(
+                "Muitas tentativas. Aguarde antes de tentar de novo.",
+                "Too many attempts. Wait before trying again.",
+            ),
         )
             .into_response(),
         Err(AuthError::BadCredentials | AuthError::Disabled) => {
-            (StatusCode::UNAUTHORIZED, "Usuário ou senha inválidos.").into_response()
+            (StatusCode::UNAUTHORIZED, t!(
+                "Usuário ou senha inválidos.",
+                "Invalid user name or password.",
+            )).into_response()
         }
         Err(AuthError::Internal) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -530,7 +543,12 @@ pub async fn change_password(
     if is_self && !reset {
         match users::check_password(&pool, &id, current_pw).await {
             Ok(true) => {}
-            Ok(false) => return (StatusCode::FORBIDDEN, "Senha atual incorreta.").into_response(),
+            Ok(false) => {
+                return (StatusCode::FORBIDDEN, t!(
+                    "Senha atual incorreta.",
+                    "Current password is incorrect.",
+                )).into_response();
+            }
             Err(e) => return db_error(e),
         }
     }

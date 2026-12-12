@@ -263,7 +263,10 @@ async fn reconciliar(pool: &DbPool, dir: &std::path::Path) {
             .unwrap_or(true); // na dúvida, não apaga
         if !valida {
             if let Err(erro) = tokio::fs::remove_file(entrada.path()).await {
-                tracing::warn!("Falha ao remover a versão preparada obsoleta {nome}: {erro}");
+                tracing::warn!("{}", tf!(
+                    "Falha ao remover a versão preparada obsoleta {nome}: {erro}",
+                    "Failed to remove the obsolete prepared version {nome}: {erro}"
+                ));
             }
         }
     }

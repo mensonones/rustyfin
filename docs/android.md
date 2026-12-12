@@ -1,5 +1,7 @@
 # Rustyfin no Android (Servidor de Mídia no Smartphone)
 
+> 🇺🇸 [Read in English](en/android.md)
+
 Este guia documenta o passo a passo para compilar, empacotar e rodar o **Rustyfin** nativamente em um smartphone Android (ARM64 / `aarch64`, testado no Galaxy S23 FE com Android 16) usando o projeto em [`packaging/android`](../packaging/android).
 
 ---

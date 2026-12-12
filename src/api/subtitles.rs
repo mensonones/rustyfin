@@ -306,7 +306,11 @@ async fn render(
     match tokio::time::timeout(TIMEOUT, run).await {
         Ok(Ok(o)) if o.status.success() => {}
         Ok(Ok(o)) => {
-            warn!("ffmpeg falhou ao preparar legenda {input_index}: {}", String::from_utf8_lossy(&o.stderr));
+            let detalhe = String::from_utf8_lossy(&o.stderr);
+            warn!("{}", tf!(
+                "ffmpeg falhou ao preparar legenda {input_index}: {detalhe}",
+                "ffmpeg failed to prepare subtitle {input_index}: {detalhe}"
+            ));
             let _ = tokio::fs::remove_file(&tmp).await;
             return None;
         }

@@ -1,5 +1,7 @@
 # Qual perfil de execução escolher
 
+> 🇺🇸 [Read in English](en/choosing-a-profile.md)
+
 O Rustyfin roda de seis jeitos (os quatro principais abaixo e as duas variantes com NVIDIA), e a diferença entre eles é de **velocidade e de uso da CPU** na transcodificação:
 
 | Perfil | O que é |

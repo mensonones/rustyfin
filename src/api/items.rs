@@ -250,7 +250,7 @@ pub async fn get_latest_items_no_user(
 }
 
 pub fn db_err(e: sqlx::Error) -> StatusCode {
-    tracing::error!("Erro de banco de dados: {}", e);
+    tracing::error!("{}", tf!("Erro de banco de dados: {}", "Database error: {}", e));
     StatusCode::INTERNAL_SERVER_ERROR
 }
 

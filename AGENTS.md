@@ -44,7 +44,11 @@ no `Cargo.toml`. O projeto deve terminar `cargo clippy --all-targets` **sem avis
 
 - `snake_case` para funções e variáveis, `PascalCase` para tipos e *traits*, `SCREAMING_SNAKE_CASE` para constantes.
 - Linhas de até 100 colunas no código novo.
-- Nomes, comentários e mensagens ao usuário em português, como no resto do projeto.
+- Nomes e comentários em português, como no resto do projeto.
+- Mensagens ao usuário (logs, erros da API, bandeja) nos dois idiomas, com `t!("português", "English")` ou `tf!` (com
+  argumentos de `format!`), de `src/i18n.rs`. No painel (`src/admin.html`), textos do JavaScript passam por
+  `t('português')` e ganham a tradução no dicionário `I18N`; o HTML fixo é traduzido sozinho se o texto estiver no
+  dicionário. A documentação em inglês fica em `docs/en/` e acompanha a mudança.
 
 ## Tratamento de erros
 

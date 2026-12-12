@@ -134,16 +134,29 @@ pub fn aplicar_json(
     let mut p = atual.clone();
     let texto = |chave: &str| corpo.get(chave).map(|v| v.as_str().unwrap_or(""));
     if let Some(t) = texto(chaves[0]) {
-        p.idioma_audio = validar_idioma(t).map_err(|IdiomaInvalido| "Idioma de áudio inválido (use códigos como pt, por ou pt-BR).")?;
+        p.idioma_audio = validar_idioma(t).map_err(|IdiomaInvalido| {
+            t!(
+                "Idioma de áudio inválido (use códigos como pt, por ou pt-BR).",
+                "Invalid audio language (use codes such as en, eng or en-US)."
+            )
+        })?;
     }
     if let Some(b) = corpo.get(chaves[1]).and_then(Value::as_bool) {
         p.tocar_faixa_padrao = b;
     }
     if let Some(t) = texto(chaves[2]) {
-        p.idioma_legenda = validar_idioma(t).map_err(|IdiomaInvalido| "Idioma de legenda inválido (use códigos como pt, por ou pt-BR).")?;
+        p.idioma_legenda = validar_idioma(t).map_err(|IdiomaInvalido| {
+            t!(
+                "Idioma de legenda inválido (use códigos como pt, por ou pt-BR).",
+                "Invalid subtitle language (use codes such as en, eng or en-US)."
+            )
+        })?;
     }
     if let Some(m) = corpo.get(chaves[3]).and_then(Value::as_str) {
-        p.modo_legenda = ModoLegenda::de_nome(m).ok_or("Modo de legenda inválido (Default, Smart, OnlyForced, Always ou None).")?;
+        p.modo_legenda = ModoLegenda::de_nome(m).ok_or(t!(
+            "Modo de legenda inválido (Default, Smart, OnlyForced, Always ou None).",
+            "Invalid subtitle mode (Default, Smart, OnlyForced, Always or None)."
+        ))?;
     }
     Ok(p)
 }

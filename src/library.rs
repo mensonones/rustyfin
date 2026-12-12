@@ -81,7 +81,11 @@ impl Watching {
         let watcher = notify::recommended_watcher(move |res: notify::Result<Event>| match res {
             Ok(event) if is_relevant(&event, &cache_dir) => trigger.notify_one(),
             Ok(_) => {}
-            Err(e) => warn!("Erro no monitor de pastas: {}", e),
+            Err(e) => warn!("{}", tf!(
+                "Erro no monitor de pastas: {}",
+                "Folder watcher error: {}",
+                e,
+            )),
         })?;
         Ok(Self { watcher, watched: HashSet::new() })
     }
@@ -94,14 +98,19 @@ impl Watching {
             }
             match self.watcher.watch(dir, RecursiveMode::Recursive) {
                 Ok(()) => {
-                    info!("Monitorando alterações em: {}", dir.display());
+                    info!("{}", tf!(
+                        "Monitorando alterações em: {}",
+                        "Watching changes in: {}",
+                        dir.display(),
+                    ));
                     self.watched.insert(dir.clone());
                 }
-                Err(e) => warn!(
+                Err(e) => warn!("{}", tf!(
                     "Não foi possível monitorar {} ({}); o scan periódico continua ativo.",
+                    "Could not watch {} ({}); the periodic scan stays active.",
                     dir.display(),
                     e
-                ),
+                )),
             }
         }
     }
@@ -113,7 +122,11 @@ pub fn spawn_autoscan(pool: DbPool, config: Arc<AppConfig>, trigger: ScanTrigger
             match Watching::new(trigger.clone(), config.cache_dir.clone()) {
                 Ok(w) => Some(w),
                 Err(e) => {
-                    warn!("Monitor de pastas indisponível ({}); usando apenas scan periódico.", e);
+                    warn!("{}", tf!(
+                        "Monitor de pastas indisponível ({}); usando apenas scan periódico.",
+                        "Folder watcher unavailable ({}); using the periodic scan only.",
+                        e
+                    ));
                     None
                 }
             }
@@ -126,7 +139,11 @@ pub fn spawn_autoscan(pool: DbPool, config: Arc<AppConfig>, trigger: ScanTrigger
                 Ok(l) => l,
                 Err(e) => {
                     // Uma lista vazia por erro faria o scan apagar o catálogo: pula e tenta de novo.
-                    warn!("Falha ao ler as bibliotecas; scan adiado: {}", e);
+                    warn!("{}", tf!(
+                        "Falha ao ler as bibliotecas; scan adiado: {}",
+                        "Failed to read the libraries; scan postponed: {}",
+                        e,
+                    ));
                     tokio::time::sleep(Duration::from_secs(30)).await;
                     continue;
                 }

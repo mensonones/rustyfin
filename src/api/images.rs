@@ -91,7 +91,7 @@ enum ImageKind {
 type ImageRow = (String, Option<i64>, Option<String>, Option<String>);
 
 fn db_error(e: sqlx::Error) -> StatusCode {
-    tracing::error!("Erro de banco de dados: {}", e);
+    tracing::error!("{}", tf!("Erro de banco de dados: {}", "Database error: {}", e));
     StatusCode::INTERNAL_SERVER_ERROR
 }
 
@@ -350,7 +350,11 @@ pub async fn pregenerate(pool: DbPool, config: Arc<AppConfig>) {
     {
         Ok(r) => r,
         Err(e) => {
-            warn!("Pré-geração de miniaturas: falha ao listar itens: {}", e);
+            warn!("{}", tf!(
+                "Pré-geração de miniaturas: falha ao listar itens: {}",
+                "Thumbnail pre-generation: failed to list items: {}",
+                e,
+            ));
             return;
         }
     };
@@ -420,11 +424,19 @@ async fn thumbnail_for(
     let output = match tokio::time::timeout(FFMPEG_TIMEOUT, run).await {
         Ok(Ok(o)) => o,
         Ok(Err(e)) => {
-            warn!("ffmpeg indisponível para miniaturas: {}", e);
+            warn!("{}", tf!(
+                "ffmpeg indisponível para miniaturas: {}",
+                "ffmpeg unavailable for thumbnails: {}",
+                e,
+            ));
             return None;
         }
         Err(_) => {
-            warn!("Timeout gerando miniatura de {}", video.display());
+            warn!("{}", tf!(
+                "Timeout gerando miniatura de {}",
+                "Timeout generating thumbnail for {}",
+                video.display(),
+            ));
             let _ = tokio::fs::remove_file(&tmp).await;
             return None;
         }
@@ -432,7 +444,12 @@ async fn thumbnail_for(
 
     if !output.status.success() || tokio::fs::metadata(&tmp).await.is_err() {
         let detalhe = String::from_utf8_lossy(&output.stderr);
-        warn!("ffmpeg falhou ao gerar miniatura de {}: {}", video.display(), detalhe.trim());
+        warn!("{}", tf!(
+            "ffmpeg falhou ao gerar miniatura de {}: {}",
+            "ffmpeg failed to generate a thumbnail for {}: {}",
+            video.display(),
+            detalhe.trim()
+        ));
         let _ = tokio::fs::remove_file(&tmp).await;
         return None;
     }

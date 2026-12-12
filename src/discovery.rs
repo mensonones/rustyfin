@@ -48,20 +48,35 @@ fn local_ip_for(peer: SocketAddr) -> Option<std::net::IpAddr> {
 
 pub fn spawn(config: Arc<AppConfig>) {
     if !config.discovery_enabled {
-        info!("Descoberta automática desativada (RUSTYFIN_DISCOVERY=false).");
+        info!("{}", t!(
+            "Descoberta automática desativada (RUSTYFIN_DISCOVERY=false).",
+            "Automatic discovery off (RUSTYFIN_DISCOVERY=false).",
+        ));
         return;
     }
     tokio::spawn(async move {
         let socket = match UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)).await {
             Ok(s) => s,
             Err(e) => {
-                warn!("Descoberta automática indisponível (UDP {}): {}", DISCOVERY_PORT, e);
+                warn!("{}", tf!(
+                    "Descoberta automática indisponível (UDP {}): {}",
+                    "Automatic discovery unavailable (UDP {}): {}",
+                    DISCOVERY_PORT,
+                    e,
+                ));
                 return;
             }
         };
-        info!("Descoberta automática ativa (UDP {}).", DISCOVERY_PORT);
+        info!("{}", tf!(
+            "Descoberta automática ativa (UDP {}).",
+            "Automatic discovery active (UDP {}).",
+            DISCOVERY_PORT,
+        ));
         if config.public_url.is_none() {
-            info!("Dica: em Docker defina RUSTYFIN_PUBLIC_URL (ex.: http://192.168.1.10:8097) para o endereço anunciado.");
+            info!("{}", t!(
+                "Dica: em Docker defina RUSTYFIN_PUBLIC_URL (ex.: http://192.168.1.10:8097) para o endereço anunciado.",
+                "Tip: with Docker, set RUSTYFIN_PUBLIC_URL (e.g. http://192.168.1.10:8097) for the announced address."
+            ));
         }
 
         let mut buf = [0u8; 512];
@@ -69,7 +84,7 @@ pub fn spawn(config: Arc<AppConfig>) {
             let (len, peer) = match socket.recv_from(&mut buf).await {
                 Ok(r) => r,
                 Err(e) => {
-                    debug!("Erro na descoberta: {}", e);
+                    debug!("{}", tf!("Erro na descoberta: {}", "Discovery error: {}", e));
                     continue;
                 }
             };
@@ -77,13 +92,27 @@ pub fn spawn(config: Arc<AppConfig>) {
                 continue;
             }
             let Some(address) = server_address(&config, local_ip_for(peer)) else {
-                warn!("Descoberta: não foi possível determinar o endereço para {}", peer);
+                warn!("{}", tf!(
+                    "Descoberta: não foi possível determinar o endereço para {}",
+                    "Discovery: could not determine the address for {}",
+                    peer,
+                ));
                 continue;
             };
             let reply = build_response(&config, &address);
             match socket.send_to(reply.as_bytes(), peer).await {
-                Ok(_) => info!("Descoberta: respondi a {} com {}", peer, address),
-                Err(e) => warn!("Descoberta: falha ao responder a {}: {}", peer, e),
+                Ok(_) => info!("{}", tf!(
+                    "Descoberta: respondi a {} com {}",
+                    "Discovery: answered {} with {}",
+                    peer,
+                    address,
+                )),
+                Err(e) => warn!("{}", tf!(
+                    "Descoberta: falha ao responder a {}: {}",
+                    "Discovery: failed to answer {}: {}",
+                    peer,
+                    e,
+                )),
             }
         }
     });

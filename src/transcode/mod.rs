@@ -181,9 +181,11 @@ fn device_permission_hint(device: &str) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
     let gid = std::fs::metadata(device).ok()?.gid();
     match std::fs::OpenOptions::new().read(true).write(true).open(device) {
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Some(format!(
-            "sem permissão para abrir {device} (pertence ao grupo {gid}): no docker-compose, adicione `group_add: [\"{gid}\"]` \
-             (ou rode tools/gpu-setup.sh)"
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Some(tf!(
+            "sem permissão para abrir {device} (pertence ao grupo {gid}): no docker-compose, adicione \
+             `group_add: [\"{gid}\"]` (ou rode tools/gpu-setup.sh)",
+            "no permission to open {device} (owned by group {gid}): in docker-compose, add \
+             `group_add: [\"{gid}\"]` (or run tools/gpu-setup.sh)"
         )),
         _ => None,
     }
@@ -210,18 +212,28 @@ async fn resolve_encoder(ffmpeg: &str, requested: &str, device: &str) -> Escolha
     // No Windows não há nó DRM: o dispositivo vem do D3D11.
     if !cfg!(windows) && !std::path::Path::new(device).exists() {
         if explicit {
-            warn!("Encoder {encoder} pedido, mas {device} não existe (GPU não repassada ao container?). Usando libx264.");
+            warn!("{}", tf!(
+                "Encoder {encoder} pedido, mas {device} não existe (GPU não repassada ao container?). Usando libx264.",
+                "Encoder {encoder} requested, but {device} does not exist (GPU not passed through to the container?). \
+                 Using libx264."
+            ));
         }
         // `/dev/dxg` sem `/dev/dri` é o Docker Desktop (WSL2): ele não repassa a GPU Intel ao container.
         if std::path::Path::new("/dev/dxg").exists() {
-            info!(
-                "Docker Desktop (WSL2) detectado: a GPU Intel não é repassada ao container. Para usar o Quick Sync, rode o Rustyfin direto no Windows (docs/reproducao.md#windows)."
-            );
+            info!("{}", t!(
+                "Docker Desktop (WSL2) detectado: a GPU Intel não é repassada ao container. Para usar o Quick Sync, \
+                 rode o Rustyfin direto no Windows (docs/reproducao.md#windows).",
+                "Docker Desktop (WSL2) detected: the Intel GPU is not passed through to the container. To use Quick \
+                 Sync, run Rustyfin natively on Windows (docs/en/playback.md#windows)."
+            ));
         }
         return Escolha::software("libx264");
     }
     if let Some(dica) = device_permission_hint(device) {
-        warn!("GPU encontrada, mas {dica}. Usando libx264.");
+        warn!("{}", tf!(
+            "GPU encontrada, mas {dica}. Usando libx264.",
+            "GPU found, but {dica}. Using libx264.",
+        ));
         return Escolha::software("libx264");
     }
     let probe = Command::new(ffmpeg)
@@ -232,24 +244,38 @@ async fn resolve_encoder(ffmpeg: &str, requested: &str, device: &str) -> Escolha
         .kill_on_drop(true)
         .output();
     let Ok(Ok(out)) = tokio::time::timeout(Duration::from_secs(20), probe).await else {
-        warn!("O teste do encoder {encoder} falhou ou demorou demais; usando libx264.");
+        warn!("{}", tf!(
+            "O teste do encoder {encoder} falhou ou demorou demais; usando libx264.",
+            "The {encoder} encoder test failed or took too long; using libx264."
+        ));
         return Escolha::software("libx264");
     };
     let log = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
-        let erro = log.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("falha no teste");
-        warn!("Encoder {encoder} indisponível em {device} ({erro}); usando libx264.");
+        let erro = log.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(t!(
+            "falha no teste",
+            "test failed",
+        ));
+        warn!("{}", tf!(
+            "Encoder {encoder} indisponível em {device} ({erro}); usando libx264.",
+            "Encoder {encoder} unavailable on {device} ({erro}); using libx264."
+        ));
         return Escolha::software("libx264");
     }
     let i965 = hw == Hw::Vaapi && log.contains("Intel i965 driver");
     let decode = std::env::var("RUSTYFIN_HWACCEL_DECODE")
         .map_or(true, |v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
         && probe_hw_decode(ffmpeg, hw, encoder, device).await;
-    info!(
-        "Aceleração por hardware ativa: {encoder}{} ({}).",
-        if cfg!(windows) { String::new() } else { format!(" em {device}") },
-        if decode { "decodifica e codifica na GPU" } else { "só codifica na GPU" },
-    );
+    let onde = if cfg!(windows) { String::new() } else { tf!(" em {device}", " on {device}") };
+    let como = if decode {
+        t!("decodifica e codifica na GPU", "decodes and encodes on the GPU")
+    } else {
+        t!("só codifica na GPU", "encodes only on the GPU")
+    };
+    info!("{}", tf!(
+        "Aceleração por hardware ativa: {encoder}{onde} ({como}).",
+        "Hardware acceleration active: {encoder}{onde} ({como}).",
+    ));
     Escolha { encoder: encoder.to_string(), decode, i965 }
 }
 
@@ -358,11 +384,24 @@ pub fn tone_map_hdr(streams_json: Option<&str>) -> Option<HdrToneMap> {
 #[must_use]
 pub fn dica_instalar_ffmpeg() -> &'static str {
     if cfg!(windows) {
-        "Instale com `winget install Gyan.FFmpeg` (ou baixe um build win64-gpl) e reinicie o Rustyfin, ou aponte RUSTYFIN_FFMPEG para o ffmpeg.exe."
+        t!(
+            "Instale com `winget install Gyan.FFmpeg` (ou baixe um build win64-gpl) e reinicie o Rustyfin, ou aponte \
+             RUSTYFIN_FFMPEG para o ffmpeg.exe.",
+            "Install it with `winget install Gyan.FFmpeg` (or download a win64-gpl build) and restart Rustyfin, or \
+             point RUSTYFIN_FFMPEG at ffmpeg.exe."
+        )
     } else if cfg!(target_os = "macos") {
-        "Instale com `brew install ffmpeg` e reinicie o Rustyfin, ou aponte RUSTYFIN_FFMPEG para o executável."
+        t!(
+            "Instale com `brew install ffmpeg` e reinicie o Rustyfin, ou aponte RUSTYFIN_FFMPEG para o executável.",
+            "Install it with `brew install ffmpeg` and restart Rustyfin, or point RUSTYFIN_FFMPEG at the executable."
+        )
     } else {
-        "Instale com `sudo apt install ffmpeg` (Debian, Ubuntu), `sudo dnf install ffmpeg` (Fedora) ou o gerenciador da sua distribuição, ou aponte RUSTYFIN_FFMPEG para o executável."
+        t!(
+            "Instale com `sudo apt install ffmpeg` (Debian, Ubuntu), `sudo dnf install ffmpeg` (Fedora) ou o \
+             gerenciador da sua distribuição, ou aponte RUSTYFIN_FFMPEG para o executável.",
+            "Install it with `sudo apt install ffmpeg` (Debian, Ubuntu), `sudo dnf install ffmpeg` (Fedora) or your \
+             distribution's package manager, or point RUSTYFIN_FFMPEG at the executable."
+        )
     }
 }
 
@@ -430,14 +469,22 @@ pub async fn init(config: &AppConfig) {
 
     if available {
         if !tone_mapping {
-            warn!("FFmpeg sem os filtros zscale e tonemap; conversão HDR para SDR indisponível.");
+            warn!("{}", t!(
+                "FFmpeg sem os filtros zscale e tonemap; conversão HDR para SDR indisponível.",
+                "FFmpeg without the zscale and tonemap filters; HDR to SDR conversion unavailable."
+            ));
         }
-        info!(
-            "ffmpeg encontrado: transcodificação sob demanda ativa (máx. {initial} simultâneas{}, encoder {encoder}).",
-            if auto_slots { ", automático" } else { "" }
-        );
+        let auto = if auto_slots { t!(", automático", ", automatic") } else { "" };
+        info!("{}", tf!(
+            "ffmpeg encontrado: transcodificação sob demanda ativa (máx. {initial} simultâneas{auto}, encoder {encoder}).",
+            "ffmpeg found: on-demand transcoding active (max. {initial} simultaneous{auto}, encoder {encoder})."
+        ));
         tokio::spawn(hls::reaper());
     } else {
-        info!("ffmpeg não encontrado: apenas Direct Play (sem remux/transcode/miniaturas). {}", dica_instalar_ffmpeg());
+        info!("{}", tf!(
+            "ffmpeg não encontrado: apenas Direct Play (sem remux/transcode/miniaturas). {}",
+            "ffmpeg not found: Direct Play only (no remux/transcode/thumbnails). {}",
+            dica_instalar_ffmpeg()
+        ));
     }
 }

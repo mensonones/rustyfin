@@ -1,0 +1,158 @@
+# Configuration
+
+> 🇧🇷 [Leia em português](../configuracao.md)
+
+Rustyfin is configured in two ways, which combine:
+
+1. **Environment variables**, read at startup. With Docker they live in `docker-compose.yml` and `.env`.
+2. **Panel settings** (`/admin`), stored in the database and applied immediately, without restarting.
+
+For settings that exist in both places, **the value saved in the panel wins** over the environment variable.
+
+## Environment variables
+
+### Server
+
+| Variable | Default | Description |
+|---|---|---|
+| `RUSTYFIN_HOST` | `0.0.0.0` | Listen address. Use `127.0.0.1` to accept local connections only |
+| `RUSTYFIN_PORT` | `8096` | HTTP port |
+| `RUSTYFIN_SERVER_NAME` | `Rustyfin Local` | Name shown in apps and in automatic discovery (also editable in the panel) |
+| `RUSTYFIN_SERVER_ID` | fixed | Server ID. Only change it if you run more than one instance on the same network |
+| `RUSTYFIN_PUBLIC_URL` | detected IP | Address announced in discovery. **Required with Docker** (e.g. `http://192.168.1.10:8096`), because the container does not know the PC's IP |
+| `RUSTYFIN_DISCOVERY` | `true` | Answers the apps' automatic discovery (UDP 7359) |
+| `RUSTYFIN_LANG` | automatic | Language of server messages (logs, API errors, tray): `en` or `pt-BR`. Without it, the system language is used (`LANG`/`LC_ALL`, or the Windows locale) and anything that is not Portuguese falls back to English. A Docker container has no system language, so it is English unless you set it |
+| `RUST_LOG` | `rustyfin=info,tower_http=debug` | Log level |
+
+### Data and libraries
+
+| Variable | Default | Description |
+|---|---|---|
+| `RUSTYFIN_DATA_DIR` | empty | Single folder for the database (`rustyfin.db`) and the cache (`cache/`), created if missing. Meant for the [native install](native-install.md) and services. Without it, `./rustyfin.db` and `./cache` are used (the folder the server was started from) |
+| `DATABASE_URL` | `sqlite://rustyfin.db?mode=rwc` | SQLite database (WAL mode) |
+| `RUSTYFIN_MEDIA_DIRS` | `/media`, the user's Videos, `./media` | Comma-separated media folders. **Only used on the first run**, to create the "Movies" and "Shows" libraries; after that the database is the source of truth |
+| `RUSTYFIN_CACHE_DIR` | `./cache` | Thumbnails, resized images, extracted subtitles, pictures and HLS sessions |
+| `RUSTYFIN_SCAN_INTERVAL_SECS` | `300` | Periodic automatic scan (`0` turns it off; `POST /Library/Refresh` always works). Editable in the panel |
+| `RUSTYFIN_SCAN_CONCURRENCY` | cores (2 to 8) | Files analyzed in parallel (`ffprobe`) |
+| `RUSTYFIN_WATCH` | `true` | Watches folders for file system events. The periodic scan stays as a fallback, useful on network drives |
+
+### Playback
+
+| Variable | Default | Description |
+|---|---|---|
+| `RUSTYFIN_FFMPEG` | `ffmpeg` | ffmpeg executable |
+| `RUSTYFIN_MAX_TRANSCODES` | automatic | Simultaneous transcodes; extra ones get a 503. With no value (here or in the panel) the server derives it from the hardware: **4 with a GPU**, otherwise **half the CPUs, from 2 to 8** (honors Docker's `--cpus`). A value saved in the panel wins over the environment |
+| `RUSTYFIN_VIDEO_ENCODER` | `auto` | Video encoder: `auto` (Intel/AMD GPU through VAAPI when available, otherwise `libx264`), `libx264`, `h264_vaapi`, `h264_qsv` (experimental). See [hardware acceleration](playback.md#hardware-acceleration) |
+| `RUSTYFIN_PREPARO_MAX_BYTES` | `2147483648` (2 GiB) | Maximum size of the [prepared versions](playback.md#audio-and-prepared-versions) cache (progressive MP4 generated at the administrator's request). `0` prevents new preparations |
+| `RUSTYFIN_HWACCEL_DEVICE` | `/dev/dri/renderD128` | GPU render device for `h264_vaapi` and `h264_qsv` (Linux) |
+| `RUSTYFIN_HWACCEL_DECODE` | `true` | The GPU also decodes H.264 and HEVC. `false` keeps decoding on the CPU |
+
+### Access
+
+| Variable | Default | Description |
+|---|---|---|
+| `RUSTYFIN_ADMIN_PASSWORD` | empty | Extra panel password (HTTP Basic, any user name). Useful before creating an administrator with a password |
+| `RUSTYFIN_TRUSTED_PROXIES` | empty | IPs or networks (comma-separated) of the reverse proxies the server trusts to learn the client's real IP (`192.168.1.10` or `172.28.0.10`, the exact proxy IP, not the whole network). Without it, requests with `X-Forwarded-For` are treated as coming from the internet. See [reverse proxy](reverse-proxy.md) |
+| `RUSTYFIN_TRICKPLAY` | `true` | `0` turns off generation of [seek thumbnails](playback.md#seek-thumbnails-trickplay) |
+| `RUSTYFIN_QUICK_CONNECT` | `true` | `0` turns off [Quick Connect](users-and-security.md#quick-connect) (signing in on the TV with a code) |
+| `RUSTYFIN_IMAGENS_ANONIMAS` | `true` | Covers and backdrops open without a token for local network clients (required for Moonfin on Samsung TVs). `false` requires a token for images, and covers disappear in apps that do not send one. See [users and security](users-and-security.md) |
+| `RUSTYFIN_TOKEN_TTL_DAYS` | `0` (never) | Days without use before a device loses its sign-in and goes back to the login screen |
+
+### Metadata (TMDB)
+
+| Variable | Default | Description |
+|---|---|---|
+| `TMDB_API_KEY` | empty | TMDB v3 key or v4 token. Without it, no online metadata is fetched. Also editable in the panel |
+| `RUSTYFIN_TMDB_LANGUAGE` | `en-US` or `pt-BR`, following `RUSTYFIN_LANG` | Metadata language (e.g. `en-US`, `fr-FR`). The content rating uses the language's country (`pt-BR` → Brazil) and falls back to the US |
+| `RUSTYFIN_TMDB_BASE_URL` | `https://api.themoviedb.org/3` | API address (useful in tests) |
+| `RUSTYFIN_TMDB_IMAGE_BASE` | `https://image.tmdb.org/t/p` | Image address |
+| `RUSTYFIN_ANILIST` | on | `0` turns off fetching anime metadata from AniList (only Anime libraries use it; see [anime](anime.md)) |
+| `RUSTYFIN_ANILIST_URL` | `https://graphql.anilist.co` | AniList API address (useful in tests) |
+
+The server queries TMDB over HTTPS on its own (`reqwest` with bundled certificates), without depending on `curl` or
+OpenSSL on the system.
+
+Movies from the same TMDB collection (The Hunger Games, Harry Potter...) show up grouped in the apps, in the
+**Collections** folder, and in the panel's **Collection** tab. Two movies of the collection in the library are enough;
+titles that already had metadata get their collections on the next scan, which fetches each movie's details once more.
+
+## Panel settings
+
+In **Settings**:
+
+- **Server:** name, automatic scan interval and simultaneous transcode limit.
+- **TMDB:** API key and language.
+
+Invalid values are rejected with a message, without saving anything.
+
+The panel's own language (English or Portuguese) is a per-browser choice: it follows the browser's language and can be
+changed with the language button in the top bar.
+
+## Docker
+
+```yaml
+services:
+  rustyfin:
+    build: .
+    ports:
+      - "8096:8096"        # HTTP
+      - "7359:7359/udp"    # automatic discovery
+    volumes:
+      - ./data:/data       # SQLite database and cache
+      - ./media:/media     # your media
+```
+
+The `docker-compose.override.yml` file (ignored by git) is the place to mount folders from your PC without exposing
+personal paths in the repository.
+
+### Using folders from your PC in Docker
+
+The container only sees what is **mounted as a volume**; that is why the panel's folder picker shows the *container's*
+file system (`/media`, `/mnt/...`). This is the same as Jellyfin in Docker. To use a Windows folder:
+
+1. In `docker-compose.override.yml`, under `volumes`, add (read-only):
+   `- "C:/Users/YOUR_USER/Videos:/mnt/videos:ro"`
+2. Run `docker compose up -d` and, in `/admin` → Libraries, choose `/mnt/videos` (or a subfolder).
+
+Tip: mount a "parent" folder (for example `C:/Users/YOUR_USER/Downloads:/mnt/downloads:ro`) so you can pick any of its
+subfolders without editing the compose file again.
+
+## Libraries
+
+- Each library is of type **Movies** or **Shows** (or [Anime](anime.md)) and has one or more folders. Creating,
+  renaming and changing folders triggers an immediate scan.
+- A file belongs to the library of the **most specific folder** that contains it. Deleting a library does not delete
+  files.
+- The same operations exist in the Jellyfin API (`POST/DELETE /Library/VirtualFolders`, `.../Paths`, `.../Name`) and in
+  `POST /Library/Refresh`.
+
+## File and folder names
+
+| Pattern | Example |
+|---|---|
+| Movie with year | `Movie (2020).mkv`, `The.Matrix.1999.1080p.BluRay.mkv` |
+| Episode | `Show S01E02.mkv`, `Show 1x04.mkv`, `Show Temporada 1 Episódio 2.mkv` |
+| By folders | `Show/Season 1/S01E02.mkv` |
+
+Release terms (`1080p`, `BluRay`, `x264`...) are ignored. The year, when present in the file name or in the show's
+folder name, separates shows with the same name: `Ghosts (2019)` and `Ghosts (2021)` are different shows.
+
+### Local images
+
+| For | File |
+|---|---|
+| Movie | `<name>.jpg`, `<name>-poster.jpg`, `<name>-fanart.jpg` or, if the movie is alone in its folder, `poster.jpg`/`cover.jpg`/`folder.jpg` and `fanart.jpg`/`backdrop.jpg` |
+| Show | `poster.jpg` and `backdrop.jpg` (or `fanart.jpg`) in the show's folder |
+| Season | `folder.jpg` in the season's folder (`Show/Season 1/folder.jpg`) |
+
+Without a local or TMDB image, the server grabs a frame from the video itself.
+
+### Subtitles
+
+`.srt` files with the same name as the video (`Movie.srt` next to `Movie.mkv`) are detected during the scan.
+See also [playback](playback.md#subtitles).
+
+## Optional requirements on the `PATH`
+
+- `ffmpeg` and `ffprobe`: duration, codecs, tracks, thumbnails, subtitles, remux and transcode. Without them, the server
+  keeps working in Direct Play and the media fields stay empty.

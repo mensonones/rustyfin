@@ -22,7 +22,10 @@ services:
       - RUSTYFIN_SCAN_INTERVAL_SECS=300
       # Opcional: metadados online (sinopse, nota, gêneros, posters). Chave v3 ou token v4 do TMDB.
       - TMDB_API_KEY=${TMDB_API_KEY:-}
-      - RUSTYFIN_TMDB_LANGUAGE=pt-BR
+      # Idioma dos metadados do TMDB (ex.: pt-BR, en-US). Vazio: segue RUSTYFIN_LANG.
+      - RUSTYFIN_TMDB_LANGUAGE=${RUSTYFIN_TMDB_LANGUAGE:-}
+      # Idioma das mensagens do servidor: en ou pt-BR. O container não tem idioma do sistema: vazio vira inglês.
+      - RUSTYFIN_LANG=${RUSTYFIN_LANG:-}
       - RUST_LOG=rustyfin=info,tower_http=debug
     # Aceleração por hardware (GPU Intel ou AMD, Linux): rode `sh tools/gpu-setup.sh` uma vez. Ele detecta a GPU e o
     # grupo `render` do host e grava no `.env` (RENDER_GID e COMPOSE_FILE com docker-compose.gpu.yml); depois basta

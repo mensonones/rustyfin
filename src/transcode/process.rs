@@ -66,7 +66,10 @@ pub fn spawn_progressive(input: &Path, p: &TranscodeParams) -> Result<ProcessStr
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| SpawnError::Io(e.to_string()))?;
-    let stdout = child.stdout.take().ok_or_else(|| SpawnError::Io("sem stdout".into()))?;
+    let stdout = child.stdout.take().ok_or_else(|| SpawnError::Io(t!(
+        "sem stdout",
+        "no stdout",
+    ).into()))?;
     Ok(ProcessStream {
         inner: ReaderStream::with_capacity(stdout, 256 * 1024),
         _child: child,

@@ -5,12 +5,21 @@
 //! tarefa agendada executam. A configuração vem do `rustyfin.env` da mesma pasta (formato `CHAVE=VALOR`).
 //!
 //! Fora do Windows não há bandeja: rode o `rustyfin` direto.
+//!
+//! Os textos seguem o idioma do Windows (português ou inglês) ou o `RUSTYFIN_LANG` do
+//! `rustyfin.env`.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("O ícone da bandeja existe só no Windows. Nos outros sistemas, rode o `rustyfin` direto.");
+    eprintln!(
+        "{}",
+        rustyfin::t!(
+            "O ícone da bandeja existe só no Windows. Nos outros sistemas, rode o `rustyfin` direto.",
+            "The tray icon only exists on Windows. On other systems, run `rustyfin` directly."
+        )
+    );
 }
 
 #[cfg(windows)]
@@ -37,6 +46,10 @@ mod bandeja {
         },
         thread,
         time::{Duration, Instant},
+    };
+    use rustyfin::{
+        i18n::{self, Idioma},
+        t, tf,
     };
     use tao::event_loop::{ControlFlow, EventLoopBuilder};
     use tray_icon::{
@@ -78,6 +91,10 @@ mod bandeja {
             return;
         };
         let configuracao = ler_configuracao(&pasta.join("rustyfin.env"));
+        // O servidor recebe o mesmo rustyfin.env: a bandeja fala o idioma que ele vai falar.
+        if let Some(idioma) = configuracao.get("RUSTYFIN_LANG").and_then(|v| Idioma::de_codigo(v)) {
+            i18n::definir(idioma);
+        }
         let porta = configuracao
             .get("RUSTYFIN_PORT")
             .and_then(|p| p.parse::<u16>().ok())
@@ -93,14 +110,20 @@ mod bandeja {
         // e deixar o servidor sem supervisão.
         let pasta_do_aviso = pasta.clone();
         std::panic::set_hook(Box::new(move |info| {
-            registrar(&pasta_do_aviso, &format!("Erro inesperado no ícone da bandeja: {info}"));
+            registrar(&pasta_do_aviso, &tf!(
+                "Erro inesperado no ícone da bandeja: {info}",
+                "Unexpected error in the tray icon: {info}",
+            ));
         }));
         let da_bandeja = trava.try_clone().ok();
         let resultado = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             bandeja(estado.clone(), pasta.clone(), configuracao.clone(), porta, da_bandeja);
         }));
         if resultado.is_err() {
-            registrar(&pasta, "A bandeja falhou; o servidor segue no ar, sem o ícone.");
+            registrar(&pasta, t!(
+                "A bandeja falhou; o servidor segue no ar, sem o ícone.",
+                "The tray failed; the server keeps running, without the icon.",
+            ));
         }
         // Só chega aqui se a bandeja não pôde ser criada (ou falhou): o programa vira só o supervisor do servidor.
         sem_bandeja(&estado);
@@ -118,11 +141,14 @@ mod bandeja {
         let evento = EventLoopBuilder::new().build();
         // A versão do ícone é a do pacote: o servidor e a bandeja são compilados e instalados juntos.
         let versao = MenuItem::new(format!("Rustyfin {VERSAO}"), false, None);
-        let abrir_painel = MenuItem::new("Abrir o painel", true, None);
-        let ver_log = MenuItem::new("Ver o log", true, None);
-        let abrir_pasta = MenuItem::new("Abrir a pasta de dados", true, None);
-        let reiniciar = MenuItem::new("Reiniciar o servidor", true, None);
-        let sair = MenuItem::new("Sair", true, None);
+        let abrir_painel = MenuItem::new(t!("Abrir o painel", "Open the panel"), true, None);
+        let ver_log = MenuItem::new(t!("Ver o log", "View the log"), true, None);
+        let abrir_pasta = MenuItem::new(t!(
+            "Abrir a pasta de dados",
+            "Open the data folder",
+        ), true, None);
+        let reiniciar = MenuItem::new(t!("Reiniciar o servidor", "Restart the server"), true, None);
+        let sair = MenuItem::new(t!("Sair", "Exit"), true, None);
         let menu = Menu::new();
         let montado = menu.append_items(&[
             &versao,
@@ -136,23 +162,32 @@ mod bandeja {
         ]);
         let icone = Icon::from_resource(1, Some((32, 32)));
         let (Ok(()), Ok(icone)) = (montado, icone) else {
-            registrar(&pasta, "Não foi possível montar o menu ou carregar o ícone da bandeja; o servidor segue sem o ícone.");
+            registrar(&pasta, t!(
+                "Não foi possível montar o menu ou carregar o ícone da bandeja; o servidor segue sem o ícone.",
+                "Could not build the menu or load the tray icon; the server keeps running without the icon."
+            ));
             return;
         };
         let bandeja = match TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip(format!("Rustyfin {VERSAO} (porta {porta})"))
+            .with_tooltip(tf!(
+                "Rustyfin {VERSAO} (porta {porta})",
+                "Rustyfin {VERSAO} (port {porta})",
+            ))
             .with_icon(icone)
             .build()
         {
             Ok(b) => b,
             Err(erro) => {
                 // Sem área de notificação (por exemplo, sessão sem desktop): o servidor continua no ar, sem o ícone.
-                registrar(&pasta, &format!("Não foi possível criar o ícone na bandeja ({erro}); o servidor segue sem ele."));
+                registrar(&pasta, &tf!(
+                    "Não foi possível criar o ícone na bandeja ({erro}); o servidor segue sem ele.",
+                    "Could not create the tray icon ({erro}); the server keeps running without it."
+                ));
                 return;
             }
         };
-        registrar(&pasta, "Ícone da bandeja criado.");
+        registrar(&pasta, t!("Ícone da bandeja criado.", "Tray icon created."));
 
         let url = format!("http://localhost:{porta}/admin");
         let mut bandeja = Some(bandeja);
@@ -179,13 +214,19 @@ mod bandeja {
             }
 
             let texto = if estado.sair.load(Ordering::SeqCst) {
-                format!("Rustyfin {VERSAO}: encerrando...")
+                tf!("Rustyfin {VERSAO}: encerrando...", "Rustyfin {VERSAO}: shutting down...")
             } else if estado.rodando.load(Ordering::SeqCst) {
-                format!("Rustyfin {VERSAO}: rodando na porta {porta}")
+                tf!(
+                    "Rustyfin {VERSAO}: rodando na porta {porta}",
+                    "Rustyfin {VERSAO}: running on port {porta}",
+                )
             } else if estado.porta_ocupada.load(Ordering::SeqCst) {
-                format!("Rustyfin {VERSAO}: a porta {porta} está ocupada por outro programa (mude RUSTYFIN_PORT no rustyfin.env)")
+                tf!(
+                    "Rustyfin {VERSAO}: a porta {porta} está ocupada por outro programa (mude RUSTYFIN_PORT no rustyfin.env)",
+                    "Rustyfin {VERSAO}: port {porta} is busy with another program (change RUSTYFIN_PORT in rustyfin.env)"
+                )
             } else {
-                format!("Rustyfin {VERSAO}: iniciando...")
+                tf!("Rustyfin {VERSAO}: iniciando...", "Rustyfin {VERSAO}: starting...")
             };
             if texto != ultimo_texto {
                 if let Some(b) = &bandeja {
@@ -263,7 +304,10 @@ mod bandeja {
             let mut filho = match iniciar_servidor(pasta, configuracao) {
                 Ok(f) => f,
                 Err(erro) => {
-                    registrar(pasta, &format!("Não foi possível iniciar o rustyfin.exe: {erro}"));
+                    registrar(pasta, &tf!(
+                        "Não foi possível iniciar o rustyfin.exe: {erro}",
+                        "Could not start rustyfin.exe: {erro}",
+                    ));
                     thread::sleep(espera);
                     espera = (espera * 2).min(Duration::from_secs(60));
                     continue;
@@ -286,7 +330,10 @@ mod bandeja {
 
             let normal = saida.is_some_and(|s| s.success());
             if estado.reiniciar.swap(false, Ordering::SeqCst) {
-                registrar(pasta, "Servidor reiniciado pelo ícone da bandeja.");
+                registrar(pasta, t!(
+                    "Servidor reiniciado pelo ícone da bandeja.",
+                    "Server restarted from the tray icon.",
+                ));
                 espera = Duration::from_secs(5);
             } else if normal {
                 // Terminou sem erro e sem ninguém pedir: alguém desligou o servidor de propósito.
@@ -295,10 +342,19 @@ mod bandeja {
                 // Caiu logo ao iniciar com a porta ocupada: o servidor não conseguiu escutar nela.
                 if inicio.elapsed() < Duration::from_secs(20) && porta_em_uso(porta) {
                     estado.porta_ocupada.store(true, Ordering::SeqCst);
-                    registrar(pasta, &format!("A porta {porta} está ocupada por outro programa (por exemplo, outro servidor de mídia ou o Rustyfin no Docker). Pare o outro serviço ou mude RUSTYFIN_PORT no rustyfin.env."));
+                    registrar(pasta, &tf!(
+                        "A porta {porta} está ocupada por outro programa (por exemplo, outro servidor de mídia ou o \
+                         Rustyfin no Docker). Pare o outro serviço ou mude RUSTYFIN_PORT no rustyfin.env.",
+                        "Port {porta} is busy with another program (for example, another media server or Rustyfin in \
+                         Docker). Stop the other service or change RUSTYFIN_PORT in rustyfin.env."
+                    ));
                 }
                 let codigo = saida.and_then(|s| s.code()).map_or_else(|| "?".to_owned(), |c| c.to_string());
-                registrar(pasta, &format!("Rustyfin encerrou com o código {codigo}; reiniciando em {} segundos.", espera.as_secs()));
+                registrar(pasta, &tf!(
+                    "Rustyfin encerrou com o código {codigo}; reiniciando em {} segundos.",
+                    "Rustyfin exited with code {codigo}; restarting in {} seconds.",
+                    espera.as_secs()
+                ));
                 if !estado.sair.load(Ordering::SeqCst) {
                     thread::sleep(espera);
                 }

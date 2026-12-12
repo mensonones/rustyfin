@@ -39,13 +39,33 @@ impl From<sqlx::Error> for UserError {
 impl std::fmt::Display for UserError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            UserError::InvalidName => write!(f, "Nome inválido (1 a {MAX_NAME_LEN} caracteres)."),
-            UserError::PasswordTooLong => write!(f, "Senha longa demais (máx. {MAX_PASSWORD_LEN})."),
-            UserError::NameExists => write!(f, "Já existe um usuário com esse nome."),
-            UserError::NotFound => write!(f, "Usuário não encontrado."),
-            UserError::LastAdmin => write!(f, "Deve existir ao menos um administrador ativo."),
-            UserError::Hash => write!(f, "Falha ao processar a senha."),
-            UserError::Db(e) => write!(f, "Erro de banco de dados: {e}"),
+            UserError::InvalidName => f.write_str(&tf!(
+                "Nome inválido (1 a {MAX_NAME_LEN} caracteres).",
+                "Invalid name (1 to {MAX_NAME_LEN} characters)."
+            )),
+            UserError::PasswordTooLong => f.write_str(&tf!(
+                "Senha longa demais (máx. {MAX_PASSWORD_LEN}).",
+                "Password too long (max. {MAX_PASSWORD_LEN})."
+            )),
+            UserError::NameExists => f.write_str(t!(
+                "Já existe um usuário com esse nome.",
+                "A user with that name already exists.",
+            )),
+            UserError::NotFound => f.write_str(t!("Usuário não encontrado.", "User not found.")),
+            UserError::LastAdmin => {
+                f.write_str(t!(
+                    "Deve existir ao menos um administrador ativo.",
+                    "There must be at least one active administrator.",
+                ))
+            }
+            UserError::Hash => f.write_str(t!(
+                "Falha ao processar a senha.",
+                "Failed to process the password.",
+            )),
+            UserError::Db(e) => f.write_str(&tf!(
+                "Erro de banco de dados: {e}",
+                "Database error: {e}",
+            )),
         }
     }
 }
@@ -307,7 +327,10 @@ pub async fn ensure_seed_admin(pool: &DbPool) -> Result<(), sqlx::Error> {
         .bind(ADMIN_ID)
         .execute(pool)
         .await?;
-        tracing::info!("Usuário 'Admin' criado (sem senha). Defina uma senha no painel /admin.");
+        tracing::info!("{}", t!(
+            "Usuário 'Admin' criado (sem senha). Defina uma senha no painel /admin.",
+            "User 'Admin' created (no password). Set a password in the /admin panel."
+        ));
     }
     Ok(())
 }
@@ -520,10 +543,12 @@ pub async fn authenticate_from(
         } else {
             // Sem senha: entra direto, mas só da rede local.
             if !from_lan {
-                tracing::warn!(
+                tracing::warn!("{}", tf!(
                     "Login de '{name}' recusado: o usuário não tem senha e o cliente não é da rede local (atrás de um \
-                     proxy reverso, confira RUSTYFIN_TRUSTED_PROXIES). Defina uma senha para acessar de fora."
-                );
+                     proxy reverso, confira RUSTYFIN_TRUSTED_PROXIES). Defina uma senha para acessar de fora.",
+                    "Sign-in of '{name}' refused: the user has no password and the client is not on the local network \
+                     (behind a reverse proxy, check RUSTYFIN_TRUSTED_PROXIES). Set a password to connect from outside."
+                ));
             }
             from_lan
         };

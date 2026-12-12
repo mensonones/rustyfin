@@ -1,5 +1,7 @@
 # Desenvolvimento
 
+> 🇺🇸 [Read in English](en/development.md)
+
 Este guia é para quem vai alterar o código. Para o padrão de commits e de versões, veja o
 [CONTRIBUTING.md](../CONTRIBUTING.md); para agentes de IA, o [AGENTS.md](../AGENTS.md).
 
@@ -67,6 +69,19 @@ As regras de arquitetura estão em [RUST_STANDARDS.md](../RUST_STANDARDS.md). As
 4. DTOs do Jellyfin com `#[serde(rename_all = "PascalCase")]`; durações em ticks.
 5. Rotas do Axum 0.7 usam `:param` (não `{param}`).
 6. SQLite sempre em modo WAL.
+
+## Mensagens e traduções
+
+O servidor fala português e inglês. Toda mensagem ao usuário (log, erro da API, bandeja) passa por `src/i18n.rs`:
+`t!("texto em português", "English text")`, ou `tf!` quando o texto leva argumentos de `format!`. O idioma é escolhido
+uma vez, na subida (`RUSTYFIN_LANG` ou o do sistema); o painel pede o dele em cada requisição pelo cabeçalho
+`X-Rustyfin-Lang`. Os testes de unidade rodam em português; os de integração fixam português com
+`rustyfin::i18n::definir`.
+
+No painel (`src/admin.html`), o JavaScript usa `t('texto em português', ...args)` (com `{0}`, `{1}`...) e `tf(n, um,
+vários)` para plurais; a tradução vai no dicionário `I18N`, no começo do script. O HTML fixo é traduzido sozinho quando o
+texto está no dicionário; um trecho com marcação (`<strong>`, `<code>`) recebe `data-i18n="chave"` e a versão em
+`I18N_HTML`. A documentação em inglês fica em `docs/en/`: atualize as duas versões juntas.
 
 ## Adicionando uma rota
 

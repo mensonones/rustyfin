@@ -1,5 +1,7 @@
 # Desempenho: Rustyfin × Jellyfin
 
+> 🇺🇸 [Read in English](en/performance.md)
+
 Comparativo medido em **17 e 18/11/2026** com o Rustyfin **v0.17.5** e o Jellyfin **12.4.0** (imagem `latest` do dia),
 com o *harness* que está em [`tools/bench/`](../tools/bench/README.md) e os resultados brutos em
 [`tools/bench/results/`](../tools/bench/results/). Os números são de uma máquina e de uma rodada completa, não um estudo

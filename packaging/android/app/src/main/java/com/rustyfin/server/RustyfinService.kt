@@ -96,7 +96,7 @@ class RustyfinService : Service() {
             ACTION_RESTART -> {
                 val ip = detectLanIp()
                 currentUrl = "http://$ip:8097"
-                startForegroundCompat(buildNotification("Rodando em $currentUrl"))
+                startForegroundCompat(buildNotification(getString(R.string.running_at, currentUrl)))
                 Thread {
                     stopServerSync()
                     startServer(ip)
@@ -108,7 +108,7 @@ class RustyfinService : Service() {
         if (!isRunning) {
             val ip = detectLanIp()
             currentUrl = "http://$ip:8097"
-            startForegroundCompat(buildNotification("Rodando em $currentUrl"))
+            startForegroundCompat(buildNotification(getString(R.string.running_at, currentUrl)))
             startServer(ip)
         }
         return START_STICKY
@@ -132,7 +132,7 @@ class RustyfinService : Service() {
 
         val binary = File(applicationInfo.nativeLibraryDir, "librustyfin.so")
         if (!binary.exists()) {
-            appendLog("ERRO: binário não encontrado em ${binary.absolutePath}")
+            appendLog(getString(R.string.log_binary_missing, binary.absolutePath))
             stopSelf()
             return
         }
@@ -158,7 +158,7 @@ class RustyfinService : Service() {
                         "err=${e.message}"
                     }
                 }
-                appendLog("Iniciando Rustyfin ($currentUrl) | ffmpeg=${ffmpegBin.absolutePath} $ffmpegTest")
+                appendLog(getString(R.string.log_starting, currentUrl, ffmpegBin.absolutePath, ffmpegTest))
                 val pb = ProcessBuilder(binary.absolutePath)
                 pb.directory(filesDir)
                 pb.redirectErrorStream(true)
@@ -171,6 +171,8 @@ class RustyfinService : Service() {
                 env["RUSTYFIN_MAX_TRANSCODES"] = "1"
                 env["RUSTYFIN_PUBLIC_URL"] = "http://$ip:8097"
                 env["LD_LIBRARY_PATH"] = applicationInfo.nativeLibraryDir
+                // Mensagens do servidor no idioma do aparelho (português ou inglês).
+                env["RUSTYFIN_LANG"] = if (java.util.Locale.getDefault().language == "pt") "pt-BR" else "en"
                 if (ffmpegBin.exists()) {
                     env["RUSTYFIN_FFMPEG"] = ffmpegBin.absolutePath
                 }
@@ -192,9 +194,9 @@ class RustyfinService : Service() {
                 }
 
                 val code = proc.waitFor()
-                appendLog("Rustyfin encerrado (código $code).")
+                appendLog(getString(R.string.log_exited, code))
             } catch (e: Exception) {
-                appendLog("ERRO: ${e.message}")
+                appendLog(getString(R.string.log_error, e.message ?: e.toString()))
             } finally {
                 process = null
                 isRunning = false
@@ -211,7 +213,7 @@ class RustyfinService : Service() {
     private fun stopServerSync() {
         stopping = true
         val proc = process ?: return
-        appendLog("Reiniciando Rustyfin...")
+        appendLog(getString(R.string.log_restarting))
         proc.destroy()
         try {
             if (!proc.waitFor(2, TimeUnit.SECONDS)) {
@@ -226,7 +228,7 @@ class RustyfinService : Service() {
     private fun stopServer() {
         stopping = true
         val proc = process ?: return
-        appendLog("Parando Rustyfin...")
+        appendLog(getString(R.string.log_stopping))
         proc.destroy()
         Thread {
             try {
@@ -273,10 +275,10 @@ class RustyfinService : Service() {
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Rustyfin Media Server",
+            getString(R.string.channel_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Mantém o servidor de mídia Rustyfin ativo em segundo plano"
+            description = getString(R.string.channel_description)
         }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(channel)
@@ -298,11 +300,11 @@ class RustyfinService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Rustyfin Server")
+            .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(openIntent)
-            .addAction(android.R.drawable.ic_media_pause, "Parar", stopIntent)
+            .addAction(android.R.drawable.ic_media_pause, getString(R.string.stop), stopIntent)
             .build()
     }
 

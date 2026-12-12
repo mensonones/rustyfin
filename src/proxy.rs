@@ -55,10 +55,16 @@ impl FromStr for Rede {
             Some((ip, p)) => (ip, Some(p)),
             None => (texto, None),
         };
-        let base = normalizar(ip.trim().parse::<IpAddr>().map_err(|_| format!("endereço inválido: {texto}"))?);
+        let base = normalizar(ip.trim().parse::<IpAddr>().map_err(|_| tf!(
+            "endereço inválido: {texto}",
+            "invalid address: {texto}",
+        ))?);
         let maximo = if base.is_ipv4() { 32 } else { 128 };
         let prefixo = match prefixo {
-            Some(p) => p.trim().parse::<u8>().ok().filter(|p| *p <= maximo).ok_or_else(|| format!("máscara inválida: {texto}"))?,
+            Some(p) => p.trim().parse::<u8>().ok().filter(|p| *p <= maximo).ok_or_else(|| tf!(
+                "máscara inválida: {texto}",
+                "invalid mask: {texto}",
+            ))?,
             None => maximo,
         };
         Ok(Rede { base, prefixo })
@@ -149,12 +155,15 @@ pub async fn resolver_cliente(State(confiaveis): State<Arc<[Rede]>>, mut req: Re
                 && !confia(&confiaveis, conexao.ip())
                 && !AVISADO.swap(true, Ordering::Relaxed)
             {
-                tracing::warn!(
+                tracing::warn!("{}", tf!(
                     "Requisição de {} com cabeçalhos de proxy (X-Forwarded-For e afins), mas esse endereço não está em \
                      RUSTYFIN_TRUSTED_PROXIES: ela é tratada como vinda da internet (sem painel nem login sem senha). \
                      Se este é o seu proxy, adicione o endereço dele a RUSTYFIN_TRUSTED_PROXIES.",
+                    "Request from {} with proxy headers (X-Forwarded-For and similar), but that address is not in \
+                     RUSTYFIN_TRUSTED_PROXIES: it is treated as coming from the internet (no panel and no passwordless \
+                     sign-in). If this is your proxy, add its address to RUSTYFIN_TRUSTED_PROXIES.",
                     conexao.ip()
-                );
+                ));
             }
             req.extensions_mut().insert(ConnectInfo(SocketAddr::new(real, conexao.port())));
         }

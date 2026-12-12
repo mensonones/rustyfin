@@ -1,5 +1,7 @@
 # Reprodução
 
+> 🇺🇸 [Read in English](en/playback.md)
+
 Quando um app vai tocar um item, ele envia ao servidor o seu `DeviceProfile` (contêineres, codecs e limite de bitrate
 que o aparelho aceita) em `POST /Items/{id}/PlaybackInfo`. O Rustyfin compara o perfil com o arquivo e escolhe a forma
 de entrega menos custosa.

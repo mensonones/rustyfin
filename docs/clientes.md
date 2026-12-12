@@ -1,5 +1,7 @@
 # Clientes
 
+> 🇺🇸 [Read in English](en/clients.md)
+
 O Rustyfin implementa a API de clientes Jellyfin 10.9. Qualquer app compatível deve se conectar; esta página registra o
 que foi **efetivamente testado** e as particularidades de cada um.
 

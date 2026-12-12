@@ -1,5 +1,7 @@
 # Migrando do Jellyfin
 
+> 🇺🇸 [Read in English](en/migrating-from-jellyfin.md)
+
 O Rustyfin fala a mesma API que os apps do Jellyfin usam, então **os apps continuam os mesmos**. O que muda é o servidor:
 um único binário que sobe em menos de um segundo e usa cerca de 10 MB de memória, em vez de ~400 MB.
 

@@ -258,7 +258,10 @@ fn http_client() -> Result<&'static reqwest::Client, FetchError> {
                 .map_err(|e| e.to_string())
         })
         .as_ref()
-        .map_err(|e| FetchError::Transport(format!("cliente HTTP indisponível: {e}")))
+        .map_err(|e| FetchError::Transport(tf!(
+            "cliente HTTP indisponível: {e}",
+            "HTTP client unavailable: {e}",
+        )))
 }
 
 async fn executar_requisicao(req: reqwest::RequestBuilder) -> Result<Vec<u8>, FetchError> {
@@ -308,7 +311,10 @@ pub async fn post_json(url: &str, corpo: &Value) -> Result<Value, ErroHttp> {
         .header("Accept", "application/json")
         .json(corpo);
     let body = executar_requisicao(req).await?;
-    serde_json::from_slice(&body).map_err(|e| ErroHttp::SemRede(format!("JSON inválido: {e}")))
+    serde_json::from_slice(&body).map_err(|e| ErroHttp::SemRede(tf!(
+        "JSON inválido: {e}",
+        "invalid JSON: {e}",
+    )))
 }
 
 /// Baixa `url` para `destino` (por um arquivo temporário, para nunca deixar um arquivo pela metade).
@@ -340,7 +346,10 @@ async fn get_json(
         req = req.bearer_auth(key);
     }
     let body = executar_requisicao(req).await?;
-    serde_json::from_slice(&body).map_err(|e| FetchError::Transport(format!("JSON inválido: {e}")))
+    serde_json::from_slice(&body).map_err(|e| FetchError::Transport(tf!(
+        "JSON inválido: {e}",
+        "invalid JSON: {e}",
+    )))
 }
 
 // ---------- parsing (puro, testável) ----------
@@ -439,14 +448,22 @@ pub async fn enrich_pending(pool: &DbPool, config: &AppConfig) {
     let rows = match rows {
         Ok(r) => r,
         Err(e) => {
-            warn!("TMDB: falha ao listar itens pendentes: {}", e);
+            warn!("{}", tf!(
+                "TMDB: falha ao listar itens pendentes: {}",
+                "TMDB: failed to list pending items: {}",
+                e,
+            ));
             return;
         }
     };
     if rows.is_empty() {
         return;
     }
-    info!("TMDB: buscando metadados de {} itens...", rows.len());
+    info!("{}", tf!(
+        "TMDB: buscando metadados de {} itens...",
+        "TMDB: fetching metadata for {} items...",
+        rows.len(),
+    ));
 
     // Lotes independentes rodam em paralelo (limitado): cada filme é um lote; os episódios de uma
     // mesma série ficam juntos para compartilhar o cache de busca da série.
@@ -487,7 +504,7 @@ pub async fn enrich_pending(pool: &DbPool, config: &AppConfig) {
             }
         }
     }
-    info!("TMDB: {} itens enriquecidos.", found);
+    info!("{}", tf!("TMDB: {} itens enriquecidos.", "TMDB: {} items enriched.", found));
     // Coleções dos filmes recém-identificados.
     enrich_colecoes(pool, &config, &key).await;
 }
@@ -528,12 +545,22 @@ async fn process_batch(
                 if let (Some(show), Some(sid)) = (show_info.as_ref(), series_id.as_ref()) {
                     if stored_series.insert(sid.clone()) {
                         if let Err(e) = store_series(pool, config, sid, show).await {
-                            warn!("TMDB: falha ao salvar série {}: {}", sid, e);
+                            warn!("{}", tf!(
+                                "TMDB: falha ao salvar série {}: {}",
+                                "TMDB: failed to save show {}: {}",
+                                sid,
+                                e,
+                            ));
                         }
                     }
                 }
                 if let Err(e) = store(pool, config, &id, &info).await {
-                    warn!("TMDB: falha ao salvar {}: {}", name, e);
+                    warn!("{}", tf!(
+                        "TMDB: falha ao salvar {}: {}",
+                        "TMDB: failed to save {}: {}",
+                        name,
+                        e,
+                    ));
                 } else {
                     found += 1;
                 }
@@ -547,15 +574,22 @@ async fn process_batch(
                     .await;
             }
             Err(FetchError::Unauthorized) => {
-                warn!("TMDB: chave de API recusada (401/403). Verifique TMDB_API_KEY.");
+                warn!("{}", t!(
+                    "TMDB: chave de API recusada (401/403). Verifique TMDB_API_KEY.",
+                    "TMDB: API key rejected (401/403). Check TMDB_API_KEY."
+                ));
                 return (found, true);
             }
             Err(FetchError::Transport(e)) => {
-                warn!("TMDB: sem conexão, tentando no próximo scan ({})", e);
+                warn!("{}", tf!(
+                    "TMDB: sem conexão, tentando no próximo scan ({})",
+                    "TMDB: no connection, retrying on the next scan ({})",
+                    e,
+                ));
                 return (found, true);
             }
             Err(FetchError::Http(s)) => {
-                warn!("TMDB: HTTP {} para '{}'", s, name);
+                warn!("{}", tf!("TMDB: HTTP {} para '{}'", "TMDB: HTTP {} for '{}'", s, name));
             }
         }
     }
@@ -598,7 +632,12 @@ async fn enrich_extras(pool: &DbPool, config: &AppConfig, key: &str) {
     if movies.is_empty() && shows.is_empty() {
         return;
     }
-    info!("TMDB: buscando elenco e classificação de {} filmes e {} séries...", movies.len(), shows.len());
+    info!("{}", tf!(
+        "TMDB: buscando elenco e classificação de {} filmes e {} séries...",
+        "TMDB: fetching cast and rating for {} movies and {} shows...",
+        movies.len(),
+        shows.len()
+    ));
 
     for (table, rows, path, append) in [
         ("items", movies, "movie", "credits,release_dates,videos"),
@@ -646,7 +685,11 @@ async fn enrich_seasons(pool: &DbPool, config: &AppConfig, key: &str) {
     {
         Ok(r) => r,
         Err(e) => {
-            warn!("TMDB: falha ao listar temporadas: {}", e);
+            warn!("{}", tf!(
+                "TMDB: falha ao listar temporadas: {}",
+                "TMDB: failed to list seasons: {}",
+                e,
+            ));
             return;
         }
     };
@@ -689,7 +732,11 @@ async fn enrich_colecoes(pool: &DbPool, config: &AppConfig, key: &str) {
     if pendentes.is_empty() {
         return;
     }
-    info!("TMDB: buscando detalhes de {} coleções...", pendentes.len());
+    info!("{}", tf!(
+        "TMDB: buscando detalhes de {} coleções...",
+        "TMDB: fetching details for {} collections...",
+        pendentes.len(),
+    ));
     let lang = crate::settings::tmdb_language();
     for (id, tmdb_id) in pendentes {
         let v = match get_json(config, key, &format!("/collection/{tmdb_id}"), &[("language", lang.as_str())]).await {

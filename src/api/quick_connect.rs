@@ -163,7 +163,11 @@ fn resultado(p: &Pedido) -> Value {
 type Estado = (Arc<AppConfig>, DbPool);
 
 fn desligado() -> Response {
-    (StatusCode::UNAUTHORIZED, "O Quick Connect está desligado neste servidor.").into_response()
+    (StatusCode::UNAUTHORIZED, t!(
+        "O Quick Connect está desligado neste servidor.",
+        "Quick Connect is turned off on this server.",
+    ))
+        .into_response()
 }
 
 /// `GET /QuickConnect/Enabled`.
@@ -184,10 +188,18 @@ pub async fn iniciar(
     match qc.iniciar(endereco.ip(), creds.device) {
         Ok(p) => Json(resultado(&p)).into_response(),
         Err(Recusa::Cheio) => {
-            (StatusCode::SERVICE_UNAVAILABLE, "Há pedidos de Quick Connect demais. Tente em alguns minutos.").into_response()
+            let texto = t!(
+                "Há pedidos de Quick Connect demais. Tente em alguns minutos.",
+                "Too many Quick Connect requests. Try again in a few minutes."
+            );
+            (StatusCode::SERVICE_UNAVAILABLE, texto).into_response()
         }
         Err(Recusa::ExcessoDoEndereco) => {
-            (StatusCode::TOO_MANY_REQUESTS, "Pedidos demais deste aparelho. Tente em alguns minutos.").into_response()
+            let texto = t!(
+                "Pedidos demais deste aparelho. Tente em alguns minutos.",
+                "Too many requests from this device. Try again in a few minutes."
+            );
+            (StatusCode::TOO_MANY_REQUESTS, texto).into_response()
         }
     }
 }
@@ -204,7 +216,10 @@ pub async fn conectar(
     let segredo = consulta.iter().find(|(k, _)| k.eq_ignore_ascii_case("secret")).map_or("", |(_, v)| v.as_str());
     match qc.consultar(segredo) {
         Some(p) => Json(resultado(&p)).into_response(),
-        None => (StatusCode::NOT_FOUND, "Pedido desconhecido ou vencido.").into_response(),
+        None => (StatusCode::NOT_FOUND, t!(
+            "Pedido desconhecido ou vencido.",
+            "Unknown or expired request.",
+        )).into_response(),
     }
 }
 
@@ -213,7 +228,10 @@ fn autorizar_para(qc: &QuickConnect, codigo: &str, usuario: &str) -> Response {
     if qc.autorizar(codigo, usuario) {
         Json(true).into_response()
     } else {
-        (StatusCode::NOT_FOUND, "Código desconhecido ou vencido.").into_response()
+        (StatusCode::NOT_FOUND, t!(
+            "Código desconhecido ou vencido.",
+            "Unknown or expired code.",
+        )).into_response()
     }
 }
 
@@ -270,7 +288,11 @@ pub async fn autenticar(
     }
     let segredo = corpo.get("Secret").and_then(Value::as_str).unwrap_or("");
     let Some(id) = qc.consumir(segredo) else {
-        return (StatusCode::UNAUTHORIZED, "O código ainda não foi autorizado, ou venceu.").into_response();
+        let texto = t!(
+            "O código ainda não foi autorizado, ou venceu.",
+            "The code has not been authorized yet, or it expired.",
+        );
+        return (StatusCode::UNAUTHORIZED, texto).into_response();
     };
     let usuario = match users::get(&pool, &id).await {
         Ok(Some(u)) if !u.is_disabled => u,

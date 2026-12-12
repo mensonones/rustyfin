@@ -1,5 +1,7 @@
 # Proxy reverso e acesso de fora de casa
 
+> 🇺🇸 [Read in English](en/reverse-proxy.md)
+
 O Rustyfin funciona atrás de um proxy reverso (nginx, Caddy, Traefik...), que dá HTTPS e um endereço como
 `https://midia.exemplo.com`. Os apps do Jellyfin só precisam desse endereço.
 

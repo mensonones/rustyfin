@@ -1,4 +1,6 @@
-use rustyfin::{api, config::AppConfig, db, discovery, libraries, library, settings, transcode, users};
+use rustyfin::{
+    api, config::AppConfig, db, discovery, libraries, library, settings, t, tf, transcode, users,
+};
 use std::sync::Arc;
 use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -14,16 +16,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    info!("Iniciando Rustyfin (Jellyfin compatível em Rust)...");
+    info!("{}", t!(
+        "Iniciando Rustyfin (Jellyfin compatível em Rust)...",
+        "Starting Rustyfin (Jellyfin-compatible, in Rust)...",
+    ));
+    info!("{}", tf!(
+        "Idioma das mensagens: {} (RUSTYFIN_LANG muda).",
+        "Message language: {} (RUSTYFIN_LANG changes it).",
+        rustyfin::i18n::do_servidor().codigo()
+    ));
 
     // Load configuration
     let config = Arc::new(AppConfig::load());
-    info!("ID do Servidor: {}", config.server_id);
-    info!("Pastas monitoradas: {:?}", config.media_directories);
+    info!("{}", tf!("ID do Servidor: {}", "Server ID: {}", config.server_id));
+    info!("{}", tf!("Pastas monitoradas: {:?}", "Watched folders: {:?}", config.media_directories));
 
     // Initialize database
     let pool = db::init_db(&config.database_url).await?;
-    info!("Banco de dados SQLite inicializado com sucesso (modo WAL).");
+    info!("{}", t!(
+        "Banco de dados SQLite inicializado com sucesso (modo WAL).",
+        "SQLite database initialized (WAL mode).",
+    ));
 
     // Bibliotecas e configurações vivem no banco; o ambiente só define os valores iniciais.
     libraries::seed_if_empty(&pool, &config).await?;
@@ -37,7 +50,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let scan_trigger: library::ScanTrigger = Arc::new(tokio::sync::Notify::new());
     library::spawn_autoscan(pool.clone(), config.clone(), scan_trigger.clone());
     if settings::tmdb_api_key().is_none() {
-        info!("TMDB_API_KEY não definida: metadados online desativados.");
+        info!("{}", t!(
+            "TMDB_API_KEY não definida: metadados online desativados.",
+            "TMDB_API_KEY not set: online metadata off.",
+        ));
     }
 
     // Build API Router
@@ -49,12 +65,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     println!();
     println!("===========================================================");
-    println!("  🦀 Rustyfin rodando com sucesso!");
-    println!("  URL Local:   http://localhost:{}", config.port);
-    println!("  Escutando em: http://{bind_addr}");
-    println!("  Compatível com: Moonfin, Swiftfin, Findroid, Web");
-    println!("  Usuários:    gerencie em /admin (Admin criado sem senha)");
-    println!("  Painel:      http://localhost:{}/admin", config.port);
+    println!("{}", t!("  🦀 Rustyfin rodando com sucesso!", "  🦀 Rustyfin is running!"));
+    println!("{}", tf!(
+        "  URL Local:   http://localhost:{}",
+        "  Local URL:   http://localhost:{}",
+        config.port,
+    ));
+    println!("{}", tf!("  Escutando em: http://{bind_addr}", "  Listening on: http://{bind_addr}"));
+    println!("{}", t!(
+        "  Compatível com: Moonfin, Swiftfin, Findroid, Web",
+        "  Works with:  Moonfin, Swiftfin, Findroid, Web",
+    ));
+    println!("{}", t!(
+        "  Usuários:    gerencie em /admin (Admin criado sem senha)",
+        "  Users:       manage them at /admin (Admin created without a password)"
+    ));
+    println!("{}", tf!(
+        "  Painel:      http://localhost:{}/admin",
+        "  Panel:       http://localhost:{}/admin",
+        config.port,
+    ));
     println!("===========================================================");
     println!();
 
@@ -63,7 +93,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     tokio::select! {
         resultado = serve(listener, app) => resultado,
         () = shutdown_signal() => {
-            info!("Sinal de encerramento recebido: parando as transcodificações e fechando o banco.");
+            info!("{}", t!(
+                "Sinal de encerramento recebido: parando as transcodificações e fechando o banco.",
+                "Shutdown signal received: stopping transcodes and closing the database."
+            ));
             transcode::shutdown().await;
             // Encerra o SQLite (checkpoint do WAL) sem esperar para sempre por uma conexão presa.
             let _ = tokio::time::timeout(std::time::Duration::from_secs(2), pool.close()).await;
@@ -115,7 +148,7 @@ async fn serve(listener: tokio::net::TcpListener, app: axum::Router) -> Result<(
         let (socket, remote) = match listener.accept().await {
             Ok(c) => c,
             Err(e) => {
-                tracing::warn!("accept falhou: {e}");
+                tracing::warn!("{}", tf!("accept falhou: {e}", "accept failed: {e}"));
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                 continue;
             }

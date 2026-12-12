@@ -62,7 +62,7 @@ pub fn ler(ffprobe: &Value) -> Vec<Capitulo> {
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .filter(|t| !t.is_empty())
-                .map_or_else(|| format!("Capítulo {}", i + 1), ToOwned::to_owned);
+                .map_or_else(|| tf!("Capítulo {}", "Chapter {}", i + 1), ToOwned::to_owned);
             Some(Capitulo { nome, inicio_ticks: (segundos * 10_000_000.0).round() as i64 })
         })
         .collect();

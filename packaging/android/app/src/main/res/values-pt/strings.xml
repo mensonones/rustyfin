@@ -1,0 +1,35 @@
+<resources>
+    <!-- Tela principal -->
+    <string name="libraries_title">Bibliotecas (/admin)</string>
+    <string name="library_movies">Filmes</string>
+    <string name="library_shows">Séries</string>
+    <string name="choose">Escolher</string>
+    <string name="loading">Carregando…</string>
+    <string name="no_folder">Sem pasta</string>
+    <string name="server_stopped_paren">(servidor parado)</string>
+    <string name="start_server">Iniciar servidor</string>
+    <string name="stop_server">Parar servidor</string>
+    <string name="open_admin">Abrir /admin</string>
+    <string name="allow_file_access">Permitir acesso aos arquivos</string>
+    <string name="server_logs">Logs do servidor</string>
+    <string name="status_running">● ATIVO</string>
+    <string name="status_stopped">○ PARADO</string>
+    <string name="url_stopped">http://%1$s:8097 (parado)</string>
+    <string name="waiting_startup">Aguardando inicialização…</string>
+    <string name="folder_path_unresolved">Não foi possível resolver o caminho dessa pasta.</string>
+    <string name="start_server_to_apply">Inicie o servidor para aplicar em %1$s.</string>
+    <string name="library_path_set">%1$s → %2$s</string>
+    <string name="library_update_failed">Falha ao atualizar %1$s no /admin.</string>
+
+    <!-- Serviço e notificação -->
+    <string name="running_at">Rodando em %1$s</string>
+    <string name="channel_name">Rustyfin Media Server</string>
+    <string name="channel_description">Mantém o servidor de mídia Rustyfin ativo em segundo plano</string>
+    <string name="stop">Parar</string>
+    <string name="log_binary_missing">ERRO: binário não encontrado em %1$s</string>
+    <string name="log_starting">Iniciando Rustyfin (%1$s) | ffmpeg=%2$s %3$s</string>
+    <string name="log_exited">Rustyfin encerrado (código %1$d).</string>
+    <string name="log_error">ERRO: %1$s</string>
+    <string name="log_restarting">Reiniciando Rustyfin…</string>
+    <string name="log_stopping">Parando Rustyfin…</string>
+</resources>

@@ -1,5 +1,7 @@
 # Primeiros passos
 
+> 🇺🇸 [Read in English](en/getting-started.md)
+
 Este guia leva você do zero a assistir um filme no celular ou na TV em cerca de dez minutos. Ele usa **Docker**, que é o
 jeito recomendado: a imagem já traz o `ffmpeg` e os drivers de GPU Intel, e nada é instalado no seu sistema.
 
@@ -28,6 +30,9 @@ RUSTYFIN_PUBLIC_URL=http://192.168.1.10:8096
 
 Esse endereço é o que o servidor anuncia aos apps na descoberta automática. Dentro do Docker o servidor não sabe qual é o
 IP do PC, por isso você precisa dizer.
+
+No mesmo arquivo, defina `RUSTYFIN_LANG=pt-BR` para as mensagens do servidor (e os metadados do TMDB) em português: o
+container não tem idioma do sistema e, sem ela, fica em inglês.
 
 ## 2. Mostre suas mídias ao container
 

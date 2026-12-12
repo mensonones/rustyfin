@@ -36,7 +36,10 @@ pub(super) async fn segmentos_do_item(
 ) -> Result<Json<Value>, StatusCode> {
     let id = normalize_id(&id);
     let erro = |e: sqlx::Error| {
-        tracing::error!("Falha ao ler os segmentos de {id}: {e}");
+        tracing::error!("{}", tf!(
+            "Falha ao ler os segmentos de {id}: {e}",
+            "Failed to read the segments of {id}: {e}",
+        ));
         StatusCode::INTERNAL_SERVER_ERROR
     };
     if !users::item_allowed(&pool, &user, &id).await.map_err(erro)? {

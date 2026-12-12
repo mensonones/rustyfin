@@ -1,5 +1,7 @@
 # Anime
 
+> 🇺🇸 [Read in English](en/anime.md)
+
 Uma biblioteca do tipo **Anime** funciona como uma biblioteca de séries para os apps do Jellyfin (eles a veem como
 `tvshows`), com três diferenças: metadados do AniList, áudio japonês como padrão e a mesma organização de pastas das séries.
 

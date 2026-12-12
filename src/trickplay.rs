@@ -120,7 +120,10 @@ pub async fn gerar(
 ) -> Result<Info, String> {
     let temporaria = cache.join("trickplay").join(format!(".gerando-{id}"));
     let _ = tokio::fs::remove_dir_all(&temporaria).await;
-    tokio::fs::create_dir_all(&temporaria).await.map_err(|e| format!("não criou a pasta temporária: {e}"))?;
+    tokio::fs::create_dir_all(&temporaria).await.map_err(|e| tf!(
+        "não criou a pasta temporária: {e}",
+        "could not create the temporary folder: {e}",
+    ))?;
 
     let ffmpeg = Command::new(transcode::ffmpeg_path())
         .args(argumentos_ffmpeg(entrada, &temporaria))
@@ -131,12 +134,16 @@ pub async fn gerar(
         .output();
     let resultado = match tokio::time::timeout(LIMITE_DO_FFMPEG, ffmpeg).await {
         Ok(Ok(saida)) if saida.status.success() => Ok(()),
-        Ok(Ok(saida)) => Err(format!(
-            "o ffmpeg falhou: {}",
-            String::from_utf8_lossy(&saida.stderr).lines().last().unwrap_or("sem mensagem")
+        Ok(Ok(saida)) => {
+            let stderr = String::from_utf8_lossy(&saida.stderr);
+            let ultima = stderr.lines().last().unwrap_or(t!("sem mensagem", "no message"));
+            Err(tf!("o ffmpeg falhou: {ultima}", "ffmpeg failed: {ultima}"))
+        }
+        Ok(Err(e)) => Err(tf!(
+            "não foi possível iniciar o ffmpeg: {e}",
+            "could not start ffmpeg: {e}",
         )),
-        Ok(Err(e)) => Err(format!("não foi possível iniciar o ffmpeg: {e}")),
-        Err(_) => Err("o ffmpeg passou do tempo limite".into()),
+        Err(_) => Err(t!("o ffmpeg passou do tempo limite", "ffmpeg timed out").into()),
     };
     if let Err(e) = resultado {
         let _ = tokio::fs::remove_dir_all(&temporaria).await;
@@ -154,7 +161,11 @@ pub async fn gerar(
     let miniaturas = contar_miniaturas(duracao_ticks);
     if folhas == 0 || folhas < miniaturas.div_ceil(GRADE * GRADE) {
         let _ = tokio::fs::remove_dir_all(&temporaria).await;
-        return Err(format!("o ffmpeg gerou {folhas} folha(s), esperava {}", miniaturas.div_ceil(GRADE * GRADE)));
+        let esperadas = miniaturas.div_ceil(GRADE * GRADE);
+        return Err(tf!(
+            "o ffmpeg gerou {folhas} folha(s), esperava {esperadas}",
+            "ffmpeg produced {folhas} sheet(s), expected {esperadas}"
+        ));
     }
 
     let destino = pasta(cache, id, LARGURA);
@@ -162,7 +173,10 @@ pub async fn gerar(
     if let Some(pai) = destino.parent() {
         tokio::fs::create_dir_all(pai).await.map_err(|e| e.to_string())?;
     }
-    tokio::fs::rename(&temporaria, &destino).await.map_err(|e| format!("não moveu as folhas: {e}"))?;
+    tokio::fs::rename(&temporaria, &destino).await.map_err(|e| tf!(
+        "não moveu as folhas: {e}",
+        "could not move the sheets: {e}",
+    ))?;
     Ok(descrever(altura_para(video_largura, video_altura), miniaturas, maior))
 }
 
@@ -217,13 +231,19 @@ pub async fn gerar_pendentes(pool: &DbPool, cache: &Path) {
         while transcode::sessoes_hls_ativas().await > 0 {
             tokio::time::sleep(Duration::from_secs(30)).await;
         }
-        info!("Miniaturas de avanço: gerando para {caminho}");
+        info!("{}", tf!(
+            "Miniaturas de avanço: gerando para {caminho}",
+            "Seek thumbnails: generating for {caminho}",
+        ));
         let (json, resultado) = match gerar(cache, &id, Path::new(&caminho), duracao, largura, altura).await {
             Ok(i) => (HashMap::from([(LARGURA.to_string(), i)]), None),
             Err(e) => (HashMap::new(), Some(e)),
         };
         if let Some(e) = resultado {
-            warn!("Miniaturas de avanço de {caminho} não geradas: {e}");
+            warn!("{}", tf!(
+                "Miniaturas de avanço de {caminho} não geradas: {e}",
+                "Seek thumbnails for {caminho} not generated: {e}",
+            ));
         }
         let texto = serde_json::to_string(&json).unwrap_or_else(|_| "{}".into());
         let _ = sqlx::query("UPDATE items SET trickplay_json = ? WHERE id = ? AND path = ?")

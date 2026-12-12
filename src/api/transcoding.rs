@@ -25,11 +25,14 @@ fn spawn_status(e: SpawnError) -> StatusCode {
     match e {
         SpawnError::Unavailable => StatusCode::NOT_IMPLEMENTED,
         SpawnError::Busy => {
-            warn!("Limite de transcodificações simultâneas atingido.");
+            warn!("{}", t!(
+                "Limite de transcodificações simultâneas atingido.",
+                "Simultaneous transcode limit reached.",
+            ));
             StatusCode::SERVICE_UNAVAILABLE
         }
         SpawnError::Io(msg) => {
-            error!("Falha ao iniciar ffmpeg: {}", msg);
+            error!("{}", tf!("Falha ao iniciar ffmpeg: {}", "Failed to start ffmpeg: {}", msg));
             StatusCode::INTERNAL_SERVER_ERROR
         }
     }
@@ -53,7 +56,7 @@ async fn item_input(pool: &DbPool, user: &AuthUser, id: &str) -> Result<ItemInpu
         .fetch_optional(pool)
         .await
         .map_err(|e| {
-            error!("Erro de banco de dados: {}", e);
+            error!("{}", tf!("Erro de banco de dados: {}", "Database error: {}", e));
             StatusCode::INTERNAL_SERVER_ERROR
         })?
         .ok_or(StatusCode::NOT_FOUND)
@@ -249,7 +252,11 @@ async fn hls_playlist(
     let file = transcode::wait_for_file(&key, file_name, PLAYLIST_TIMEOUT)
         .await
         .ok_or_else(|| {
-            error!("ffmpeg não gerou a playlist HLS de {}", id);
+            error!("{}", tf!(
+                "ffmpeg não gerou a playlist HLS de {}",
+                "ffmpeg did not produce the HLS playlist for {}",
+                id,
+            ));
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
     let content = tokio::fs::read_to_string(&file)

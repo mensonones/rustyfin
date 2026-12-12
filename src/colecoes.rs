@@ -33,7 +33,12 @@ pub async fn ligar(pool: &DbPool, item_id: &str, colecao: Option<&ColecaoTmdb>) 
             .execute(pool)
             .await;
         if let Err(e) = novo {
-            warn!("Coleção {}: falha ao registrar: {}", c.nome, e);
+            warn!("{}", tf!(
+                "Coleção {}: falha ao registrar: {}",
+                "Collection {}: failed to register: {}",
+                c.nome,
+                e,
+            ));
             return;
         }
     }
@@ -43,7 +48,12 @@ pub async fn ligar(pool: &DbPool, item_id: &str, colecao: Option<&ColecaoTmdb>) 
         .execute(pool)
         .await
     {
-        warn!("Coleção do item {}: falha ao gravar: {}", item_id, e);
+        warn!("{}", tf!(
+            "Coleção do item {}: falha ao gravar: {}",
+            "Collection of item {}: failed to save: {}",
+            item_id,
+            e,
+        ));
     }
 }
 

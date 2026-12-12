@@ -4,6 +4,9 @@
 //! (`src/main.rs`) só inicializa o registro de logs, carrega a configuração e sobe o servidor.
 //! Isso permite testes de integração em `tests/` e `cargo doc`.
 
+// Primeiro: as macros t!/tf! do i18n valem nos módulos declarados depois dele.
+#[macro_use]
+pub mod i18n;
 mod linha_do_tempo;
 pub mod anilist;
 pub mod api;

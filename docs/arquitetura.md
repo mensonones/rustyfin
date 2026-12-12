@@ -1,5 +1,7 @@
 # Arquitetura
 
+> 🇺🇸 [Read in English](en/architecture.md)
+
 O Rustyfin é **um único binário** (`rustyfin`) sobre uma biblioteca de mesmo nome. Ele combina um servidor HTTP
 (Axum/Tokio), um banco SQLite em modo WAL e o `ffmpeg` como processo externo.
 
@@ -19,6 +21,7 @@ O Rustyfin é **um único binário** (`rustyfin`) sobre uma biblioteca de mesmo 
 | `src/main.rs` | Inicialização: logs, configuração, banco, tarefas em segundo plano e servidor HTTP |
 | `src/lib.rs` | Declara os módulos da biblioteca |
 | `src/config.rs` | Variáveis de ambiente |
+| `src/i18n.rs` | Idioma das mensagens do servidor (`pt-BR`/`en`, de `RUSTYFIN_LANG` ou do sistema) e as macros `t!`/`tf!` |
 | `src/settings.rs` | Configurações editáveis em tempo de execução (painel), guardadas no banco |
 | `src/db.rs` | Conexão SQLite, criação e migração de tabelas |
 | `src/libraries.rs` | Bibliotecas e pastas; regra "pasta mais específica" |

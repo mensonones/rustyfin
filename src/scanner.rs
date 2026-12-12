@@ -359,7 +359,12 @@ fn collect_media_files(dir: &Path, visitadas: &HashSet<PathBuf>) -> (Vec<PathBuf
                 }
             }
             Err(err) => {
-                warn!("Erro ao ler {}: {}", err.path().unwrap_or(dir).display(), err);
+                warn!("{}", tf!(
+                    "Erro ao ler {}: {}",
+                    "Error reading {}: {}",
+                    err.path().unwrap_or(dir).display(),
+                    err,
+                ));
                 complete = false;
             }
         }
@@ -426,12 +431,16 @@ async fn coletar_lotes(libraries: &[Library]) -> (Vec<Lote>, bool) {
     for (dir, refs) in libraries::scan_roots(libraries) {
         // Pasta ausente (drive desmontado, erro de digitação): não cria nada e preserva os itens.
         if !dir.is_dir() {
-            warn!("Pasta indisponível, ignorada neste scan: {}", dir.display());
+            warn!("{}", tf!(
+                "Pasta indisponível, ignorada neste scan: {}",
+                "Folder unavailable, skipped in this scan: {}",
+                dir.display(),
+            ));
             all_dirs_ok = false;
             continue;
         }
 
-        info!("Varrendo diretório: {}", dir.display());
+        info!("{}", tf!("Varrendo diretório: {}", "Scanning folder: {}", dir.display()));
 
         let dir_owned = dir.clone();
         let anteriores = visitadas.clone();
@@ -441,13 +450,22 @@ async fn coletar_lotes(libraries: &[Library]) -> (Vec<Lote>, bool) {
                 if complete {
                     visitadas.insert(dir.clone());
                 } else {
-                    warn!("Varredura incompleta de {}: nada será removido neste ciclo.", dir.display());
+                    warn!("{}", tf!(
+                        "Varredura incompleta de {}: nada será removido neste ciclo.",
+                        "Incomplete scan of {}: nothing will be removed in this cycle.",
+                        dir.display()
+                    ));
                     all_dirs_ok = false;
                 }
                 (files, folder_art, listings)
             }
             Err(e) => {
-                error!("Falha na varredura de {}: {}", dir.display(), e);
+                error!("{}", tf!(
+                    "Falha na varredura de {}: {}",
+                    "Scan of {} failed: {}",
+                    dir.display(),
+                    e,
+                ));
                 all_dirs_ok = false;
                 continue;
             }
@@ -483,7 +501,12 @@ async fn indexar_lote(pool: &DbPool, lote: Lote) {
                     &pool, &path, &parsed, &refs, &folder_art, &listings,
                 ).await
             {
-                error!("Erro ao processar {}: {}", path.display(), err);
+                error!("{}", tf!(
+                    "Erro ao processar {}: {}",
+                    "Error processing {}: {}",
+                    path.display(),
+                    err,
+                ));
             }
         });
     }
@@ -492,7 +515,10 @@ async fn indexar_lote(pool: &DbPool, lote: Lote) {
 
 /// Varre as pastas de todas as bibliotecas e devolve quantos arquivos de vídeo foram vistos.
 pub async fn run_scan(pool: &DbPool, libraries: &[Library]) -> usize {
-    info!("Iniciando varredura das pastas de mídia...");
+    info!("{}", t!(
+        "Iniciando varredura das pastas de mídia...",
+        "Starting the media folder scan...",
+    ));
     let (mut lotes, mut all_dirs_ok) = coletar_lotes(libraries).await;
     let mut vistos = HashMap::new();
     for lote in &mut lotes {
@@ -512,14 +538,20 @@ pub async fn run_scan(pool: &DbPool, libraries: &[Library]) -> usize {
     let verificacao = match identidade::preparar(pool, vistos.keys().cloned().collect()).await {
         Ok(resultado) => resultado,
         Err(erro) => {
-            error!("Falha ao verificar identidades de mídia: {erro}");
+            error!("{}", tf!(
+                "Falha ao verificar identidades de mídia: {erro}",
+                "Failed to check media identities: {erro}",
+            ));
             return vistos.len();
         }
     };
     all_dirs_ok &= verificacao.completa;
     if all_dirs_ok {
         if let Err(erro) = verificacao.mover(pool, &vistos).await {
-            error!("Falha ao reassociar arquivos movidos: {erro}");
+            error!("{}", tf!(
+                "Falha ao reassociar arquivos movidos: {erro}",
+                "Failed to reassociate moved files: {erro}",
+            ));
             all_dirs_ok = false;
         }
     }
@@ -527,18 +559,29 @@ pub async fn run_scan(pool: &DbPool, libraries: &[Library]) -> usize {
         indexar_lote(pool, lote).await;
     }
     if let Err(erro) = verificacao.salvar(pool).await {
-        error!("Falha ao salvar assinaturas de mídia: {erro}");
+        error!("{}", tf!(
+            "Falha ao salvar assinaturas de mídia: {erro}",
+            "Failed to save media fingerprints: {erro}",
+        ));
         all_dirs_ok = false;
     }
 
     // Só remove órfãos se todas as pastas foram lidas (evita apagar tudo com um drive desmontado).
     if all_dirs_ok {
         if let Err(e) = remove_missing(pool, &vistos).await {
-            error!("Erro ao remover itens ausentes: {}", e);
+            error!("{}", tf!(
+                "Erro ao remover itens ausentes: {}",
+                "Error removing missing items: {}",
+                e,
+            ));
         }
     }
 
-    info!("Varredura de mídia concluída ({} arquivos).", vistos.len());
+    info!("{}", tf!(
+        "Varredura de mídia concluída ({} arquivos).",
+        "Media scan finished ({} files).",
+        vistos.len(),
+    ));
     vistos.len()
 }
 
@@ -570,7 +613,7 @@ async fn remove_missing(
     }
     tx.commit().await?;
     for (_, path) in ausentes {
-        info!("Removido (arquivo ausente): {path}");
+        info!("{}", tf!("Removido (arquivo ausente): {path}", "Removed (missing file): {path}"));
     }
     Ok(())
 }
@@ -694,7 +737,7 @@ async fn process_media_file(
 
     update_parsed(pool, &path_str, parsed, &assets, library_id.as_deref()).await?;
 
-    info!("Indexado: {} [{}]", parsed.title, item_id);
+    info!("{}", tf!("Indexado: {} [{}]", "Indexed: {} [{}]", parsed.title, item_id));
     Ok(())
 }
 

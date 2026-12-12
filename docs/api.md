@@ -1,5 +1,7 @@
 # API
 
+> 🇺🇸 [Read in English](en/api.md)
+
 O Rustyfin implementa um subconjunto da API HTTP do Jellyfin 10.9 e, além dela, uma pequena API para o painel.
 Os JSON usam **PascalCase** e as durações são em **ticks** (1 s = 10.000.000 ticks). IDs de itens são strings hexadecimais
 de 32 caracteres (UUID sem hifens); os clientes podem enviar com hifens e maiúsculas, que o servidor normaliza.
@@ -13,6 +15,9 @@ Toda rota exige um token, exceto as [públicas](usuarios-e-seguranca.md#o-que-n�
 - Parâmetro de URL `api_key` ou `ApiKey`
 
 O `userId` que algumas rotas trazem no caminho é ignorado: vale sempre o usuário do token.
+
+As mensagens de erro (`{"Message": "..."}` e os textos de recusa) saem no idioma do servidor (`RUSTYFIN_LANG` ou o do
+sistema). Uma requisição pode pedir outro com o cabeçalho `X-Rustyfin-Lang: en` ou `pt-BR`, como faz o painel.
 
 ## Rotas do Jellyfin
 

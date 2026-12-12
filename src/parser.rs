@@ -177,7 +177,7 @@ pub fn parse_name(stem: &str, parent: Option<&str>, grandparent: Option<&str>) -
             });
         let series = strip_year(&series);
         let title = if after.is_empty() {
-            format!("Episódio {episode}")
+            tf!("Episódio {episode}", "Episode {episode}")
         } else {
             after
         };

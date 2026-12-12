@@ -50,6 +50,8 @@ async fn server(name: &str) -> Server {
 }
 
 async fn server_com(name: &str, ajustar: impl FnOnce(&mut AppConfig)) -> Server {
+    // As mensagens e os nomes conferidos aqui estão em português, qualquer que seja o idioma da máquina.
+    rustyfin::i18n::definir(rustyfin::i18n::Idioma::Pt);
     let dir = std::env::temp_dir().join(format!("rustyfin-it-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -96,6 +98,37 @@ async fn login(app: &axum::Router, name: &str) -> String {
     let (st, v) = call(app, Method::POST, "/Users/AuthenticateByName", None, Some(json!({ "Username": name, "Pw": "" }))).await;
     assert_eq!(st, StatusCode::OK, "login de {name}: {v}");
     v["AccessToken"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn o_painel_recebe_as_mensagens_no_idioma_que_pediu() {
+    let s = server("idioma").await;
+    let pedir = |idioma: Option<&'static str>| {
+        let mut req = Request::builder()
+            .method(Method::POST)
+            .uri("/admin/api/folders?collectionType=movies&name=%20")
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(i) = idioma {
+            req = req.header("X-Rustyfin-Lang", i);
+        }
+        let mut req = req.body(Body::from("{}")).unwrap();
+        let addr: SocketAddr = "192.168.1.50:40000".parse().unwrap();
+        req.extensions_mut().insert(ConnectInfo(addr));
+        let app = s.app.clone();
+        async move {
+            let res = app.oneshot(req).await.unwrap();
+            let status = res.status();
+            let bytes = to_bytes(res.into_body(), 1 << 20).await.unwrap();
+            let v: Value = serde_json::from_slice(&bytes).unwrap();
+            (status, v["Message"].as_str().unwrap_or_default().to_owned())
+        }
+    };
+    let pt = "O nome da biblioteca não pode ser vazio.".to_owned();
+    assert_eq!(pedir(Some("en")).await, (StatusCode::BAD_REQUEST, "The library name cannot be empty.".to_owned()));
+    assert_eq!(pedir(Some("pt-BR")).await, (StatusCode::BAD_REQUEST, pt.clone()));
+    // Sem o cabeçalho (ou com um idioma que o servidor não tem), vale o idioma do servidor.
+    assert_eq!(pedir(None).await.1, pt);
+    assert_eq!(pedir(Some("es")).await.1, pt);
 }
 
 #[tokio::test]

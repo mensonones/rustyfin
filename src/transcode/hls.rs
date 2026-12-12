@@ -45,7 +45,11 @@ async fn descartar_pasta(dir: &Path) {
     };
     tokio::spawn(async move {
         if let Err(erro) = tokio::fs::remove_dir_all(&alvo).await {
-            warn!("Falha ao limpar a pasta de sessão HLS {}: {erro}", alvo.display());
+            warn!("{}", tf!(
+                "Falha ao limpar a pasta de sessão HLS {}: {erro}",
+                "Failed to clean the HLS session folder {}: {erro}",
+                alvo.display()
+            ));
         }
     });
 }
@@ -93,7 +97,11 @@ async fn acquire_or_evict(map: &mut HashMap<String, HlsSession>) -> Result<Owned
     let Some(old) = victim.and_then(|k| map.remove(&k)) else {
         return Err(SpawnError::Busy);
     };
-    info!("Limite de transcodificações cheio: sessão parada {} cede a vaga", old.dir.display());
+    info!("{}", tf!(
+        "Limite de transcodificações cheio: sessão parada {} cede a vaga",
+        "Transcode limit full: stopped session {} gives up its slot",
+        old.dir.display()
+    ));
     let HlsSession { dir, mut child, permit, .. } = old;
     let _ = child.start_kill();
     drop(permit);
@@ -132,7 +140,11 @@ pub async fn stop_play_session(play_session: &str) {
     for mut s in keys.iter().filter_map(|k| map.remove(k)) {
         let _ = s.child.start_kill();
         descartar_pasta(&s.dir).await;
-        info!("Sessão HLS encerrada a pedido do cliente: {}", s.dir.display());
+        info!("{}", tf!(
+            "Sessão HLS encerrada a pedido do cliente: {}",
+            "HLS session closed at the client's request: {}",
+            s.dir.display(),
+        ));
     }
 }
 
@@ -227,7 +239,13 @@ async fn restart_vod(
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| SpawnError::Io(e.to_string()))?;
-    info!("Sessão HLS {} (VOD) iniciada no segmento {} de {}", key, seg, recipe.input.display());
+    info!("{}", tf!(
+        "Sessão HLS {} (VOD) iniciada no segmento {} de {}",
+        "HLS session {} (VOD) started at segment {} of {}",
+        key,
+        seg,
+        recipe.input.display()
+    ));
     map.insert(
         key.to_string(),
         HlsSession {
@@ -304,7 +322,11 @@ pub async fn ensure_segment(key: &str, file: &str, timeout: Duration) -> Result<
     };
     // Um ffmpeg com GPU que morreu com erro não deve ser reiniciado do mesmo jeito (falharia de novo): refaz em software.
     if should_fall_back_to_software(crashed, &s.encoder, recipe.software) {
-        warn!("O ffmpeg com {} falhou na sessão {key}; refazendo em software (libx264).", s.encoder);
+        warn!("{}", tf!(
+            "O ffmpeg com {} falhou na sessão {key}; refazendo em software (libx264).",
+            "ffmpeg with {} failed in session {key}; retrying in software (libx264).",
+            s.encoder
+        ));
         recipe.software = true;
         if let Some(r) = recipes().lock().await.get_mut(key) {
             r.software = true;
@@ -351,7 +373,11 @@ pub async fn ensure_segment(key: &str, file: &str, timeout: Duration) -> Result<
     };
     match caiu {
         Some((true, seg)) if should_fall_back_to_software(true, &s.encoder, recipe.software) => {
-            warn!("O ffmpeg com {} falhou na sessão {key}; refazendo em software (libx264).", s.encoder);
+            warn!("{}", tf!(
+                "O ffmpeg com {} falhou na sessão {key}; refazendo em software (libx264).",
+                "ffmpeg with {} failed in session {key}; retrying in software (libx264).",
+                s.encoder
+            ));
             recipe.software = true;
             if let Some(r) = recipes().lock().await.get_mut(key) {
                 r.software = true;
@@ -486,7 +512,12 @@ pub async fn ensure_hls(key: &str, input: &Path, p: &TranscodeParams, play_sessi
         .spawn()
         .map_err(|e| SpawnError::Io(e.to_string()))?;
 
-    info!("Sessão HLS {} iniciada para {}", key, input.display());
+    info!("{}", tf!(
+        "Sessão HLS {} iniciada para {}",
+        "HLS session {} started for {}",
+        key,
+        input.display(),
+    ));
     map.insert(
         key.to_string(),
         HlsSession {

@@ -297,11 +297,18 @@ async fn enriquecer_em(pool: &DbPool, cache: &Path, url: &str) {
         Ok(p) if !p.is_empty() => p,
         Ok(_) => return,
         Err(e) => {
-            warn!("AniList: falha ao listar séries de anime: {e}");
+            warn!("{}", tf!(
+                "AniList: falha ao listar séries de anime: {e}",
+                "AniList: failed to list anime shows: {e}",
+            ));
             return;
         }
     };
-    info!("AniList: buscando metadados de {} séries de anime...", pendentes.len());
+    info!("{}", tf!(
+        "AniList: buscando metadados de {} séries de anime...",
+        "AniList: fetching metadata for {} anime shows...",
+        pendentes.len()
+    ));
     let mut achadas = 0;
     for (n, (serie, nome, ano)) in pendentes.iter().enumerate() {
         if n > 0 {
@@ -310,15 +317,24 @@ async fn enriquecer_em(pool: &DbPool, cache: &Path, url: &str) {
         let obras = match buscar(url, nome).await {
             Ok(o) => o,
             Err(ErroHttp::Limite) => {
-                warn!("AniList: limite de pedidos atingido; as demais séries ficam para a próxima varredura.");
+                warn!("{}", t!(
+                    "AniList: limite de pedidos atingido; as demais séries ficam para a próxima varredura.",
+                    "AniList: request limit reached; the remaining shows wait for the next scan."
+                ));
                 return;
             }
             Err(ErroHttp::SemRede(e)) => {
-                warn!("AniList: sem conexão, tentando na próxima varredura ({e})");
+                warn!("{}", tf!(
+                    "AniList: sem conexão, tentando na próxima varredura ({e})",
+                    "AniList: no connection, retrying on the next scan ({e})"
+                ));
                 return;
             }
             Err(ErroHttp::Status(s)) => {
-                warn!("AniList: HTTP {s} para '{nome}'");
+                warn!("{}", tf!(
+                    "AniList: HTTP {s} para '{nome}'",
+                    "AniList: HTTP {s} for '{nome}'",
+                ));
                 // Marca como consultada: não insiste em um título que o serviço recusa.
                 let _ = gravar(pool, cache, serie, None).await;
                 continue;
@@ -327,10 +343,16 @@ async fn enriquecer_em(pool: &DbPool, cache: &Path, url: &str) {
         let obra = escolher(nome, *ano, &obras);
         achadas += usize::from(obra.is_some());
         if let Err(e) = gravar(pool, cache, serie, obra).await {
-            warn!("AniList: falha ao salvar '{nome}': {e}");
+            warn!("{}", tf!(
+                "AniList: falha ao salvar '{nome}': {e}",
+                "AniList: failed to save '{nome}': {e}",
+            ));
         }
     }
-    info!("AniList: {achadas} séries com correspondência.");
+    info!("{}", tf!(
+        "AniList: {achadas} séries com correspondência.",
+        "AniList: {achadas} shows matched.",
+    ));
 }
 
 #[cfg(test)]
