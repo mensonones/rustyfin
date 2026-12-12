@@ -5,206 +5,212 @@
   <img src="docs/assets/logo.png" alt="Rustyfin" width="240">
 </picture>
 
-### Servidor de mídia ultraleve em Rust, compatível com os apps do Jellyfin
+### Ultralight media server in Rust, compatible with the Jellyfin apps
 
-[![Testes](https://github.com/mensonones/rustyfin/actions/workflows/rust-tests.yml/badge.svg)](https://github.com/mensonones/rustyfin/actions/workflows/rust-tests.yml)
-[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg)](LICENSE)
+[![Tests](https://github.com/mensonones/rustyfin/actions/workflows/rust-tests.yml/badge.svg)](https://github.com/mensonones/rustyfin/actions/workflows/rust-tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust 1.85+](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org/)
-[![Versão](https://img.shields.io/github/v/tag/mensonones/rustyfin?label=vers%C3%A3o&color=success)](CHANGELOG.md)
+[![Version](https://img.shields.io/github/v/tag/mensonones/rustyfin?label=version&color=success)](CHANGELOG.md)
 
-[English](README.en.md) · **Português**
+**English** · [Português](README.md)
 
-[Início rápido](#início-rápido) ·
-[Por que usar](#por-que-usar) ·
-[Recursos](#recursos) ·
-[Compatibilidade](#compatibilidade) ·
-[Documentação](#documentação) ·
-[Contribuindo](#contribuindo)
+[Quick start](#quick-start) ·
+[Why use it](#why-use-it) ·
+[Features](#features) ·
+[Compatibility](#compatibility) ·
+[Documentation](#documentation) ·
+[Contributing](#contributing)
 
 </div>
 
 ---
 
-O **Rustyfin** é um servidor de mídia para a sua rede local. Ele fala a API do Jellyfin, então os apps que você já usa
-(**Moonfin**, **Swiftfin**, **Findroid**) funcionam sem mudanças. Em troca, é um único binário em Rust com SQLite, que
-sobe em segundos e usa **poucas dezenas de megabytes de memória**.
+**Rustyfin** is a media server for your local network. It speaks the Jellyfin API, so the apps you already use
+(**Moonfin**, **Swiftfin**, **Findroid**) work unchanged. In exchange, it is a single Rust binary with SQLite that starts
+in seconds and uses **a few dozen megabytes of memory**.
 
 | | Rustyfin | Jellyfin 12.4 |
 |---|---|---|
-| Memória em repouso (biblioteca indexada) | 11 MiB (9 MiB com 1 CPU) | 391 MiB (374 MiB) |
-| Imagem Docker | 791 MB | 2,49 GB |
-| Subida até a API responder | 0,6 s | 6,0 s |
-| Reinício a quente | 0,8 s | 2,6 s |
-| 1ª varredura de 30 GB | 3,0 s | 57,7 s |
-| API, 1 conexão (p50) | 1,4 a 2,1 ms | 12 a 32 ms |
+| Idle memory (library indexed) | 11 MiB (9 MiB with 1 CPU) | 391 MiB (374 MiB) |
+| Docker image | 791 MB | 2.49 GB |
+| Startup until the API answers | 0.6 s | 6.0 s |
+| Warm restart | 0.8 s | 2.6 s |
+| 1st scan of 30 GB | 3.0 s | 57.7 s |
+| API, 1 connection (p50) | 1.4 to 2.1 ms | 12 to 32 ms |
 | Direct Play, 1 stream | 182 MB/s | 78 MB/s |
-| Transcodificação, 1 sessão | 14,0× tempo real | 12,2× |
-| Varredura de 1.000 arquivos numa pasta | 15 s | 413 s |
+| Transcoding, 1 session | 14.0× real time | 12.2× |
+| Scan of 1,000 files in one folder | 15 s | 413 s |
 
-> Medido em 17 e 18/11/2026 (Rustyfin v0.17.5, 4 CPUs, mesma biblioteca, sem metadados online). Em um container com
-> **1 CPU e 512 MB** o Rustyfin também vence em tudo o que foi medido. Só na transcodificação com 4 sessões simultâneas os
-> dois empatam. Números, metodologia, ressalvas e as correções feitas a partir do teste em
-> [docs/desempenho.md](docs/desempenho.md).
+> Measured on November 17 and 18, 2026 (Rustyfin v0.17.5, 4 CPUs, same library, no online metadata). In a container with
+> **1 CPU and 512 MB** Rustyfin also wins at everything that was measured. Only transcoding with 4 simultaneous sessions
+> is a tie. Numbers, methodology, caveats and the fixes made because of the test are in
+> [docs/en/performance.md](docs/en/performance.md).
 
-## Por que usar
+## Why use it
 
-- **Leve de verdade.** Cerca de 10 MB de memória em repouso e menos de um segundo para subir. Roda sem notar em um mini
-  PC, em um NAS ou ao lado de outros serviços.
-- **Seus apps de sempre.** Moonfin, Swiftfin e Findroid conectam como em um Jellyfin. Nada para instalar no celular ou na TV.
-- **Instalação em três comandos**, com Docker, `ffmpeg` e drivers de GPU Intel já na imagem. Sem banco para configurar, sem
-  plugin para instalar.
-- **GPU Intel e AMD sem dor de cabeça.** Um script liga o Quick Sync ou o VAAPI; se a GPU falhar, o servidor volta para o
-  processador sozinho.
-- **Recursos que o Jellyfin não tem:** [ajuste de legendas](docs/reproducao.md#corrigir-uma-faixa-srt) no painel e favoritos e "assistido" que
-  [acompanham o arquivo](docs/arquitetura.md#o-que-acontece-com-o-histórico-quando-o-arquivo-muda) quando ele é movido ou trocado.
-- **Seus arquivos ficam intactos.** Monte as pastas em somente leitura e o servidor só lê.
+- **Truly lightweight.** About 10 MB of memory at idle and under a second to start. Runs unnoticed on a mini PC, a NAS
+  or next to other services.
+- **Your usual apps.** Moonfin, Swiftfin and Findroid connect as they would to Jellyfin. Nothing to install on the
+  phone or TV.
+- **Three-command install**, with Docker, `ffmpeg` and Intel GPU drivers already in the image. No database to set up,
+  no plugin to install.
+- **Intel and AMD GPUs without headaches.** A script turns on Quick Sync or VAAPI; if the GPU fails, the server falls
+  back to the CPU on its own.
+- **Features Jellyfin does not have:** [subtitle adjustment](docs/en/playback.md#fixing-an-srt-track) in the panel, and
+  favorites and "watched" that [follow the file](docs/en/architecture.md#what-happens-to-history-when-a-file-changes)
+  when it is moved or replaced.
+- **Your files stay untouched.** Mount the folders read-only and the server only reads.
 
-Quer saber o que muda e o que falta? Leia [Migrando do Jellyfin](docs/migrando-do-jellyfin.md): ele diz quando **não**
-vale a pena trocar.
+Want to know what changes and what is missing? Read [Migrating from Jellyfin](docs/en/migrating-from-jellyfin.md): it
+tells you when switching is **not** worth it.
 
-## Recursos
+## Features
 
-**Biblioteca**
-- Varredura automática e paralela, mais monitoramento de pastas em tempo real (novos arquivos aparecem em segundos).
-- Filmes e séries (Série → Temporada → Episódio), com "Continuar assistindo", "Próximo episódio" e contagem de não assistidos.
-- Metadados do **TMDB** (opcional): sinopse, nota, gêneros, elenco com fotos, estúdios, classificação indicativa, trailers e arte.
-  Filmes da mesma coleção (Jogos Vorazes, Harry Potter...) aparecem juntos na pasta **Coleções**.
-  Imagens locais (`poster.jpg`, `fanart.jpg`, `folder.jpg`) têm prioridade.
-- Reconhece nomes comuns de arquivo: `Filme (2020).mkv`, `Serie S01E02.mkv`, `Serie/Season 1/...`.
+**Library**
+- Automatic, parallel scanning, plus real-time folder watching (new files show up in seconds).
+- Movies and shows (Show → Season → Episode), with "Continue watching", "Next up" and unwatched counts.
+- **TMDB** metadata (optional): overview, rating, genres, cast with pictures, studios, content rating, trailers and art.
+  Movies from the same collection (The Hunger Games, Harry Potter...) show up together in the **Collections** folder.
+  Local images (`poster.jpg`, `fanart.jpg`, `folder.jpg`) take priority.
+- Understands common file names: `Movie (2020).mkv`, `Show S01E02.mkv`, `Show/Season 1/...`.
 
-**Reprodução**
-- **Direct Play** com `Range` (avanço e retrocesso instantâneos), **Remux** e **Transcode** sob demanda, escolhidos pelo
-  `DeviceProfile` que o app envia.
-- **HLS** (MPEG-TS e fMP4) com avanço livre, duas qualidades (ABR) e conversão de HDR para SDR.
-- [Aceleração por hardware](docs/reproducao.md#aceleração-por-hardware) com GPU Intel ou AMD (VAAPI no Linux, Quick Sync no
-  Windows), decodificando e codificando na GPU: detectada sozinha e com volta automática para o processador. Medido numa Intel
-  UHD: ~11× o tempo real usando ~21% da CPU, contra ~7× e ~85% do `libx264`.
-- Legendas SRT/ASS/VTT, externas ou embutidas; legendas de imagem (PGS/DVD) são queimadas no vídeo.
-- [Ajuste de legendas SRT](docs/reproducao.md#corrigir-uma-faixa-srt) no painel, com atraso fixo e desvio progressivo por dois pontos.
+**Playback**
+- **Direct Play** with `Range` (instant seeking), on-demand **Remux** and **Transcode**, chosen from the `DeviceProfile`
+  the app sends.
+- **HLS** (MPEG-TS and fMP4) with free seeking, two qualities (ABR) and HDR to SDR conversion.
+- [Hardware acceleration](docs/en/playback.md#hardware-acceleration) with Intel or AMD GPUs (VAAPI on Linux, Quick Sync
+  on Windows), decoding and encoding on the GPU: detected automatically, with automatic fallback to the CPU. Measured on
+  an Intel UHD: ~11× real time using ~21% of the CPU, vs ~7× and ~85% with `libx264`.
+- SRT/ASS/VTT subtitles, external or embedded; image subtitles (PGS/DVD) are burned into the video.
+- [SRT subtitle adjustment](docs/en/playback.md#fixing-an-srt-track) in the panel, with a fixed delay and a progressive
+  drift fixed from two points.
 
-**Administração**
-- Painel web em `/admin`, em português e inglês, com tema claro/escuro, paleta de comandos (Ctrl K) e avisos do que precisa de atenção: bibliotecas, usuários e permissões, dispositivos conectados e configurações, sem reiniciar.
-- [Histórico ao mover ou trocar um arquivo](docs/arquitetura.md#o-que-acontece-com-o-histórico-quando-o-arquivo-muda): favoritos e "assistido" acompanham o título.
-- Vários usuários, cada um com progresso e favoritos próprios, acesso por biblioteca e foto de perfil.
-- Descoberta automática na rede (UDP 7359): o app encontra o servidor sozinho.
-- Mensagens do servidor (logs, erros, bandeja do Windows) em inglês, ou em português com `RUSTYFIN_LANG=pt-BR`.
+**Administration**
+- Web panel at `/admin`, in **English and Portuguese**, with light/dark theme, a command palette (Ctrl K) and warnings
+  about what needs attention: libraries, users and permissions, connected devices and settings, without restarting.
+- [History when a file is moved or replaced](docs/en/architecture.md#what-happens-to-history-when-a-file-changes):
+  favorites and "watched" follow the title.
+- Multiple users, each with their own progress and favorites, per-library access and a profile picture.
+- Automatic network discovery (UDP 7359): the app finds the server on its own.
+- Server messages (logs, API errors, the Windows tray) in English, or in Portuguese with `RUSTYFIN_LANG=pt-BR`.
 
-## Compatibilidade
+## Compatibility
 
-| Cliente | Situação |
+| Client | Status |
 |---|---|
-| **Moonfin** para Android | Testado: login, bibliotecas, Direct Play, HLS, legendas e descoberta automática |
-| **Moonfin** para Samsung (Tizen) | Testado: Direct Play e avanço |
-| **Swiftfin**, **Findroid** | Esperado funcionar, ainda sem validação em aparelho |
-| Simulador (`tools/client_probe.py`) | 63 rotas do fluxo de um app Jellyfin respondem corretamente |
+| **Moonfin** for Android | Tested: sign-in, libraries, Direct Play, HLS, subtitles and automatic discovery |
+| **Moonfin** for Samsung (Tizen) | Tested: Direct Play and seeking |
+| **Swiftfin**, **Findroid** | Expected to work, not validated on a device yet |
+| Simulator (`tools/client_probe.py`) | 63 routes of a Jellyfin app's flow answer correctly |
 
-Veja [docs/clientes.md](docs/clientes.md) para o passo a passo de cada app e as particularidades de cada um.
+See [docs/en/clients.md](docs/en/clients.md) for step-by-step instructions for each app and their quirks.
 
-## Início rápido
+## Quick start
 
-Você precisa do **Docker** e de uma pasta com vídeos. A imagem já inclui o `ffmpeg`.
+You need **Docker** and a folder with videos. The image already includes `ffmpeg`.
 
 ```bash
 git clone https://github.com/mensonones/rustyfin.git
 cd rustyfin
-cp .env.example .env       # troque o IP em RUSTYFIN_PUBLIC_URL e defina RUSTYFIN_LANG=pt-BR
+cp .env.example .env       # replace the IP with your PC's in RUSTYFIN_PUBLIC_URL
 docker compose up -d --build
 ```
 
-Depois:
+Then:
 
-1. **Mostre seus vídeos ao container.** Ele só enxerga pastas montadas como volume. Crie um `docker-compose.override.yml`
-   com `- "D:/Videos:/mnt/videos:ro"` em `volumes` (ou coloque os arquivos em `./media`).
-2. Abra **http://localhost:8096/admin**, crie as bibliotecas e aponte para `/mnt/videos`.
-3. No app, adicione `http://<ip-do-pc>:8096` (ou use a descoberta automática) e entre como **`Admin`**, sem senha na rede
-   local.
+1. **Show your videos to the container.** It only sees folders mounted as volumes. Create a
+   `docker-compose.override.yml` with `- "D:/Videos:/mnt/videos:ro"` under `volumes` (or put the files in `./media`).
+2. Open **http://localhost:8096/admin**, create the libraries and point them at `/mnt/videos`.
+3. In the app, add `http://<pc-ip>:8096` (or use automatic discovery) and sign in as **`Admin`**, without a password on
+   the local network.
 
-O passo a passo completo, com Windows, firewall, senha, TMDB, GPU, atualização e backup, está em
-**[Primeiros passos](docs/primeiros-passos.md)**.
+The full walkthrough, with Windows, firewall, password, TMDB, GPU, updates and backup, is in
+**[Getting started](docs/en/getting-started.md)**.
 
-**Qual perfil é o melhor na sua máquina?** `python tools/perfil/escolher_perfil.py` mede Docker e nativo, com e sem GPU, e
-recomenda um ([como ler](docs/escolher-perfil.md)). No Windows com GPU Intel, rodar direto (sem Docker) com Quick Sync foi
-1,6× mais rápido e usou cerca de 20× menos CPU.
+**Which profile is best on your machine?** `python tools/perfil/escolher_perfil.py` measures Docker and native, with and
+without GPU, and recommends one ([how to read it](docs/en/choosing-a-profile.md)). On Windows with an Intel GPU, running
+natively (without Docker) with Quick Sync was 1.6× faster and used about 20× less CPU.
 
-**GPU Intel ou AMD no Linux:** rode `sh tools/gpu-setup.sh` antes do `docker compose up -d`
-([detalhes](docs/reproducao.md#aceleração-por-hardware)). No Docker Desktop do Windows a GPU Intel não é repassada;
-rodando o Rustyfin direto no Windows o Quick Sync funciona ([como](docs/reproducao.md#windows)).
+**Intel or AMD GPU on Linux:** run `sh tools/gpu-setup.sh` before `docker compose up -d`
+([details](docs/en/playback.md#hardware-acceleration)). Docker Desktop on Windows does not pass the Intel GPU through;
+running Rustyfin natively on Windows, Quick Sync works ([how](docs/en/playback.md#windows)).
 
-### Sem Docker (Windows, Linux, macOS)
+### Without Docker (Windows, Linux, macOS)
 
-O Rustyfin é um binário só: dá para rodar direto no sistema e instalá-lo como serviço, com instaladores para Windows
-(tarefa agendada), Linux (systemd) e macOS (launchd). No Windows, o ícone do Rustyfin fica na bandeja do sistema (abrir o painel, ver o log, reiniciar e sair) e, com GPU Intel, é o
-caminho mais rápido (Quick Sync).
-Veja **[Instalação direta no sistema](docs/instalacao-nativa.md)**.
+Rustyfin is a single binary: you can run it directly on the system and install it as a service, with installers for
+Windows (scheduled task), Linux (systemd) and macOS (launchd). On Windows, the Rustyfin icon sits in the system tray
+(open the panel, view the log, restart and exit) and, with an Intel GPU, it is the fastest path (Quick Sync).
+See **[Native install](docs/en/native-install.md)**.
 
-### Compilando
+### Building
 
-Requer Rust 1.85 ou mais novo e, para transcodificar e ler codecs, `ffmpeg`/`ffprobe` no `PATH`.
+Requires Rust 1.85 or newer and, to transcode and read codecs, `ffmpeg`/`ffprobe` on the `PATH`.
 
 ```bash
 cargo run --release
 ```
 
-## Painel de administração
+## Admin panel
 
-![Diretório de bibliotecas com varredura e manutenção ao lado](docs/assets/diretorio-bibliotecas.jpg)
+![Library directory with scan and maintenance on the side](docs/assets/diretorio-bibliotecas.jpg)
 
-Bibliotecas, acervo, usuários, sessões, configurações e diagnóstico, com tema claro e escuro e paleta de comandos (`Ctrl K`).
-O painel só é acessível pela rede local e pode exigir senha. Detalhes em
-[docs/usuarios-e-seguranca.md](docs/usuarios-e-seguranca.md).
+Libraries, collection, users, sessions, settings and diagnostics, with light and dark theme and a command palette
+(`Ctrl K`). The panel is in English, with a switch to Portuguese in the top bar.
+It is only reachable from the local network and can require a password. Details in
+[docs/en/users-and-security.md](docs/en/users-and-security.md).
 
-### Acervo
+### Collection
 
-![Aba Acervo, com filtros de situação, busca e a lista de títulos](docs/assets/painel-acervo-capas.png)
+![Collection tab, with status filters, search and the list of titles](docs/assets/painel-acervo-capas.png)
 
-A aba **Acervo** lista todos os filmes e episódios que a varredura encontrou, com a capa de cada um, e mostra o que falta: metadados,
-capa, legenda e assinatura. Filtre por problema, busque por título ou caminho e rode a ação de ajustar legenda direto
-na linha. Serve para achar um nome mal entendido ou uma capa ausente sem abrir o app.
+The **Collection** tab lists every movie and episode the scan found, with each one's cover, and shows what is missing:
+metadata, cover, subtitle and fingerprint. Filter by problem, search by title or path and run the subtitle adjustment
+straight from the row. It is the way to find a misread name or a missing cover without opening the app.
 
-## Documentação
+## Documentation
 
-| Documento | Conteúdo |
+| Document | Content |
 |---|---|
-| [Primeiros passos](docs/primeiros-passos.md) | Do zero ao primeiro filme: Docker, pastas, painel, app, atualização e backup |
-| [Migrando do Jellyfin](docs/migrando-do-jellyfin.md) | O que você ganha, o que perde e como testar lado a lado |
-| [Configuração](docs/configuracao.md) | Variáveis de ambiente, configurações do painel, pastas, TMDB e nomes de arquivo |
-| [Proxy reverso](docs/proxy-reverso.md) | Acesso de fora de casa com nginx, Caddy ou Traefik, HTTPS e o que fica só na rede local |
-| [Anime](docs/anime.md) | Biblioteca do tipo Anime: como organizar as pastas, o AniList e o áudio japonês |
-| [Usuários e segurança](docs/usuarios-e-seguranca.md) | Contas, senhas, tokens, sessões, acesso por biblioteca e o que é público |
-| [Assinatura e antivírus](docs/assinatura-de-codigo.md) | Por que o Windows pode bloquear o `.exe`, como conferir o arquivo e o plano de assinatura |
-| [Instalação direta no sistema](docs/instalacao-nativa.md) | Windows, Linux e macOS sem Docker: binário, ffmpeg, serviço, GPU e portas |
-| [Servidor no Android](docs/android.md) | Compilar para `aarch64`, empacotar em APK (16 KB), `ffmpeg` para miniaturas e rodar via ADB |
-| [Qual perfil escolher](docs/escolher-perfil.md) | Docker ou nativo, com ou sem GPU: o que medir, o que escolher e o script que decide |
-| [Guia para LLM](docs/guia-llm.md) | Procedimento para um assistente de IA medir a máquina e recomendar o perfil |
-| [Reprodução](docs/reproducao.md) | Direct Play, remux, transcode, HLS, legendas e HDR |
-| [Clientes](docs/clientes.md) | Como conectar cada app e o que foi testado |
-| [Arquitetura](docs/arquitetura.md) | Módulos, fluxo de uma requisição, banco de dados e caches |
-| [API](docs/api.md) | Rotas do Jellyfin suportadas e a API do painel |
-| [Solução de problemas](docs/solucao-de-problemas.md) | Descoberta no Docker, TV, permissões, desempenho |
-| [Desempenho](docs/desempenho.md) | Comparativo com o Jellyfin e metodologia |
-| [Desenvolvimento](docs/desenvolvimento.md) | Build, testes, estrutura do código e versões |
-| [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) | O que existe, o que falta e o histórico de versões |
+| [Getting started](docs/en/getting-started.md) | From zero to the first movie: Docker, folders, panel, app, updates and backup |
+| [Migrating from Jellyfin](docs/en/migrating-from-jellyfin.md) | What you gain, what you lose and how to test side by side |
+| [Configuration](docs/en/configuration.md) | Environment variables, panel settings, folders, TMDB and file names |
+| [Reverse proxy](docs/en/reverse-proxy.md) | Access from outside your home with nginx, Caddy or Traefik, HTTPS and what stays local-only |
+| [Anime](docs/en/anime.md) | Anime library type: how to organize folders, AniList and Japanese audio |
+| [Users and security](docs/en/users-and-security.md) | Accounts, passwords, tokens, sessions, per-library access and what is public |
+| [Code signing and antivirus](docs/en/code-signing.md) | Why Windows may block the `.exe`, how to check the file and the signing plan |
+| [Native install](docs/en/native-install.md) | Windows, Linux and macOS without Docker: binary, ffmpeg, service, GPU and ports |
+| [Server on Android](docs/en/android.md) | Build for `aarch64`, package as an APK (16 KB), `ffmpeg` for thumbnails and run through ADB |
+| [Choosing a profile](docs/en/choosing-a-profile.md) | Docker or native, with or without GPU: what to measure, what to choose and the script that decides |
+| [LLM guide](docs/en/llm-guide.md) | Procedure for an AI assistant to measure the machine and recommend the profile |
+| [Playback](docs/en/playback.md) | Direct Play, remux, transcode, HLS, subtitles and HDR |
+| [Clients](docs/en/clients.md) | How to connect each app and what was tested |
+| [Architecture](docs/en/architecture.md) | Modules, the flow of a request, database and caches |
+| [API](docs/en/api.md) | Supported Jellyfin routes and the panel API |
+| [Troubleshooting](docs/en/troubleshooting.md) | Discovery in Docker, TV, permissions, performance |
+| [Performance](docs/en/performance.md) | Comparison with Jellyfin and methodology |
+| [Development](docs/en/development.md) | Build, tests, code structure and versions |
+| [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) | What exists, what is missing and the version history (in Portuguese) |
 
-## Contribuindo
+## Contributing
 
-Contribuições são bem-vindas. Leia o [guia de contribuição](CONTRIBUTING.md) (padrão de commits e versões) e o
-[guia de desenvolvimento](docs/desenvolvimento.md). Agentes de IA seguem o [`AGENTS.md`](AGENTS.md).
+Contributions are welcome, in English or Portuguese. Read the [contribution guide](CONTRIBUTING.md) (commit and version
+conventions) and the [development guide](docs/en/development.md). AI agents follow [`AGENTS.md`](AGENTS.md).
 
 ```bash
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-## Licença e créditos
+## License and credits
 
-Distribuído sob a licença [MIT](LICENSE).
+Distributed under the [MIT](LICENSE) license.
 
-O Rustyfin é um projeto independente e **não é afiliado nem endossado** pelo projeto Jellyfin. Ele implementa um
-subconjunto compatível da API pública para funcionar com os apps do ecossistema.
-Os metadados vêm do TMDB: *este produto usa a API do TMDB, mas não é endossado nem certificado por ele*.
+Rustyfin is an independent project and is **not affiliated with or endorsed by** the Jellyfin project. It implements a
+compatible subset of the public API to work with the ecosystem's apps.
+Metadata comes from TMDB: *this product uses the TMDB API but is not endorsed or certified by TMDB*.
 
 <div align="center">
 
-<sub>Feito com 🦀 Rust, Axum, Tokio e SQLite</sub>
+<sub>Made with 🦀 Rust, Axum, Tokio and SQLite</sub>
 
 </div>
