@@ -5,6 +5,9 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+### Segurança
+- **Dependências:** limitado o SQLx aos recursos usados com SQLite, removendo do `Cargo.lock` o driver opcional de MySQL e o `rsa` 0.9.10 sinalizado pelo alerta [CVE-2023-49092](https://rustsec.org/advisories/RUSTSEC-2023-0071.html).
+
 ## [0.36.3] - 2026-11-30
 
 ### Corrigido

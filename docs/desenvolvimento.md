@@ -47,6 +47,10 @@ python tools/client_probe.py http://127.0.0.1:8096
 O Clippy roda com `all` e `pedantic` em aviso (edição 2024); as poucas exceções estão comentadas no `Cargo.toml`.
 A CI (GitHub Actions) executa o Clippy com `-D warnings` e os testes.
 
+O SQLx usa `default-features = false` e habilita `sqlite`, `runtime-tokio` e `derive` para o
+SQLite embutido, a integração com Tokio e `#[derive(FromRow)]`. Essa configuração mantém os
+drivers opcionais de MySQL e PostgreSQL fora do `Cargo.lock`.
+
 ## Estrutura
 
 Veja a [arquitetura](arquitetura.md#estrutura-do-código). Em resumo: `src/lib.rs` expõe os módulos, `src/main.rs` só
