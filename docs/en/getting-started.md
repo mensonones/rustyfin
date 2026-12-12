@@ -80,7 +80,7 @@ On Windows, if the Firewall asks, allow access on the **private network**. The p
 Open **http://localhost:8096/admin** in the PC's browser. The panel opens in English; the language button in the
 top bar switches it to Portuguese.
 
-![Admin panel, Libraries tab](../assets/diretorio-bibliotecas.jpg)
+![Admin panel, Libraries tab](../assets/en-libraries.jpg)
 
 1. In **Libraries**, click **New library**.
 2. Choose the type (**Movies**, **Shows** or **Anime**, see [anime](anime.md)), give it a name and choose the folder.

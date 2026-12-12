@@ -152,7 +152,7 @@ cargo run --release
 
 ## Admin panel
 
-![Library directory with scan and maintenance on the side](docs/assets/diretorio-bibliotecas.jpg)
+![Libraries tab, with the collection scan on the side](docs/assets/en-libraries.jpg)
 
 Libraries, collection, users, sessions, settings and diagnostics, with light and dark theme and a command palette
 (`Ctrl K`). The panel is in English, with a switch to Portuguese in the top bar.
@@ -161,7 +161,7 @@ It is only reachable from the local network and can require a password. Details 
 
 ### Collection
 
-![Collection tab, with status filters, search and the list of titles](docs/assets/painel-acervo-capas.png)
+![Collection tab, with status filters, search and the list of titles](docs/assets/en-collection.png)
 
 The **Collection** tab lists every movie and episode the scan found, with each one's cover, and shows what is missing:
 metadata, cover, subtitle and fingerprint. Filter by problem, search by title or path and run the subtitle adjustment
