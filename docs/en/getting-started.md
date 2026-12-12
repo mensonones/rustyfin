@@ -77,8 +77,8 @@ On Windows, if the Firewall asks, allow access on the **private network**. The p
 
 ## 4. Create the libraries
 
-Open **http://localhost:8096/admin** in the PC's browser. The panel follows your browser's language (English or
-Portuguese); you can switch it with the language button in the top bar.
+Open **http://localhost:8096/admin** in the PC's browser. The panel opens in English; the language button in the
+top bar switches it to Portuguese.
 
 ![Admin panel, Libraries tab](../assets/diretorio-bibliotecas.jpg)
 

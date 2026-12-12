@@ -6,8 +6,7 @@
 //!
 //! Fora do Windows não há bandeja: rode o `rustyfin` direto.
 //!
-//! Os textos seguem o idioma do Windows (português ou inglês) ou o `RUSTYFIN_LANG` do
-//! `rustyfin.env`.
+//! Os textos ficam em inglês, ou em português com `RUSTYFIN_LANG=pt-BR` no `rustyfin.env`.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 

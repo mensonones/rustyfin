@@ -92,8 +92,7 @@ tells you when switching is **not** worth it.
   favorites and "watched" follow the title.
 - Multiple users, each with their own progress and favorites, per-library access and a profile picture.
 - Automatic network discovery (UDP 7359): the app finds the server on its own.
-- Server messages (logs, API errors, the Windows tray) in English or Portuguese, following the system language or
-  `RUSTYFIN_LANG`.
+- Server messages (logs, API errors, the Windows tray) in English, or in Portuguese with `RUSTYFIN_LANG=pt-BR`.
 
 ## Compatibility
 
@@ -156,7 +155,7 @@ cargo run --release
 ![Library directory with scan and maintenance on the side](docs/assets/diretorio-bibliotecas.jpg)
 
 Libraries, collection, users, sessions, settings and diagnostics, with light and dark theme and a command palette
-(`Ctrl K`). The panel follows your browser's language (English or Portuguese) and has a language switch in the top bar.
+(`Ctrl K`). The panel is in English, with a switch to Portuguese in the top bar.
 It is only reachable from the local network and can require a password. Details in
 [docs/en/users-and-security.md](docs/en/users-and-security.md).
 

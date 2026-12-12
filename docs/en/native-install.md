@@ -73,7 +73,7 @@ $env:RUSTYFIN_DATA_DIR = "$env:LOCALAPPDATA\Rustyfin\dados"; .\rustyfin.exe     
 ```
 
 The folder is created if it does not exist; `DATABASE_URL` and `RUSTYFIN_CACHE_DIR`, if set, still apply. Server
-messages (log, tray) follow the system language; force one with `RUSTYFIN_LANG=en` or `RUSTYFIN_LANG=pt-BR`. All the
+messages (log, tray) are in English; set `RUSTYFIN_LANG=pt-BR` for Portuguese. All the
 variables are in [configuration](configuration.md#environment-variables).
 
 ## 3. Start on its own, as a service
@@ -98,7 +98,7 @@ project's logo): it starts the server without a console window, restarts it if i
 | Exit | Shuts the server down and removes the tray icon |
 
 Hovering over the icon shows whether the server is running and on which port. Without the icon (`-SemBandeja`), the
-server starts through a hidden script, as before. The tray menu follows the Windows language (English or Portuguese).
+server starts through a hidden script, as before. The tray menu is in English, or in Portuguese with `RUSTYFIN_LANG=pt-BR` in `rustyfin.env`.
 
 > Windows executables are **not signed yet**: SmartScreen may warn and Smart App Control may block them. See
 > [code signing and antivirus](code-signing.md) for the ways out.

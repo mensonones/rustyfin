@@ -87,7 +87,7 @@ vale a pena trocar.
 - [Histórico ao mover ou trocar um arquivo](docs/arquitetura.md#o-que-acontece-com-o-histórico-quando-o-arquivo-muda): favoritos e "assistido" acompanham o título.
 - Vários usuários, cada um com progresso e favoritos próprios, acesso por biblioteca e foto de perfil.
 - Descoberta automática na rede (UDP 7359): o app encontra o servidor sozinho.
-- Mensagens do servidor (logs, erros, bandeja do Windows) em português ou inglês, pelo idioma do sistema ou `RUSTYFIN_LANG`.
+- Mensagens do servidor (logs, erros, bandeja do Windows) em inglês, ou em português com `RUSTYFIN_LANG=pt-BR`.
 
 ## Compatibilidade
 

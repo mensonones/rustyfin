@@ -3,8 +3,8 @@
 > 🇧🇷 [Leia em português](../solucao-de-problemas.md)
 
 For more detail, raise the log level: `RUST_LOG=rustyfin=debug` (with Docker, in the compose file's `environment`) and
-read it with `docker compose logs -f`. Server messages are in English unless the system is in Portuguese; force a
-language with `RUSTYFIN_LANG=en`.
+read it with `docker compose logs -f`. Server messages are in English; `RUSTYFIN_LANG=pt-BR` switches them to
+Portuguese.
 
 ## The app cannot find the server
 

@@ -8,17 +8,17 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 ### Adicionado
 - **Versão em inglês ([#1](https://github.com/mensonones/rustyfin/issues/1)):** `README.en.md` e a documentação completa
   em `docs/en/`, com um link de idioma no topo de cada página.
-- **Painel `/admin` em inglês e português:** segue o idioma do navegador e tem um botão de idioma na barra (a escolha
-  fica no navegador). Os erros da API chegam no idioma do painel (cabeçalho `X-Rustyfin-Lang`).
-- **Mensagens do servidor em inglês (`src/i18n.rs`):** logs, erros da API, ícone da bandeja do Windows e app Android
-  seguem `RUSTYFIN_LANG` (`en` ou `pt-BR`) ou o idioma do sistema; o que não for português vira inglês. Os nomes padrão
-  criados pelo servidor (bibliotecas "Filmes"/"Movies", pasta "Coleções"/"Collections", "Capítulo"/"Chapter") seguem o
-  mesmo idioma.
+- **Painel `/admin` em inglês e português:** abre em inglês e tem um botão de idioma na barra (a escolha fica no
+  navegador). Os erros da API chegam no idioma do painel (cabeçalho `X-Rustyfin-Lang`).
+- **Mensagens do servidor em inglês (`src/i18n.rs`):** logs, erros da API e ícone da bandeja do Windows ficam em inglês,
+  ou em português com `RUSTYFIN_LANG=pt-BR` (o idioma do sistema não conta). Os nomes padrão criados pelo servidor
+  (bibliotecas "Movies"/"Filmes", pasta "Collections"/"Coleções", "Chapter"/"Capítulo") seguem o mesmo idioma. O app
+  Android tem as telas em inglês e português (pelo idioma do celular).
 
 ### Alterado
-- **Idioma padrão:** sem `RUSTYFIN_LANG` e sem idioma do sistema em português (por exemplo, no Docker, que não define um),
-  o servidor fala inglês e busca o TMDB em `en-US`. Para manter tudo em português, defina `RUSTYFIN_LANG=pt-BR` no `.env`
-  (ou no `rustyfin.env`). Um idioma do TMDB salvo no painel continua valendo.
+- **Idioma padrão: inglês.** Sem `RUSTYFIN_LANG=pt-BR`, o servidor fala inglês e busca o TMDB em `en-US`. Para manter
+  tudo em português, defina `RUSTYFIN_LANG=pt-BR` no `.env` (ou no `rustyfin.env`). Um idioma do TMDB salvo no painel
+  continua valendo.
 - **App Android:** identifica as bibliotecas Filmes e Séries pelo ID, e não pelo nome, que agora depende do idioma.
 
 ### Segurança

@@ -21,7 +21,7 @@ Para as configurações que existem nos dois lugares, **o valor salvo no painel 
 | `RUSTYFIN_SERVER_ID` | fixo | ID do servidor. Só mude se rodar mais de uma instância na mesma rede |
 | `RUSTYFIN_PUBLIC_URL` | IP detectado | Endereço anunciado na descoberta. **Em Docker é necessário** (ex.: `http://192.168.1.10:8096`), porque o container não conhece o IP do PC |
 | `RUSTYFIN_DISCOVERY` | `true` | Responde à descoberta automática dos apps (UDP 7359) |
-| `RUSTYFIN_LANG` | automático | Idioma das mensagens do servidor (logs, erros da API, bandeja): `pt-BR` ou `en`. Sem ela, vale o idioma do sistema (`LANG`/`LC_ALL` ou o do Windows); o que não for português vira inglês. **No Docker o container não tem idioma: defina `RUSTYFIN_LANG=pt-BR` no `.env`** |
+| `RUSTYFIN_LANG` | `en` | Idioma das mensagens do servidor (logs, erros da API, bandeja): `en` ou `pt-BR`. O idioma do sistema não conta. **Para português, defina `RUSTYFIN_LANG=pt-BR`** (no `.env` do Docker ou no `rustyfin.env`) |
 | `RUST_LOG` | `rustyfin=info,tower_http=debug` | Nível dos logs |
 
 ### Dados e bibliotecas
@@ -63,7 +63,7 @@ Para as configurações que existem nos dois lugares, **o valor salvo no painel 
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `TMDB_API_KEY` | vazio | Chave v3 ou token v4 do TMDB. Sem ela, nenhum metadado online é buscado. Também editável no painel |
-| `RUSTYFIN_TMDB_LANGUAGE` | `pt-BR` ou `en-US`, conforme `RUSTYFIN_LANG` | Idioma dos metadados. A classificação indicativa usa o país do idioma (`pt-BR` → Brasil) e cai para os EUA |
+| `RUSTYFIN_TMDB_LANGUAGE` | `en-US`, ou `pt-BR` com `RUSTYFIN_LANG=pt-BR` | Idioma dos metadados. A classificação indicativa usa o país do idioma (`pt-BR` → Brasil) e cai para os EUA |
 | `RUSTYFIN_TMDB_BASE_URL` | `https://api.themoviedb.org/3` | Endereço da API (útil em testes) |
 | `RUSTYFIN_TMDB_IMAGE_BASE` | `https://image.tmdb.org/t/p` | Endereço das imagens |
 | `RUSTYFIN_ANILIST` | ligado | `0` desliga a busca de metadados de anime no AniList (só as bibliotecas do tipo Anime a usam; veja [anime](anime.md)) |
@@ -84,8 +84,8 @@ Em **Configurações**:
 
 Valores inválidos são recusados com uma mensagem, sem gravar nada.
 
-O idioma do próprio painel (português ou inglês) é escolhido em cada navegador: segue o idioma dele e muda pelo botão de
-idioma na barra de cima.
+O idioma do próprio painel é escolhido em cada navegador: abre em inglês e muda para português pelo botão de idioma na
+barra de cima.
 
 ## Docker
 

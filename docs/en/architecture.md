@@ -25,7 +25,7 @@ the English meaning next to each name.
 | `src/lib.rs` | Declares the library's modules |
 | `src/config.rs` | Environment variables |
 | `src/settings.rs` | Settings editable at runtime (panel), stored in the database |
-| `src/i18n.rs` | Language of server messages (`en`/`pt-BR`, from `RUSTYFIN_LANG` or the system) |
+| `src/i18n.rs` | Language of server messages (English, or `pt-BR` with `RUSTYFIN_LANG`) |
 | `src/db.rs` | SQLite connection, table creation and migration |
 | `src/libraries.rs` | Libraries and folders; the "most specific folder" rule |
 | `src/scanner.rs` | Scan, `ffprobe`, local images, show and season identity |

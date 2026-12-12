@@ -16,8 +16,8 @@ Toda rota exige um token, exceto as [públicas](usuarios-e-seguranca.md#o-que-n�
 
 O `userId` que algumas rotas trazem no caminho é ignorado: vale sempre o usuário do token.
 
-As mensagens de erro (`{"Message": "..."}` e os textos de recusa) saem no idioma do servidor (`RUSTYFIN_LANG` ou o do
-sistema). Uma requisição pode pedir outro com o cabeçalho `X-Rustyfin-Lang: en` ou `pt-BR`, como faz o painel.
+As mensagens de erro (`{"Message": "..."}` e os textos de recusa) saem no idioma do servidor (`RUSTYFIN_LANG`; inglês por
+padrão). Uma requisição pode pedir outro com o cabeçalho `X-Rustyfin-Lang: en` ou `pt-BR`, como faz o painel.
 
 ## Rotas do Jellyfin
 

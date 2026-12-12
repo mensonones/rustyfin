@@ -27,7 +27,7 @@ To run with native performance and without being killed by Android 15/16 power m
    - The SQLite database (`/admin`) is the source of truth for libraries. In the UI (`MainActivity`), the **Choose**
      buttons for **Movies** and **Shows** use `ActivityResultContracts.OpenDocumentTree()`, convert the URI
      (`primary:Folder` → `/sdcard/Folder`, external volumes → `/storage/<id>/Folder`) and update only the matching
-     library through `/admin/api/folders/paths`. The app's screens follow the phone's language (English or Portuguese).
+     library through `/admin/api/folders/paths`. The app's screens follow the phone's language (English or Portuguese); the server itself speaks English.
 
 > **About GPU / TPU / NPU on a smartphone**: the phone's TPU/NPU is meant for AI inference and plays no part in the HTTP
 > server or in video encoding. For the best performance and the least heat and battery drain, favor **Direct Play** and

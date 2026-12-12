@@ -74,7 +74,7 @@ As regras de arquitetura estão em [RUST_STANDARDS.md](../RUST_STANDARDS.md). As
 
 O servidor fala português e inglês. Toda mensagem ao usuário (log, erro da API, bandeja) passa por `src/i18n.rs`:
 `t!("texto em português", "English text")`, ou `tf!` quando o texto leva argumentos de `format!`. O idioma é escolhido
-uma vez, na subida (`RUSTYFIN_LANG` ou o do sistema); o painel pede o dele em cada requisição pelo cabeçalho
+uma vez, na subida (inglês, ou português com `RUSTYFIN_LANG=pt-BR`); o painel pede o dele em cada requisição pelo cabeçalho
 `X-Rustyfin-Lang`. Os testes de unidade rodam em português; os de integração fixam português com
 `rustyfin::i18n::definir`.
 

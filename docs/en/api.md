@@ -17,8 +17,8 @@ forms:
 
 The `userId` some routes carry in the path is ignored: the token's user always applies.
 
-Error messages in responses (`{"Message": "..."}` and refusal texts) follow the server's language (`RUSTYFIN_LANG`, or
-the system's). A request can ask for another one with the `X-Rustyfin-Lang: en` or `pt-BR` header, as the panel does.
+Error messages in responses (`{"Message": "..."}` and refusal texts) follow the server's language (`RUSTYFIN_LANG`;
+English by default). A request can ask for another one with the `X-Rustyfin-Lang: en` or `pt-BR` header, as the panel does.
 
 ## Jellyfin routes
 

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Administração do servidor de mídia Rustyfin: bibliotecas, usuários, sessões, configurações e diagnóstico.">
 <title>Rustyfin Admin</title>
-<script>(function(){var r=document.documentElement;try{var t=localStorage.getItem('rustyfin-tema');if(!t&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)r.dataset.theme=t}catch(e){}var l;try{l=localStorage.getItem('rustyfin-idioma')}catch(e){}if(l!=='en'&&l!=='pt'){var n=(navigator.languages&&navigator.languages[0])||navigator.language||'';l=/^pt\b/i.test(n)?'pt':'en'}r.lang=l==='en'?'en':'pt-BR'})()</script>
+<script>(function(){var r=document.documentElement;try{var t=localStorage.getItem('rustyfin-tema');if(!t&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)r.dataset.theme=t}catch(e){}var l;try{l=localStorage.getItem('rustyfin-idioma')}catch(e){}if(l!=='pt')l='en';r.lang=l==='en'?'en':'pt-BR'})()</script>
 <link rel="icon" type="image/png" href="/admin/favicon.png">
 <link rel="icon" type="image/png" href="/admin/favicon-dark.png" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="/assets/fontes/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -2140,7 +2140,7 @@ $('tema').onclick = () => {
   try { localStorage.setItem('rustyfin-tema', proximo); } catch (_) { /* navegador sem armazenamento */ }
 };
 
-// ---- idioma do painel (a escolha fica neste navegador; sem ela, vale o idioma do navegador)
+// ---- idioma do painel (a escolha fica neste navegador; sem ela, inglês)
 $('idiomaRotulo').textContent = IDIOMA === 'en' ? 'EN' : 'PT';
 $('idioma').title = t('Idioma do painel: português. Clique para mudar para English.');
 $('idioma').setAttribute('aria-label', $('idioma').title);

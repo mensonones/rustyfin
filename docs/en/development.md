@@ -76,7 +76,7 @@ The architecture rules are in [RUST_STANDARDS.md](../../RUST_STANDARDS.md). The 
 
 User-facing server messages (logs, API errors, the tray menu) go through `src/i18n.rs`: write both versions with
 `t!("Portuguese text", "English text")` (or `tf!` when the text has `format!` arguments). The language is chosen once at
-startup from `RUSTYFIN_LANG` or the system locale; the panel asks for its own on each request with the `X-Rustyfin-Lang`
+startup (English, or Portuguese with `RUSTYFIN_LANG=pt-BR`); the panel asks for its own on each request with the `X-Rustyfin-Lang`
 header. Unit tests run in Portuguese; integration tests pin Portuguese with `rustyfin::i18n::definir`.
 
 In the admin panel (`src/admin.html`), JavaScript uses `t('Portuguese text', ...args)` (with `{0}`, `{1}`...) and

@@ -171,8 +171,6 @@ class RustyfinService : Service() {
                 env["RUSTYFIN_MAX_TRANSCODES"] = "1"
                 env["RUSTYFIN_PUBLIC_URL"] = "http://$ip:8097"
                 env["LD_LIBRARY_PATH"] = applicationInfo.nativeLibraryDir
-                // Mensagens do servidor no idioma do aparelho (português ou inglês).
-                env["RUSTYFIN_LANG"] = if (java.util.Locale.getDefault().language == "pt") "pt-BR" else "en"
                 if (ffmpegBin.exists()) {
                     env["RUSTYFIN_FFMPEG"] = ffmpegBin.absolutePath
                 }

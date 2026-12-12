@@ -21,7 +21,7 @@ For settings that exist in both places, **the value saved in the panel wins** ov
 | `RUSTYFIN_SERVER_ID` | fixed | Server ID. Only change it if you run more than one instance on the same network |
 | `RUSTYFIN_PUBLIC_URL` | detected IP | Address announced in discovery. **Required with Docker** (e.g. `http://192.168.1.10:8096`), because the container does not know the PC's IP |
 | `RUSTYFIN_DISCOVERY` | `true` | Answers the apps' automatic discovery (UDP 7359) |
-| `RUSTYFIN_LANG` | automatic | Language of server messages (logs, API errors, tray): `en` or `pt-BR`. Without it, the system language is used (`LANG`/`LC_ALL`, or the Windows locale) and anything that is not Portuguese falls back to English. A Docker container has no system language, so it is English unless you set it |
+| `RUSTYFIN_LANG` | `en` | Language of server messages (logs, API errors, tray): `en` or `pt-BR`. The system language is not used |
 | `RUST_LOG` | `rustyfin=info,tower_http=debug` | Log level |
 
 ### Data and libraries
@@ -63,7 +63,7 @@ For settings that exist in both places, **the value saved in the panel wins** ov
 | Variable | Default | Description |
 |---|---|---|
 | `TMDB_API_KEY` | empty | TMDB v3 key or v4 token. Without it, no online metadata is fetched. Also editable in the panel |
-| `RUSTYFIN_TMDB_LANGUAGE` | `en-US` or `pt-BR`, following `RUSTYFIN_LANG` | Metadata language (e.g. `en-US`, `fr-FR`). The content rating uses the language's country (`pt-BR` → Brazil) and falls back to the US |
+| `RUSTYFIN_TMDB_LANGUAGE` | `en-US`, or `pt-BR` with `RUSTYFIN_LANG=pt-BR` | Metadata language (e.g. `en-US`, `fr-FR`). The content rating uses the language's country (`pt-BR` → Brazil) and falls back to the US |
 | `RUSTYFIN_TMDB_BASE_URL` | `https://api.themoviedb.org/3` | API address (useful in tests) |
 | `RUSTYFIN_TMDB_IMAGE_BASE` | `https://image.tmdb.org/t/p` | Image address |
 | `RUSTYFIN_ANILIST` | on | `0` turns off fetching anime metadata from AniList (only Anime libraries use it; see [anime](anime.md)) |
@@ -85,8 +85,8 @@ In **Settings**:
 
 Invalid values are rejected with a message, without saving anything.
 
-The panel's own language (English or Portuguese) is a per-browser choice: it follows the browser's language and can be
-changed with the language button in the top bar.
+The panel's own language is a per-browser choice: it opens in English and can be switched to Portuguese with the
+language button in the top bar.
 
 ## Docker
 

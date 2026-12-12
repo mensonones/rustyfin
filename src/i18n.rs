@@ -1,7 +1,7 @@
 //! Idioma das mensagens do servidor (logs, erros da API, ícone da bandeja): português ou inglês.
 //!
-//! O idioma é escolhido uma vez, na primeira mensagem: `RUSTYFIN_LANG` (`en`, `pt-BR`...) ou, sem ela, o idioma do
-//! sistema (`LC_ALL`/`LC_MESSAGES`/`LANG`, ou o do Windows e do macOS). O que não for português vira inglês.
+//! O idioma é escolhido uma vez, na primeira mensagem: inglês, salvo `RUSTYFIN_LANG=pt-BR` (ou `pt`). O idioma do
+//! sistema não conta, para o comportamento ser o mesmo no Docker, no Windows e no Linux.
 //!
 //! O painel pede o idioma dele no cabeçalho `X-Rustyfin-Lang`: as mensagens das respostas dessa requisição seguem
 //! esse idioma (veja [`com_idioma`]); os logs continuam no idioma do servidor, salvo os emitidos durante ela.
@@ -61,25 +61,17 @@ impl Idioma {
     }
 }
 
-/// Escolhe o idioma pelas variáveis dadas: `RUSTYFIN_LANG` vale primeiro; depois o idioma do sistema, que só conta
-/// se for português (qualquer outro vira inglês).
-fn escolher(rustyfin_lang: Option<&str>, sistema: Option<&str>) -> Idioma {
-    if let Some(idioma) = rustyfin_lang.and_then(Idioma::de_codigo) {
-        return idioma;
-    }
-    match sistema.and_then(Idioma::de_codigo) {
-        Some(Idioma::Pt) => Idioma::Pt,
-        _ => Idioma::En,
-    }
+/// Idioma pelo valor de `RUSTYFIN_LANG`: português só se pedido; vazio, ausente ou desconhecido vira inglês.
+fn escolher(rustyfin_lang: Option<&str>) -> Idioma {
+    rustyfin_lang.and_then(Idioma::de_codigo).unwrap_or(Idioma::En)
 }
 
-/// Idioma da subida: `RUSTYFIN_LANG` ou o do sistema.
+/// Idioma da subida: o de `RUSTYFIN_LANG`, ou inglês.
 pub fn detectar() -> Idioma {
-    let variavel = std::env::var("RUSTYFIN_LANG").ok();
-    escolher(variavel.as_deref(), sys_locale::get_locale().as_deref())
+    escolher(std::env::var("RUSTYFIN_LANG").ok().as_deref())
 }
 
-/// Fixa o idioma do servidor (os testes usam para não depender do sistema).
+/// Fixa o idioma do servidor (a bandeja usa o `rustyfin.env`; os testes, português).
 pub fn definir(idioma: Idioma) {
     GLOBAL.store(idioma.para_u8(), Ordering::Relaxed);
 }
@@ -145,12 +137,12 @@ mod tests {
 
     #[test]
     fn escolha() {
-        assert_eq!(escolher(Some("en"), Some("pt-BR")), Idioma::En);
-        assert_eq!(escolher(Some("pt-BR"), Some("en-US")), Idioma::Pt);
-        assert_eq!(escolher(None, Some("pt_PT.UTF-8")), Idioma::Pt);
-        assert_eq!(escolher(None, Some("de-DE")), Idioma::En);
-        assert_eq!(escolher(Some("xx"), Some("pt-BR")), Idioma::Pt);
-        assert_eq!(escolher(None, None), Idioma::En);
+        assert_eq!(escolher(Some("en")), Idioma::En);
+        assert_eq!(escolher(Some("pt-BR")), Idioma::Pt);
+        assert_eq!(escolher(Some("pt_BR.UTF-8")), Idioma::Pt);
+        assert_eq!(escolher(Some("de-DE")), Idioma::En);
+        assert_eq!(escolher(Some("")), Idioma::En);
+        assert_eq!(escolher(None), Idioma::En);
     }
 
     #[tokio::test]
