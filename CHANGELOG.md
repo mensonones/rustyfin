@@ -20,6 +20,9 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
   depois de cada varredura legendas em português do Brasil para os filmes e episódios sem nenhuma, buscando pelo ID do
   TMDB e pelo hash do arquivo. Grava `Filme.pt-BR.srt` ao lado do vídeo (ou no cache, se a pasta for só de leitura) e
   respeita a cota diária. Desligado por padrão. Veja [reprodução](docs/reproducao.md#legendas-pt-br-do-opensubtitles).
+- **App Android com visual novo:** tela escura com cartões arredondados, selo de status que pulsa com o servidor ativo,
+  botões com efeito de toque e vibração curta, transições suaves e endereço do servidor que se copia com um toque. O
+  cartão de logs ganhou o botão **Copiar últimas 100 linhas**.
 - **`Filme.pt-BR.srt`:** a legenda externa com sufixo de português (`.pt-BR`, `.pt`, `.por`, `.pob`) é reconhecida, tem
   preferência sobre `Filme.srt` e é anunciada em português, o que a faz ser escolhida pela preferência de idioma.
 
@@ -30,6 +33,9 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 - **App Android:** identifica as bibliotecas Filmes e Séries pelo ID, e não pelo nome, que agora depende do idioma.
 
 ### Corrigido
+- **App Android: bibliotecas do `/admin`:** o app mostra todas as bibliotecas do servidor, inclusive as criadas ou
+  alteradas no `/admin` (até por outro aparelho), e se atualiza sozinho a cada 5 segundos enquanto está aberto. Antes ele
+  só mostrava Filmes e Séries e só lia o servidor ao voltar para o app.
 - **App Android (`MainActivity.kt`):** a tela não entra mais em loop ao carregar as bibliotecas. Ela só as busca quando o
   servidor acaba de subir e tenta de novo por alguns segundos enquanto ele inicia.
 - **Clippy 1.97:** removido do `Cargo.toml` um lint que não existe (`assert_is_empty`) e corrigidos os avisos

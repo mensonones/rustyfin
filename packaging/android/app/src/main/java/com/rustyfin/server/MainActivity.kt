@@ -1,22 +1,34 @@
 package com.rustyfin.server
 
 import android.Manifest
+import android.animation.LayoutTransition
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
-import android.widget.Button
+import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -32,51 +44,84 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var statusBadge: TextView
+    private lateinit var statusPill: LinearLayout
+    private lateinit var statusDot: View
+    private lateinit var statusText: TextView
     private lateinit var urlText: TextView
-    private lateinit var moviesPathText: TextView
-    private lateinit var seriesPathText: TextView
-    private lateinit var toggleButton: Button
-    private lateinit var adminButton: Button
-    private lateinit var permButton: Button
+    private lateinit var libsList: LinearLayout
+    private lateinit var toggleButton: TextView
+    private lateinit var adminButton: TextView
+    private lateinit var permButton: TextView
     private lateinit var logText: TextView
     private lateinit var logScroll: ScrollView
 
-    /** As duas bibliotecas que o app gerencia: achadas pelo ID fixo do servidor (o nome padrão muda com o idioma). */
-    private enum class Biblioteca(val id: String, val tipo: String, val nomesPadrao: Set<String>) {
-        FILMES("f137a2dd21bbc1b99aa5c0f6bf02a805", "movies", setOf("Filmes", "Movies")),
-        SERIES("7b2a4f1e9c3d4a58b6e1d0f3a9c52e47", "tvshows", setOf("Séries", "Shows")),
+    /** Uma biblioteca do servidor (`/admin/api/folders`), achada pelo nome nas rotas de pastas. */
+    private data class Biblioteca(val nome: String, val tipo: String, val pastas: List<String>)
+
+    /** Sem nenhuma biblioteca no servidor: as duas que o app oferece criar. */
+    private fun bibliotecasPadrao(): List<Biblioteca> = listOf(
+        Biblioteca(getString(R.string.library_movies), "movies", emptyList()),
+        Biblioteca(getString(R.string.library_shows), "tvshows", emptyList()),
+    )
+
+    private var pendingLibraryTarget: Biblioteca? = null
+
+    /** A lista vem do servidor a cada [INTERVALO_MS] enquanto a tela está aberta, para mostrar as
+     *  bibliotecas e pastas criadas ou mudadas no /admin (inclusive por outro aparelho). */
+    private val handler = Handler(Looper.getMainLooper())
+    private val buscando = AtomicBoolean(false)
+    @Volatile private var ultimoJson: String? = null
+    private val atualizarBibliotecas = object : Runnable {
+        override fun run() {
+            fetchLibrariesFromServer()
+            handler.postDelayed(this, INTERVALO_MS)
+        }
     }
 
-    private fun rotulo(b: Biblioteca): String =
-        getString(if (b == Biblioteca.FILMES) R.string.library_movies else R.string.library_shows)
+    /** Estado já desenhado (as animações só rodam quando ele muda). */
+    private var rodandoNaTela: Boolean? = null
+    private var pulso: ObjectAnimator? = null
+    private var ultimoLog = ""
 
-    /** A biblioteca do servidor que corresponde a `b`: pelo ID ou, se foi recriada, pelo nome padrão. */
-    private fun corresponde(obj: org.json.JSONObject, b: Biblioteca): Boolean =
-        obj.optString("ItemId") == b.id || obj.optString("Name") in b.nomesPadrao
+    private companion object {
+        const val INTERVALO_MS = 5_000L
+        const val LINHAS_PARA_COPIAR = 100
 
-    private var pendingLibraryTarget: Biblioteca = Biblioteca.FILMES
+        // Paleta escura do app.
+        const val FUNDO = "#0A0C10"
+        const val SUPERFICIE = "#12151C"
+        const val SUPERFICIE_2 = "#181C26"
+        const val BORDA = "#232A38"
+        const val TEXTO = "#F1F5F9"
+        const val TEXTO_SUAVE = "#94A3B8"
+        const val LARANJA = "#F97316"
+        const val ROSA = "#EC4899"
+        const val VERDE = "#22C55E"
+        const val VERMELHO = "#EF4444"
+        const val AMBAR = "#F59E0B"
+    }
 
     private val pickFolderLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
-        if (uri == null) return@registerForActivityResult
+        val targetLib = pendingLibraryTarget
+        if (uri == null || targetLib == null) return@registerForActivityResult
         val path = treeUriToPath(uri)
         if (path == null) {
-            Toast.makeText(this, getString(R.string.folder_path_unresolved), Toast.LENGTH_SHORT).show()
+            toast(getString(R.string.folder_path_unresolved))
             return@registerForActivityResult
         }
 
-        val targetLib = pendingLibraryTarget
         if (!RustyfinService.isRunning) {
             getSharedPreferences(RustyfinService.PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(RustyfinService.KEY_MEDIA_DIRS, path)
                 .apply()
-            Toast.makeText(this, getString(R.string.start_server_to_apply, rotulo(targetLib)), Toast.LENGTH_SHORT).show()
+            toast(getString(R.string.start_server_to_apply, targetLib.nome))
             return@registerForActivityResult
         }
 
@@ -84,10 +129,11 @@ class MainActivity : AppCompatActivity() {
             val ok = updateLibraryPath(targetLib, path)
             runOnUiThread {
                 if (ok) {
-                    Toast.makeText(this, getString(R.string.library_path_set, rotulo(targetLib), path), Toast.LENGTH_SHORT).show()
+                    toast(getString(R.string.library_path_set, targetLib.nome, path))
+                    ultimoJson = null
                     fetchLibrariesFromServer()
                 } else {
-                    Toast.makeText(this, getString(R.string.library_update_failed, rotulo(targetLib)), Toast.LENGTH_SHORT).show()
+                    toast(getString(R.string.library_update_failed, targetLib.nome))
                 }
             }
         }.start()
@@ -96,13 +142,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-
-        val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B0D12"))
+            setBackgroundColor(Color.parseColor(FUNDO))
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
@@ -110,113 +155,18 @@ class MainActivity : AppCompatActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
             )
             view.setPadding(
-                dp(20) + insets.left,
-                dp(16) + insets.top,
-                dp(20) + insets.right,
-                dp(16) + insets.bottom
+                dp(18) + insets.left,
+                dp(14) + insets.top,
+                dp(18) + insets.right,
+                dp(14) + insets.bottom
             )
             WindowInsetsCompat.CONSUMED
         }
 
-        // Cabeçalho com título e badge de status
-        val headerCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = cardDrawable("#141821", "#232938", dp(14))
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
+        val cabecalho = montarCabecalho()
+        val cartaoServidor = montarCartaoServidor()
 
-        val headerTop = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val title = TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 20f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-        }
-
-        statusBadge = TextView(this).apply {
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-        }
-
-        headerTop.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        headerTop.addView(statusBadge)
-
-        urlText = TextView(this).apply {
-            textSize = 13f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, dp(6), 0, 0)
-        }
-
-        headerCard.addView(headerTop)
-        headerCard.addView(urlText)
-
-        // Cartão de bibliotecas (Filmes e Séries independentes)
-        val libsCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = cardDrawable("#141821", "#232938", dp(14))
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-
-        val libsTitle = TextView(this).apply {
-            text = getString(R.string.libraries_title)
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#E2E8F0"))
-            setPadding(0, 0, 0, dp(10))
-        }
-        libsCard.addView(libsTitle)
-
-        val (moviesRow, moviesPath) = libraryRow(rotulo(Biblioteca.FILMES), ::dp) {
-            pendingLibraryTarget = Biblioteca.FILMES
-            pickFolderLauncher.launch(null)
-        }
-        moviesPathText = moviesPath
-
-        val (seriesRow, seriesPath) = libraryRow(rotulo(Biblioteca.SERIES), ::dp) {
-            pendingLibraryTarget = Biblioteca.SERIES
-            pickFolderLauncher.launch(null)
-        }
-        seriesPathText = seriesPath
-
-        libsCard.addView(moviesRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
-        libsCard.addView(seriesRow)
-
-        // Ações do servidor
-        val buttonRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, 0)
-        }
-
-        toggleButton = styledButton(getString(R.string.start_server), "#10B981", Color.WHITE, dp(10)) {
-            val intent = Intent(this@MainActivity, RustyfinService::class.java)
-            if (RustyfinService.isRunning) {
-                intent.action = RustyfinService.ACTION_STOP
-                startService(intent)
-            } else {
-                intent.action = RustyfinService.ACTION_START
-                ContextCompat.startForegroundService(this@MainActivity, intent)
-            }
-        }
-
-        adminButton = styledButton(getString(R.string.open_admin), "#1E2432", Color.WHITE, dp(10)) {
-            val url = if (RustyfinService.isRunning) "${RustyfinService.currentUrl}/admin" else "http://127.0.0.1:8097/admin"
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        }
-
-        buttonRow.addView(toggleButton, LinearLayout.LayoutParams(0, dp(44), 1.2f).apply { marginEnd = dp(8) })
-        buttonRow.addView(adminButton, LinearLayout.LayoutParams(0, dp(44), 1f))
-
-        permButton = styledButton(getString(R.string.allow_file_access), "#D97706", Color.WHITE, dp(10)) {
+        permButton = botao(getString(R.string.allow_file_access), Estilo.AVISO) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -226,53 +176,31 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Container de logs
-        val logLabel = TextView(this).apply {
-            text = getString(R.string.server_logs)
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(dp(2), dp(14), 0, dp(6))
-        }
+        val cartaoBibliotecas = montarCartaoBibliotecas()
+        val cartaoLogs = montarCartaoLogs()
 
-        logText = TextView(this).apply {
-            setTextColor(Color.parseColor("#A7F3D0"))
-            textSize = 11f
-            typeface = Typeface.MONOSPACE
-            setLineSpacing(0f, 1.25f)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-        }
-
-        logScroll = ScrollView(this).apply {
-            background = cardDrawable("#0F131B", "#232938", dp(14))
-            clipToPadding = false
-            addView(logText)
-        }
-
-        root.addView(headerCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+        val largura = LinearLayout.LayoutParams.MATCH_PARENT
+        val altura = LinearLayout.LayoutParams.WRAP_CONTENT
+        root.addView(cabecalho, LinearLayout.LayoutParams(largura, altura).apply {
+            bottomMargin = dp(14)
+        })
+        root.addView(cartaoServidor, LinearLayout.LayoutParams(largura, altura).apply {
             bottomMargin = dp(12)
         })
-        root.addView(libsCard)
-        root.addView(buttonRow)
-        root.addView(permButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply {
-            topMargin = dp(10)
+        root.addView(permButton, LinearLayout.LayoutParams(largura, dp(48)).apply {
+            bottomMargin = dp(12)
         })
-        root.addView(logLabel)
-        root.addView(logScroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        ))
+        root.addView(cartaoBibliotecas, LinearLayout.LayoutParams(largura, altura).apply {
+            bottomMargin = dp(12)
+        })
+        root.addView(cartaoLogs, LinearLayout.LayoutParams(largura, 0, 1f))
+        root.layoutTransition = LayoutTransition()
 
         setContentView(root)
+        animarEntrada(listOf(cabecalho, cartaoServidor, cartaoBibliotecas, cartaoLogs))
         requestNotificationPermissionIfNeeded()
 
-        val hasAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            true
-        }
-        if (hasAllFiles && !RustyfinService.isRunning) {
+        if (temAcessoAosArquivos() && !RustyfinService.isRunning) {
             val startIntent = Intent(this, RustyfinService::class.java).apply {
                 action = RustyfinService.ACTION_START
             }
@@ -280,61 +208,427 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun libraryRow(
-        label: String,
-        dp: (Int) -> Int,
-        onPick: () -> Unit
-    ): Pair<LinearLayout, TextView> {
+    // ---- Montagem da tela
+
+    private fun montarCabecalho(): View {
+        val linha = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titulos = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titulos.addView(TextView(this).apply {
+            text = getString(R.string.app_name)
+            textSize = 24f
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+            setTextColor(Color.parseColor(TEXTO))
+            letterSpacing = -0.01f
+        })
+        titulos.addView(TextView(this).apply {
+            text = versaoDoApp()
+            textSize = 12f
+            setTextColor(Color.parseColor(TEXTO_SUAVE))
+        })
+
+        statusDot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor(VERMELHO))
+            }
+        }
+        statusText = TextView(this).apply {
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            letterSpacing = 0.04f
+        }
+        statusPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(14), dp(6))
+            addView(statusDot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) })
+            addView(statusText)
+        }
+
+        linha.addView(titulos, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        linha.addView(statusPill)
+        return linha
+    }
+
+    private fun montarCartaoServidor(): View {
+        val cartao = cartao(destaque = true)
+        cartao.addView(rotuloPequeno(getString(R.string.address_label)))
+        urlText = TextView(this).apply {
+            textSize = 19f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor(TEXTO))
+            setPadding(0, dp(4), 0, dp(14))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            // Tocar no endereço copia (para colar no app da TV ou no navegador).
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                copiar(getString(R.string.address_label), text.toString())
+                toast(getString(R.string.url_copied))
+            }
+        }
+        cartao.addView(urlText)
+
+        val botoes = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        toggleButton = botao(getString(R.string.start_server), Estilo.PRIMARIO) {
+            val intent = Intent(this@MainActivity, RustyfinService::class.java)
+            if (RustyfinService.isRunning) {
+                intent.action = RustyfinService.ACTION_STOP
+                startService(intent)
+            } else {
+                intent.action = RustyfinService.ACTION_START
+                ContextCompat.startForegroundService(this@MainActivity, intent)
+            }
+        }
+        adminButton = botao(getString(R.string.open_admin), Estilo.TONAL) {
+            val url = if (RustyfinService.isRunning) {
+                "${RustyfinService.currentUrl}/admin"
+            } else {
+                "http://127.0.0.1:8097/admin"
+            }
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+        botoes.addView(toggleButton, LinearLayout.LayoutParams(0, dp(48), 1.2f).apply {
+            marginEnd = dp(10)
+        })
+        botoes.addView(adminButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+        cartao.addView(botoes)
+        return cartao
+    }
+
+    private fun montarCartaoBibliotecas(): View {
+        val cartao = cartao()
+        val topo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        topo.addView(tituloDeCartao(getString(R.string.libraries_title)),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        topo.addView(rotuloPequeno(getString(R.string.libraries_hint)))
+        cartao.addView(topo)
+
+        libsList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutTransition = LayoutTransition().apply {
+                enableTransitionType(LayoutTransition.CHANGING)
+            }
+        }
+        cartao.addView(libsList)
+        mostrarAviso(getString(R.string.loading))
+        return cartao
+    }
+
+    private fun montarCartaoLogs(): View {
+        val cartao = cartao()
+        val topo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        topo.addView(tituloDeCartao(getString(R.string.server_logs)),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val copiarLogs = botao(getString(R.string.copy_logs), Estilo.CONTORNO, compacto = true) {
+            copiarUltimasLinhas()
+        }
+        topo.addView(copiarLogs, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)
+        ))
+        cartao.addView(topo)
+
+        logText = TextView(this).apply {
+            setTextColor(Color.parseColor("#A7F3D0"))
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setLineSpacing(0f, 1.25f)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setTextIsSelectable(true)
+        }
+        logScroll = ScrollView(this).apply {
+            background = superficie(Color.parseColor("#0C0F15"), dp(14).toFloat(), Color.parseColor(BORDA))
+            isVerticalScrollBarEnabled = true
+            isSmoothScrollingEnabled = true
+            addView(logText)
+        }
+        cartao.addView(logScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        return cartao
+    }
+
+    // ---- Componentes visuais
+
+    private enum class Estilo { PRIMARIO, TONAL, CONTORNO, AVISO }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun superficie(cor: Int, raio: Float, borda: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(cor)
+            cornerRadius = raio
+            if (borda != null) setStroke(dp(1), borda)
+        }
+
+    /** Fundo com o efeito de toque (ripple) do sistema, recortado pelos cantos arredondados. */
+    private fun comToque(fundo: Drawable, raio: Float): RippleDrawable {
+        val mascara = superficie(Color.WHITE, raio)
+        return RippleDrawable(ColorStateList.valueOf(Color.argb(56, 255, 255, 255)), fundo, mascara)
+    }
+
+    private fun cartao(destaque: Boolean = false): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(16), dp(18), dp(16))
+        val raio = dp(22).toFloat()
+        background = if (destaque) {
+            GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#1F1712"), Color.parseColor(SUPERFICIE))
+            ).apply {
+                cornerRadius = raio
+                setStroke(dp(1), Color.parseColor("#3A2A1F"))
+            }
+        } else {
+            superficie(Color.parseColor(SUPERFICIE), raio, Color.parseColor(BORDA))
+        }
+        elevation = dp(2).toFloat()
+    }
+
+    private fun tituloDeCartao(texto: String): TextView = TextView(this).apply {
+        text = texto
+        textSize = 15f
+        setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+        setTextColor(Color.parseColor(TEXTO))
+    }
+
+    private fun rotuloPequeno(texto: String): TextView = TextView(this).apply {
+        text = texto
+        textSize = 11f
+        letterSpacing = 0.03f
+        setTextColor(Color.parseColor(TEXTO_SUAVE))
+    }
+
+    /** Botão leve (sem o estilo do tema), com ripple, leve encolhida ao tocar e vibração curta. */
+    private fun botao(
+        texto: String,
+        estilo: Estilo,
+        compacto: Boolean = false,
+        aoTocar: () -> Unit
+    ): TextView = TextView(this).apply {
+        text = texto
+        gravity = Gravity.CENTER
+        textSize = if (compacto) 12f else 14f
+        setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+        isClickable = true
+        isFocusable = true
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        val h = if (compacto) dp(12) else dp(18)
+        setPadding(h, 0, h, 0)
+        aplicarEstilo(this, estilo)
+        setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            aoTocar()
+        }
+        setOnTouchListener { v, evento ->
+            when (evento.actionMasked) {
+                MotionEvent.ACTION_DOWN ->
+                    v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+            }
+            false
+        }
+    }
+
+    private fun aplicarEstilo(view: TextView, estilo: Estilo, corPrimaria: Int? = null) {
+        val raio = dp(14).toFloat()
+        val fundo: Drawable = when (estilo) {
+            Estilo.PRIMARIO -> if (corPrimaria != null) {
+                superficie(corPrimaria, raio)
+            } else {
+                GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.parseColor(LARANJA), Color.parseColor(ROSA))
+                ).apply { cornerRadius = raio }
+            }
+            Estilo.TONAL -> superficie(Color.parseColor(SUPERFICIE_2), raio, Color.parseColor(BORDA))
+            Estilo.CONTORNO -> superficie(Color.TRANSPARENT, raio, Color.parseColor("#334155"))
+            Estilo.AVISO -> superficie(Color.parseColor("#2A1E0A"), raio, Color.parseColor(AMBAR))
+        }
+        view.background = comToque(fundo, raio)
+        view.setTextColor(
+            when (estilo) {
+                Estilo.AVISO -> Color.parseColor(AMBAR)
+                Estilo.CONTORNO -> Color.parseColor("#CBD5E1")
+                else -> Color.WHITE
+            }
+        )
+    }
+
+    /** Os cartões sobem e aparecem um depois do outro. */
+    private fun animarEntrada(views: List<View>) {
+        views.forEachIndexed { i, v ->
+            v.alpha = 0f
+            v.translationY = dp(18).toFloat()
+            v.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(70L * i)
+                .setDuration(380)
+                .setInterpolator(DecelerateInterpolator(2f))
+                .start()
+        }
+    }
+
+    private fun toast(texto: String) {
+        Toast.makeText(this, texto, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun copiar(rotulo: String, texto: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(rotulo, texto))
+    }
+
+    /** Copia as últimas [LINHAS_PARA_COPIAR] linhas do log (para colar numa conversa ou num relato de erro). */
+    private fun copiarUltimasLinhas() {
+        val linhas = RustyfinService.getLogs().lines().filter { it.isNotBlank() }.takeLast(LINHAS_PARA_COPIAR)
+        if (linhas.isEmpty()) {
+            toast(getString(R.string.logs_empty))
+            return
+        }
+        copiar(getString(R.string.server_logs), linhas.joinToString("\n"))
+        toast(getString(R.string.logs_copied, linhas.size))
+    }
+
+    private fun versaoDoApp(): String = try {
+        "v" + (packageManager.getPackageInfo(packageName, 0).versionName ?: "")
+    } catch (_: Exception) {
+        ""
+    }
+
+    // ---- Bibliotecas
+
+    /** Uma linha de texto no lugar da lista (carregando, servidor parado). */
+    private fun mostrarAviso(texto: String) {
+        libsList.removeAllViews()
+        libsList.addView(TextView(this).apply {
+            text = texto
+            textSize = 12f
+            setTextColor(Color.parseColor(TEXTO_SUAVE))
+            setPadding(dp(2), dp(4), 0, dp(4))
+        })
+    }
+
+    private fun rotuloDoTipo(tipo: String): String = when (tipo) {
+        "movies" -> getString(R.string.type_movies)
+        "tvshows" -> getString(R.string.type_tvshows)
+        "anime" -> getString(R.string.type_anime)
+        else -> tipo
+    }
+
+    private fun mostrarBibliotecas(bibliotecas: List<Biblioteca>) {
+        libsList.removeAllViews()
+        val semPasta = getString(R.string.no_folder)
+        bibliotecas.forEachIndexed { i, b ->
+            val linha = libraryRow(b) {
+                pendingLibraryTarget = b
+                pickFolderLauncher.launch(null)
+            }
+            linha.findViewWithTag<TextView>("pasta").text =
+                if (b.pastas.isEmpty()) semPasta else b.pastas.joinToString(", ")
+            libsList.addView(linha, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { if (i < bibliotecas.size - 1) bottomMargin = dp(8) })
+        }
+    }
+
+    private fun libraryRow(b: Biblioteca, onPick: () -> Unit): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = cardDrawable("#0B0D12", "#2D3548", dp(10))
-            setPadding(dp(12), dp(8), dp(8), dp(8))
+            background = superficie(Color.parseColor(SUPERFICIE_2), dp(16).toFloat(), Color.parseColor(BORDA))
+            setPadding(dp(14), dp(10), dp(10), dp(10))
         }
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        val info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val nomeLinha = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-
-        val nameView = TextView(this).apply {
-            text = label
-            textSize = 13f
+        nomeLinha.addView(TextView(this).apply {
+            text = b.nome
+            textSize = 14f
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+            setTextColor(Color.parseColor(TEXTO))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        nomeLinha.addView(TextView(this).apply {
+            text = rotuloDoTipo(b.tipo)
+            textSize = 10f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-        }
+            setTextColor(Color.parseColor(LARANJA))
+            background = superficie(Color.parseColor("#2A1A10"), dp(8).toFloat())
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(8) })
 
         val pathView = TextView(this).apply {
-            text = getString(R.string.loading)
+            tag = "pasta"
             textSize = 11f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor("#94A3B8"))
-            maxLines = 1
+            setTextColor(Color.parseColor(TEXTO_SUAVE))
+            setPadding(0, dp(3), 0, 0)
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.MIDDLE
         }
 
-        info.addView(nameView)
+        info.addView(nomeLinha)
         info.addView(pathView)
 
-        val pickBtn = styledButton(getString(R.string.choose), "#2563EB", Color.WHITE, dp(8), onPick)
+        val pickBtn = botao(getString(R.string.choose), Estilo.TONAL, compacto = true, aoTocar = onPick)
 
         row.addView(info, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dp(8)
         })
         row.addView(pickBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)))
-
-        return row to pathView
+        return row
     }
 
+    private fun lerBibliotecas(json: String): List<Biblioteca> {
+        val arr = JSONArray(json)
+        return (0 until arr.length()).map { i ->
+            val obj = arr.getJSONObject(i)
+            val locs = obj.optJSONArray("Locations")
+            val pastas = if (locs == null) emptyList<String>() else (0 until locs.length()).map { locs.getString(it) }
+            // `RustyfinType` traz o tipo de verdade (como "anime"); `CollectionType` é o que os apps conhecem.
+            val tipo = obj.optString("RustyfinType").ifEmpty { obj.optString("CollectionType", "movies") }
+            Biblioteca(obj.optString("Name"), tipo, pastas)
+        }
+    }
+
+    /** Busca as bibliotecas e redesenha a lista só quando algo mudou. Não sobrepõe buscas. */
     private fun fetchLibrariesFromServer() {
         if (!RustyfinService.isRunning) {
-            moviesPathText.text = getString(R.string.server_stopped_paren)
-            seriesPathText.text = getString(R.string.server_stopped_paren)
+            ultimoJson = null
+            mostrarAviso(getString(R.string.server_stopped_paren))
             return
         }
+        if (!buscando.compareAndSet(false, true)) return
+        // Logo depois de o servidor subir, ele pode demorar a responder: tenta mais vezes na primeira carga.
+        val tentativas = if (ultimoJson == null) 8 else 1
         Thread {
             try {
                 var json: String? = null
-                for (attempt in 0 until 8) {
+                for (attempt in 0 until tentativas) {
                     json = try {
                         httpRequest("GET", "http://127.0.0.1:8097/admin/api/folders")
                     } catch (_: Exception) {
@@ -343,60 +637,37 @@ class MainActivity : AppCompatActivity() {
                     if (json != null) break
                     Thread.sleep(400)
                 }
-                if (json == null) return@Thread
-                val arr = JSONArray(json)
-                val semPasta = getString(R.string.no_folder)
-                var movies = semPasta
-                var series = semPasta
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    val locs = obj.optJSONArray("Locations")
-                    val list = mutableListOf<String>()
-                    if (locs != null) {
-                        for (j in 0 until locs.length()) {
-                            list.add(locs.getString(j))
-                        }
+                val resposta = json
+                if (resposta != null && resposta != ultimoJson) {
+                    val bibliotecas = lerBibliotecas(resposta).ifEmpty { bibliotecasPadrao() }
+                    runOnUiThread {
+                        ultimoJson = resposta
+                        mostrarBibliotecas(bibliotecas)
                     }
-                    val text = if (list.isEmpty()) semPasta else list.joinToString(", ")
-                    if (corresponde(obj, Biblioteca.FILMES)) movies = text
-                    if (corresponde(obj, Biblioteca.SERIES)) series = text
                 }
-                runOnUiThread {
-                    moviesPathText.text = movies
-                    seriesPathText.text = series
-                }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            } finally {
+                buscando.set(false)
+            }
         }.start()
     }
 
+    /** Troca as pastas da biblioteca por `newPath` (criando a biblioteca se ela não existir mais). */
     private fun updateLibraryPath(biblioteca: Biblioteca, newPath: String): Boolean {
         return try {
             val json = httpRequest("GET", "http://127.0.0.1:8097/admin/api/folders") ?: return false
-            val arr = JSONArray(json)
-            // As rotas de pastas usam o nome: o da biblioteca encontrada, ou o rótulo no idioma do aparelho se for criada.
-            var libraryName = rotulo(biblioteca)
-            var found = false
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                if (!found && corresponde(obj, biblioteca)) {
-                    found = true
-                    libraryName = obj.optString("Name")
-                    val encLib = URLEncoder.encode(libraryName, "UTF-8")
-                    val locs = obj.optJSONArray("Locations")
-                    if (locs != null) {
-                        for (j in 0 until locs.length()) {
-                            val oldPath = locs.getString(j)
-                            if (oldPath != newPath) {
-                                val encOld = URLEncoder.encode(oldPath, "UTF-8")
-                                httpRequest("DELETE", "http://127.0.0.1:8097/admin/api/folders/paths?name=$encLib&path=$encOld")
-                            }
-                        }
+            val atual = lerBibliotecas(json).firstOrNull { it.nome == biblioteca.nome }
+            val encLib = URLEncoder.encode(biblioteca.nome, "UTF-8")
+            if (atual == null) {
+                val encTipo = URLEncoder.encode(biblioteca.tipo, "UTF-8")
+                httpRequest("POST", "http://127.0.0.1:8097/admin/api/folders?collectionType=$encTipo&name=$encLib")
+            } else {
+                for (oldPath in atual.pastas) {
+                    if (oldPath != newPath) {
+                        val encOld = URLEncoder.encode(oldPath, "UTF-8")
+                        httpRequest("DELETE", "http://127.0.0.1:8097/admin/api/folders/paths?name=$encLib&path=$encOld")
                     }
                 }
-            }
-            val encLib = URLEncoder.encode(libraryName, "UTF-8")
-            if (!found) {
-                httpRequest("POST", "http://127.0.0.1:8097/admin/api/folders?collectionType=${biblioteca.tipo}&name=$encLib")
             }
             val encNew = URLEncoder.encode(newPath, "UTF-8")
             httpRequest("POST", "http://127.0.0.1:8097/admin/api/folders/paths?name=$encLib&path=$encNew") != null
@@ -423,36 +694,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun cardDrawable(fillHex: String, strokeHex: String, radiusPx: Int): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(Color.parseColor(fillHex))
-            setStroke(2, Color.parseColor(strokeHex))
-            cornerRadius = radiusPx.toFloat()
-        }
-    }
-
-    private fun styledButton(
-        label: String,
-        fillHex: String,
-        textColor: Int,
-        radiusPx: Int,
-        onClick: () -> Unit
-    ): Button {
-        return Button(this).apply {
-            text = label
-            isAllCaps = false
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(textColor)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor(fillHex))
-                cornerRadius = radiusPx.toFloat()
-            }
-            setPadding(24, 0, 24, 0)
-            setOnClickListener { onClick() }
-        }
-    }
-
     private fun treeUriToPath(uri: Uri): String? {
         val docId = DocumentsContract.getTreeDocumentId(uri) ?: return null
         val parts = docId.split(":", limit = 2)
@@ -466,6 +707,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ---- Ciclo de vida e estado
+
     override fun onResume() {
         super.onResume()
         var wasRunning = RustyfinService.isRunning
@@ -473,51 +716,92 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 val nowRunning = RustyfinService.isRunning
                 refreshUi()
-                if (nowRunning && !wasRunning) {
+                if (nowRunning != wasRunning) {
+                    ultimoJson = null
                     fetchLibrariesFromServer()
                 }
                 wasRunning = nowRunning
             }
         }
         refreshUi()
-        fetchLibrariesFromServer()
+        handler.removeCallbacks(atualizarBibliotecas)
+        handler.post(atualizarBibliotecas)
     }
 
     override fun onPause() {
         RustyfinService.onStateChanged = null
+        handler.removeCallbacks(atualizarBibliotecas)
+        pulso?.cancel()
+        pulso = null
+        rodandoNaTela = null
         super.onPause()
     }
 
+    private fun temAcessoAosArquivos(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
+
     private fun refreshUi() {
         val running = RustyfinService.isRunning
-        val dp = resources.displayMetrics.density
-        val radius = (999 * dp)
-        statusBadge.text = getString(if (running) R.string.status_running else R.string.status_stopped)
-        statusBadge.setTextColor(Color.parseColor(if (running) "#34D399" else "#F87171"))
-        statusBadge.background = GradientDrawable().apply {
-            setColor(Color.parseColor(if (running) "#123026" else "#2D161A"))
-            cornerRadius = radius
+        if (rodandoNaTela != running) {
+            mostrarEstado(running, animar = rodandoNaTela != null)
+            rodandoNaTela = running
         }
 
         val ip = RustyfinService.detectLanIp()
         urlText.text = if (running) RustyfinService.currentUrl else getString(R.string.url_stopped, ip)
+        permButton.visibility = if (temAcessoAosArquivos()) View.GONE else View.VISIBLE
+
+        val log = RustyfinService.getLogs().ifEmpty { getString(R.string.waiting_startup) }
+        if (log != ultimoLog) {
+            ultimoLog = log
+            // Só acompanha o fim do log se o usuário não estiver lendo mais acima.
+            val noFim = logScroll.scrollY + logScroll.height >= logText.height - dp(48)
+            logText.text = log
+            if (noFim) logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    /** Selo de status, botão principal e pulso do ponto verde, com transição de cor. */
+    private fun mostrarEstado(running: Boolean, animar: Boolean) {
+        val corStatus = Color.parseColor(if (running) VERDE else VERMELHO)
+        val fundoStatus = Color.parseColor(if (running) "#0F2A1B" else "#2A1215")
+        statusText.text = getString(if (running) R.string.status_running else R.string.status_stopped)
+        statusText.setTextColor(corStatus)
+        (statusDot.background as? GradientDrawable)?.setColor(corStatus)
+        val pilula = statusPill.background as? GradientDrawable
+            ?: superficie(fundoStatus, dp(999).toFloat()).also { statusPill.background = it }
+        val corAnterior = Color.parseColor(if (running) "#2A1215" else "#0F2A1B")
+        if (animar) {
+            ValueAnimator.ofArgb(corAnterior, fundoStatus).apply {
+                duration = 300
+                addUpdateListener { pilula.setColor(it.animatedValue as Int) }
+                start()
+            }
+        } else {
+            pilula.setColor(fundoStatus)
+        }
+
+        pulso?.cancel()
+        statusDot.alpha = 1f
+        pulso = if (running) {
+            ObjectAnimator.ofFloat(statusDot, View.ALPHA, 1f, 0.25f).apply {
+                duration = 900
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                start()
+            }
+        } else {
+            null
+        }
 
         toggleButton.text = getString(if (running) R.string.stop_server else R.string.start_server)
-        (toggleButton.background as? GradientDrawable)?.setColor(
-            Color.parseColor(if (running) "#DC2626" else "#10B981")
+        aplicarEstilo(
+            toggleButton,
+            Estilo.PRIMARIO,
+            corPrimaria = if (running) Color.parseColor("#B91C1C") else null
         )
         adminButton.isEnabled = running
-        adminButton.alpha = if (running) 1f else 0.5f
-
-        val hasAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            true
-        }
-        permButton.visibility = if (hasAllFiles) View.GONE else View.VISIBLE
-
-        logText.text = RustyfinService.getLogs().ifEmpty { getString(R.string.waiting_startup) }
-        logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+        adminButton.animate().alpha(if (running) 1f else 0.45f).setDuration(200).start()
     }
 
     private fun requestNotificationPermissionIfNeeded() {

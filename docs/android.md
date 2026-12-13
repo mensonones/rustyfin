@@ -18,7 +18,7 @@ Para rodar com desempenho nativo e sem ser encerrado pelo gerenciamento de energ
    - Mantém `PowerManager.PARTIAL_WAKE_LOCK` e `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` para evitar queda de rede/CPU com a tela desligada.
 3. **Acesso direto ao armazenamento e bibliotecas independentes**:
    - Com `MANAGE_EXTERNAL_STORAGE`, o binário Rust lê `/sdcard/...` diretamente via `std::fs`, `walkdir` e `inotify` sem passar por wrappers SAF lentos.
-   - O banco SQLite (`/admin`) é a fonte da verdade das bibliotecas. Na UI (`MainActivity`), os botões **Escolher** de **Filmes** e **Séries** usam `ActivityResultContracts.OpenDocumentTree()`, convertem a URI (`primary:Pasta` → `/sdcard/Pasta`, volumes externos → `/storage/<id>/Pasta`) e atualizam apenas a biblioteca correspondente via `/admin/api/folders/paths`.
+   - O banco SQLite (`/admin`) é a fonte da verdade das bibliotecas. Na UI (`MainActivity`), o cartão de bibliotecas lista **todas** as bibliotecas do servidor, inclusive as criadas no `/admin` (atualizado a cada 5 s enquanto o app está aberto). Sem nenhuma, ele oferece **Filmes** e **Séries**. O botão **Escolher** de cada uma usa `ActivityResultContracts.OpenDocumentTree()`, convertem a URI (`primary:Pasta` → `/sdcard/Pasta`, volumes externos → `/storage/<id>/Pasta`) e atualizam apenas a biblioteca correspondente via `/admin/api/folders/paths`.
 
 > **Nota sobre GPU / TPU / NPU no smartphone**: a TPU/NPU do celular é voltada para inferência de IA e não participa do servidor HTTP nem de codificação de vídeo. Para máxima performance e menor aquecimento/consumo de bateria, priorize **Direct Play** e **Remux** (`-c:v copy`).
 
@@ -119,6 +119,13 @@ O servidor iniciará automaticamente na porta **`8097`** com as variáveis recom
 - `RUSTYFIN_TRICKPLAY=0` (evita gerar centenas de miniaturas de seek em background)
 - `RUSTYFIN_MAX_TRANSCODES=1` (limita transcodificações simultâneas na CPU)
 - `RUSTYFIN_MEDIA_DIRS=/sdcard/Movies,/sdcard/Download` (editável pelo picker visual no app)
+
+Na tela do app:
+
+- **Endereço do servidor:** toque nele para copiar (útil para digitar no app da TV).
+- **Bibliotecas:** todas as do `/admin`, com o tipo e a pasta de cada uma, e o botão **Escolher** para trocar a pasta.
+- **Logs do servidor:** o botão **Copiar últimas 100 linhas** copia o fim do log para colar numa conversa ou num relato
+  de problema.
 
 ---
 

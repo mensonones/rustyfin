@@ -24,8 +24,9 @@ To run with native performance and without being killed by Android 15/16 power m
 3. **Direct storage access and independent libraries**:
    - With `MANAGE_EXTERNAL_STORAGE`, the Rust binary reads `/sdcard/...` directly through `std::fs`, `walkdir` and
      `inotify` without going through slow SAF wrappers.
-   - The SQLite database (`/admin`) is the source of truth for libraries. In the UI (`MainActivity`), the **Choose**
-     buttons for **Movies** and **Shows** use `ActivityResultContracts.OpenDocumentTree()`, convert the URI
+   - The SQLite database (`/admin`) is the source of truth for libraries. In the UI (`MainActivity`), the libraries card
+     lists **all** the server's libraries, including those created in `/admin` (refreshed every 5 s while the app is
+     open). With none, it offers **Movies** and **Shows**. Each library's **Choose** button uses `ActivityResultContracts.OpenDocumentTree()`, convert the URI
      (`primary:Folder` → `/sdcard/Folder`, external volumes → `/storage/<id>/Folder`) and update only the matching
      library through `/admin/api/folders/paths`. The app's screens follow the phone's language (English or Portuguese); the server itself speaks English.
 
@@ -140,6 +141,13 @@ The server starts automatically on port **`8097`** with the variables recommende
 - `RUSTYFIN_TRICKPLAY=0` (avoids generating hundreds of seek thumbnails in the background)
 - `RUSTYFIN_MAX_TRANSCODES=1` (limits simultaneous transcodes on the CPU)
 - `RUSTYFIN_MEDIA_DIRS=/sdcard/Movies,/sdcard/Download` (editable with the visual picker in the app)
+
+On the app screen:
+
+- **Server address:** tap it to copy it (handy for typing into the TV app).
+- **Libraries:** every library in `/admin`, with each one's type and folder, and a **Choose** button to change the
+  folder.
+- **Server logs:** the **Copy last 100 lines** button copies the end of the log to paste into a chat or a bug report.
 
 ---
 

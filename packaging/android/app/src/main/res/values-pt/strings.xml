@@ -1,6 +1,6 @@
 <resources>
     <!-- Tela principal -->
-    <string name="libraries_title">Bibliotecas (/admin)</string>
+    <string name="libraries_title">Bibliotecas</string>
     <string name="library_movies">Filmes</string>
     <string name="library_shows">Séries</string>
     <string name="choose">Escolher</string>
@@ -12,14 +12,23 @@
     <string name="open_admin">Abrir /admin</string>
     <string name="allow_file_access">Permitir acesso aos arquivos</string>
     <string name="server_logs">Logs do servidor</string>
-    <string name="status_running">● ATIVO</string>
-    <string name="status_stopped">○ PARADO</string>
+    <string name="status_running">ATIVO</string>
+    <string name="status_stopped">PARADO</string>
     <string name="url_stopped">http://%1$s:8097 (parado)</string>
     <string name="waiting_startup">Aguardando inicialização…</string>
     <string name="folder_path_unresolved">Não foi possível resolver o caminho dessa pasta.</string>
     <string name="start_server_to_apply">Inicie o servidor para aplicar em %1$s.</string>
     <string name="library_path_set">%1$s → %2$s</string>
     <string name="library_update_failed">Falha ao atualizar %1$s no /admin.</string>
+    <string name="libraries_hint">Sincronizado com o /admin</string>
+    <string name="type_movies">Filmes</string>
+    <string name="type_tvshows">Séries</string>
+    <string name="type_anime">Anime</string>
+    <string name="address_label">Endereço do servidor</string>
+    <string name="url_copied">Endereço copiado</string>
+    <string name="copy_logs">Copiar últimas 100 linhas</string>
+    <string name="logs_copied">Últimas %1$d linhas do log copiadas</string>
+    <string name="logs_empty">Ainda não há logs</string>
 
     <!-- Serviço e notificação -->
     <string name="running_at">Rodando em %1$s</string>
