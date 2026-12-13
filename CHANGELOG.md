@@ -5,6 +5,8 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+## [0.38.0] - 2026-12-13
+
 ### Adicionado
 - **Legendas pt-BR configuráveis no painel:** a chave, o usuário e a senha do OpenSubtitles ficam em **Configurações →
   Legendas pt-BR (OpenSubtitles)**, como a chave do TMDB. O valor do painel tem prioridade sobre as variáveis de
