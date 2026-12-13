@@ -128,7 +128,7 @@ given in the description.
 | `POST /admin/api/scan` | Starts an immediate scan |
 | `POST /admin/api/desligar` | Shuts the server down gracefully (stops transcodes and closes the database). **Only accepts the computer itself** (`127.0.0.1`), even with administration open to the local network; the Windows tray icon uses this route. Answers `202` |
 | `GET /admin/api/browse?path=...` | Lists the subfolders of a path (folder picker) |
-| `GET/PUT /admin/api/settings` | Server name, scan interval, transcodes, TMDB key and language |
+| `GET/PUT /admin/api/settings` | Server name, scan interval, transcodes, TMDB key and language, OpenSubtitles key and account (the password is never returned) |
 | `GET/POST /admin/api/folders`, `.../folders/paths`, `.../folders/name` | Libraries and folders |
 | `GET/POST /admin/api/users`, `DELETE /admin/api/users/{id}` | Users |
 | `POST /admin/api/users/{id}/password`, `/policy`, `/rename` | Password, permissions and name |

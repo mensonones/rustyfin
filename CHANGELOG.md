@@ -5,6 +5,12 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+### Adicionado
+- **Legendas pt-BR configuráveis no painel:** a chave, o usuário e a senha do OpenSubtitles ficam em **Configurações →
+  Legendas pt-BR (OpenSubtitles)**, como a chave do TMDB. O valor do painel tem prioridade sobre as variáveis de
+  ambiente, e o recurso passa a funcionar no app Android (que não repassa variáveis novas ao servidor). A senha nunca
+  volta na resposta da API, e trocar as credenciais esquece o login e a pausa da conta anterior.
+
 ## [0.37.1] - 2026-12-13
 
 ### Corrigido

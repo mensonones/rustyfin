@@ -13,6 +13,10 @@ pub struct Runtime {
     /// Intervalo do scan automático em segundos (0 = só ao iniciar e sob demanda).
     pub scan_interval_secs: u64,
     pub max_transcodes: usize,
+    /// Legendas pt-BR do `OpenSubtitles`: chave do consumer e, opcionalmente, a conta (cota maior).
+    pub opensubtitles_api_key: Option<String>,
+    pub opensubtitles_username: Option<String>,
+    pub opensubtitles_password: Option<String>,
 }
 
 impl Default for Runtime {
@@ -23,6 +27,9 @@ impl Default for Runtime {
             server_name: "Rustyfin".to_string(),
             scan_interval_secs: 300,
             max_transcodes: 2,
+            opensubtitles_api_key: None,
+            opensubtitles_username: None,
+            opensubtitles_password: None,
         }
     }
 }
@@ -65,6 +72,16 @@ pub fn server_name() -> String {
 
 pub fn scan_interval_secs() -> u64 {
     snapshot().scan_interval_secs
+}
+
+/// Variável de ambiente preenchida (sem espaços nas pontas).
+fn ambiente(nome: &str) -> Option<String> {
+    std::env::var(nome).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+/// Valor salvo no painel, senão o da variável de ambiente; vazio conta como ausente.
+async fn painel_ou_ambiente(pool: &DbPool, chave: &str, variavel: &str) -> Option<String> {
+    read(pool, chave).await.filter(|v| !v.is_empty()).or_else(|| ambiente(variavel))
 }
 
 async fn read(pool: &DbPool, key: &str) -> Option<String> {
@@ -114,6 +131,12 @@ pub async fn load(pool: &DbPool, config: &AppConfig) {
         .map(|m| m.clamp(1, MAX_TRANSCODES_LIMIT));
     AUTO_SLOTS.store(explicit.is_none(), std::sync::atomic::Ordering::Relaxed);
     let max_transcodes = explicit.unwrap_or_else(|| snapshot().max_transcodes);
+    let opensubtitles_api_key =
+        painel_ou_ambiente(pool, "opensubtitles_api_key", "RUSTYFIN_OPENSUBTITLES_API_KEY").await;
+    let opensubtitles_username =
+        painel_ou_ambiente(pool, "opensubtitles_username", "RUSTYFIN_OPENSUBTITLES_USERNAME").await;
+    let opensubtitles_password =
+        painel_ou_ambiente(pool, "opensubtitles_password", "RUSTYFIN_OPENSUBTITLES_PASSWORD").await;
     if let Ok(mut w) = cell().write() {
         *w = Runtime {
             tmdb_api_key: key.filter(|k| !k.is_empty()),
@@ -121,6 +144,9 @@ pub async fn load(pool: &DbPool, config: &AppConfig) {
             server_name,
             scan_interval_secs,
             max_transcodes,
+            opensubtitles_api_key,
+            opensubtitles_username,
+            opensubtitles_password,
         };
     }
     crate::transcode::set_max_slots(max_transcodes);
@@ -137,6 +163,10 @@ pub struct Alteracoes<'a> {
     /// `Some("")` apaga a chave salva (volta ao valor do ambiente, se houver).
     pub tmdb_api_key: Option<&'a str>,
     pub tmdb_language: Option<&'a str>,
+    /// Para os três campos do `OpenSubtitles`, `Some("")` apaga o valor salvo.
+    pub opensubtitles_api_key: Option<&'a str>,
+    pub opensubtitles_username: Option<&'a str>,
+    pub opensubtitles_password: Option<&'a str>,
 }
 
 /// Valida e grava todas as alterações numa única transação, e publica o estado efetivo uma vez. A trava cobre a
@@ -185,6 +215,15 @@ pub async fn update(
     }
     if let Some(l) = alteracoes.tmdb_language.map(str::trim) {
         write(&mut tx, "tmdb_language", if l.is_empty() { None } else { Some(l) }).await?;
+    }
+    for (chave, valor) in [
+        ("opensubtitles_api_key", alteracoes.opensubtitles_api_key),
+        ("opensubtitles_username", alteracoes.opensubtitles_username),
+        ("opensubtitles_password", alteracoes.opensubtitles_password),
+    ] {
+        if let Some(v) = valor.map(str::trim) {
+            write(&mut tx, chave, if v.is_empty() { None } else { Some(v) }).await?;
+        }
     }
     tx.commit().await?;
     load(pool, config).await;

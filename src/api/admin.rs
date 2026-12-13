@@ -656,7 +656,11 @@ fn settings_json() -> Value {
         "tmdbLanguage": rt.tmdb_language,
         "serverName": rt.server_name,
         "scanIntervalSecs": rt.scan_interval_secs,
-        "maxTranscodes": rt.max_transcodes
+        "maxTranscodes": rt.max_transcodes,
+        "opensubtitlesConfigured": rt.opensubtitles_api_key.is_some(),
+        "opensubtitlesKeyPreview": rt.opensubtitles_api_key.as_deref().map(settings::mask_key),
+        "opensubtitlesUsername": rt.opensubtitles_username,
+        "opensubtitlesPasswordSet": rt.opensubtitles_password.is_some()
     })
 }
 
@@ -664,7 +668,8 @@ async fn get_settings() -> Json<Value> {
     Json(settings_json())
 }
 
-/// `tmdbApiKey: ""` apaga a chave salva; campos ausentes não mudam.
+/// `tmdbApiKey: ""` apaga a chave salva (o mesmo vale para os campos `opensubtitles*`); campos
+/// ausentes não mudam.
 async fn put_settings(State(st): State<AdminState>, Json(body): Json<Value>) -> Response {
     let key = body.get("tmdbApiKey").and_then(|v| v.as_str());
     let lang = body.get("tmdbLanguage").and_then(|v| v.as_str());
@@ -682,12 +687,18 @@ async fn put_settings(State(st): State<AdminState>, Json(body): Json<Value>) -> 
     let name = body.get("serverName").and_then(|v| v.as_str());
     let interval = body.get("scanIntervalSecs").and_then(serde_json::Value::as_u64);
     let max_tx = body.get("maxTranscodes").and_then(serde_json::Value::as_u64).map(|v| v as usize);
+    let os_chave = body.get("opensubtitlesApiKey").and_then(|v| v.as_str());
+    let os_usuario = body.get("opensubtitlesUsername").and_then(|v| v.as_str());
+    let os_senha = body.get("opensubtitlesPassword").and_then(|v| v.as_str());
     let alteracoes = settings::Alteracoes {
         server_name: name,
         scan_interval_secs: interval,
         max_transcodes: max_tx,
         tmdb_api_key: key,
         tmdb_language: lang,
+        opensubtitles_api_key: os_chave,
+        opensubtitles_username: os_usuario,
+        opensubtitles_password: os_senha,
     };
     // Tudo numa gravação só: um pedido inválido ou uma falha do banco não aplica metade das configurações.
     match settings::update(&st.pool, &st.config, &alteracoes).await {
@@ -695,7 +706,13 @@ async fn put_settings(State(st): State<AdminState>, Json(body): Json<Value>) -> 
         Ok(Err(msg)) => return (StatusCode::BAD_REQUEST, Json(json!({ "Message": msg }))).into_response(),
         Err(e) => return db_error(e),
     }
-    // Com chave nova, itens ainda sem metadados são buscados no próximo ciclo.
+    // Credenciais novas do OpenSubtitles: esquece o login e a pausa (cota ou chave recusada) da
+    // conta anterior.
+    if os_chave.is_some() || os_usuario.is_some() || os_senha.is_some() {
+        crate::opensubtitles::reiniciar();
+    }
+    // Com chave nova, itens ainda sem metadados são buscados no próximo ciclo (e as legendas que
+    // faltam).
     library::request_scan_now(&st.scan);
     Json(settings_json()).into_response()
 }

@@ -576,6 +576,24 @@
         </div>
       </div>
     </div>
+    <div class="card" id="cartaoLegendas">
+      <h3>Legendas pt-BR (OpenSubtitles)</h3>
+      <p class="hint">Baixa legendas em português do Brasil para os filmes e episódios sem nenhuma, depois de cada varredura. Crie um consumer em opensubtitles.com/consumers para ter a chave. Usuário e senha são opcionais e aumentam a cota diária.</p>
+      <label for="osKey">Chave de API <span class="badge" id="osState"></span></label>
+      <input id="osKey" type="password" autocomplete="off" placeholder="Deixe em branco para manter a atual">
+      <label for="osUser">Usuário do OpenSubtitles (opcional)</label>
+      <input id="osUser" autocomplete="off">
+      <label for="osPass">Senha do OpenSubtitles (opcional)</label>
+      <input id="osPass" type="password" autocomplete="new-password" placeholder="Deixe em branco para manter a atual">
+      <div class="savebar">
+        <span class="state" id="estadoLegendas" role="status">Nenhuma alteração</span>
+        <div class="row">
+          <button class="btn danger" id="limparLegendas" type="button">Desligar</button>
+          <button class="btn" id="descartarLegendas" type="button" disabled>Descartar</button>
+          <button class="btn primary" id="salvarLegendas" disabled>Salvar legendas</button>
+        </div>
+      </div>
+    </div>
     </div>
   </section>
 
@@ -865,6 +883,12 @@ const I18N = {
   'pt-BR': 'en-US',
   'Remover chave': 'Remove key',
   'Salvar metadados': 'Save metadata',
+  'Legendas pt-BR (OpenSubtitles)': 'pt-BR subtitles (OpenSubtitles)',
+  'Baixa legendas em português do Brasil para os filmes e episódios sem nenhuma, depois de cada varredura. Crie um consumer em opensubtitles.com/consumers para ter a chave. Usuário e senha são opcionais e aumentam a cota diária.': 'Downloads Brazilian Portuguese subtitles for movies and episodes that have none, after each scan. Create a consumer at opensubtitles.com/consumers to get the key. Username and password are optional and raise the daily quota.',
+  'Usuário do OpenSubtitles (opcional)': 'OpenSubtitles username (optional)',
+  'Senha do OpenSubtitles (opcional)': 'OpenSubtitles password (optional)',
+  'Desligar': 'Turn off',
+  'Salvar legendas': 'Save subtitles',
   'Versões recomendadas': 'Recommended versions',
   'Conversões MP4 que apareceram em pelo menos duas sessões. O preparo aguarda a reprodução terminar.': 'MP4 conversions that showed up in at least two sessions. Preparation waits for playback to finish.',
   'Atualizar recomendações': 'Refresh recommendations',
@@ -1041,6 +1065,14 @@ const I18N = {
   'Os metadados online param até você informar outra chave.': 'Online metadata stops until you enter another key.',
   'Remover a chave do TMDB?': 'Remove the TMDB key?',
   'Chave removida.': 'Key removed.',
+  'Cole a chave do consumer do OpenSubtitles': 'Paste the OpenSubtitles consumer key',
+  'ligado': 'on',
+  'desligado': 'off',
+  'Senha salva (deixe em branco para manter)': 'Password saved (leave blank to keep it)',
+  'O download de legendas para até você informar outra chave.': 'Subtitle downloads stop until you enter another key.',
+  'Desligar as legendas do OpenSubtitles?': 'Turn off OpenSubtitles subtitles?',
+  'Legendas desligadas.': 'Subtitles turned off.',
+  'Legendas salvas. A busca começa na próxima varredura.': 'Subtitles saved. The search starts on the next scan.',
   'O cliente não informou capacidades de vídeo.': 'The client did not report video capabilities.',
   'O scanner ainda não identificou o codec de vídeo.': 'The scanner has not identified the video codec yet.',
   'A conversão está indisponível porque o FFmpeg não está ativo.': 'Conversion is unavailable because FFmpeg is not active.',
@@ -1687,30 +1719,42 @@ async function loadSettings() {
   const st = $('tmdbState');
   st.textContent = s.tmdbConfigured ? t('configurada') : t('não configurada');
   st.className = 'badge ' + (s.tmdbConfigured ? 'ok' : 'warn');
+  $('osKey').value = '';
+  $('osKey').placeholder = s.opensubtitlesConfigured ? t('Chave atual: {0} (deixe em branco para manter)', s.opensubtitlesKeyPreview) : t('Cole a chave do consumer do OpenSubtitles');
+  $('osUser').value = s.opensubtitlesUsername || '';
+  $('osPass').value = '';
+  $('osPass').placeholder = s.opensubtitlesPasswordSet ? t('Senha salva (deixe em branco para manter)') : '';
+  const os = $('osState');
+  os.textContent = s.opensubtitlesConfigured ? t('ligado') : t('desligado');
+  os.className = 'badge ' + (s.opensubtitlesConfigured ? 'ok' : 'warn');
   fixarBase();
 }
 // Salvar só vale com algo alterado; Descartar volta ao que está no servidor.
 const camposServidor = ['srvName', 'srvScan', 'srvTx'];
 const camposTmdb = ['tmdbKey', 'tmdbLang'];
+const camposLegendas = ['osKey', 'osUser', 'osPass'];
 let valoresBase = {};
 const mudou = (ids) => ids.some((id) => $(id).value !== valoresBase[id]);
 function atualizarSujeira() {
   const a = mudou(camposServidor);
   const b = mudou(camposTmdb);
+  const c = mudou(camposLegendas);
   $('saveServer').disabled = $('descartarServidor').disabled = !a;
   $('saveSettings').disabled = $('descartarTmdb').disabled = !b;
-  for (const [id, sujo] of [['estadoServidor', a], ['estadoTmdb', b]]) {
+  $('salvarLegendas').disabled = $('descartarLegendas').disabled = !c;
+  for (const [id, sujo] of [['estadoServidor', a], ['estadoTmdb', b], ['estadoLegendas', c]]) {
     $(id).textContent = sujo ? t('Alterações não salvas') : t('Nenhuma alteração');
     $(id).classList.toggle('dirty', sujo);
   }
 }
 function fixarBase() {
-  valoresBase = Object.fromEntries([...camposServidor, ...camposTmdb].map((id) => [id, $(id).value]));
+  valoresBase = Object.fromEntries([...camposServidor, ...camposTmdb, ...camposLegendas].map((id) => [id, $(id).value]));
   atualizarSujeira();
 }
-for (const id of [...camposServidor, ...camposTmdb]) $(id).addEventListener('input', atualizarSujeira);
+for (const id of [...camposServidor, ...camposTmdb, ...camposLegendas]) $(id).addEventListener('input', atualizarSujeira);
 $('descartarServidor').onclick = () => { for (const id of camposServidor) $(id).value = valoresBase[id]; atualizarSujeira(); };
 $('descartarTmdb').onclick = () => { for (const id of camposTmdb) $(id).value = valoresBase[id]; atualizarSujeira(); };
+$('descartarLegendas').onclick = () => { for (const id of camposLegendas) $(id).value = valoresBase[id]; atualizarSujeira(); };
 $('saveServer').onclick = () => act(async () => {
   await api('PUT', '/admin/api/settings', {
     serverName: $('srvName').value.trim(),
@@ -1725,6 +1769,15 @@ $('saveSettings').onclick = () => act(async () => {
   await api('PUT', '/admin/api/settings', body);
   await loadSettings();
 }, t('Configurações salvas.'));
+// Chave e senha em branco mantêm as salvas; o usuário vai sempre (vazio apaga).
+$('salvarLegendas').onclick = () => act(async () => {
+  const body = { opensubtitlesUsername: $('osUser').value.trim() };
+  if ($('osKey').value.trim()) body.opensubtitlesApiKey = $('osKey').value.trim();
+  if ($('osPass').value) body.opensubtitlesPassword = $('osPass').value;
+  await api('PUT', '/admin/api/settings', body);
+  await loadSettings();
+}, t('Legendas salvas. A busca começa na próxima varredura.'));
+$('limparLegendas').onclick = async () => { if (await confirmar(t('O download de legendas para até você informar outra chave.'), { titulo: t('Desligar as legendas do OpenSubtitles?'), rotulo: t('Desligar'), perigo: true })) act(async () => { await api('PUT', '/admin/api/settings', { opensubtitlesApiKey: '', opensubtitlesUsername: '', opensubtitlesPassword: '' }); await loadSettings(); }, t('Legendas desligadas.')); };
 $('clearKey').onclick = async () => { if (await confirmar(t('Os metadados online param até você informar outra chave.'), { titulo: t('Remover a chave do TMDB?'), rotulo: t('Remover'), perigo: true })) act(async () => { await api('PUT', '/admin/api/settings', { tmdbApiKey: '' }); await loadSettings(); }, t('Chave removida.')); };
 
 // ---- diagnóstico de reprodução

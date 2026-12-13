@@ -120,7 +120,7 @@ Usada por `/admin`. O painel abre em Bibliotecas, onde mostra a última varredur
 | `POST /admin/api/scan` | Inicia uma varredura imediata |
 | `POST /admin/api/desligar` | Desliga o servidor de forma graciosa (para as transcodificações e fecha o banco). **Só aceita o próprio computador** (`127.0.0.1`), mesmo com a administração aberta à rede local; o ícone da bandeja do Windows usa esta rota. Responde `202` |
 | `GET /admin/api/browse?path=...` | Lista as subpastas de um caminho (seletor de pastas) |
-| `GET/PUT /admin/api/settings` | Nome do servidor, intervalo do scan, transcodificações, chave e idioma do TMDB |
+| `GET/PUT /admin/api/settings` | Nome do servidor, intervalo do scan, transcodificações, chave e idioma do TMDB, chave e conta do OpenSubtitles (a senha nunca é devolvida) |
 | `GET/POST /admin/api/folders`, `.../folders/paths`, `.../folders/name` | Bibliotecas e pastas |
 | `GET/POST /admin/api/users`, `DELETE /admin/api/users/{id}` | Usuários |
 | `POST /admin/api/users/{id}/password`, `/policy`, `/rename` | Senha, permissões e nome |

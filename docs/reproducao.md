@@ -59,11 +59,12 @@ Faixas forçadas e o título de cada faixa são informados aos apps.
 
 Opcional e desligado por padrão. Com uma chave do [OpenSubtitles](https://www.opensubtitles.com/consumers) (crie um
 *consumer*), o servidor baixa sozinho legendas em **português do Brasil** para os filmes e episódios que ainda não têm
-nenhuma:
+nenhuma. Configure em **Configurações → Legendas pt-BR (OpenSubtitles)** no painel: a chave e, opcionalmente, o usuário
+e a senha da conta (a cota da conta é maior que a anônima, por IP). Funciona também no app Android. As variáveis de
+ambiente continuam valendo quando o painel está em branco:
 
 ```env
 RUSTYFIN_OPENSUBTITLES_API_KEY=sua-chave
-# Opcional: a cota da conta é maior que a anônima (por IP)
 RUSTYFIN_OPENSUBTITLES_USERNAME=usuario
 RUSTYFIN_OPENSUBTITLES_PASSWORD=senha
 ```

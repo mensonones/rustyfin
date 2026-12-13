@@ -1199,3 +1199,34 @@ async fn filmes_da_mesma_colecao_viram_um_boxset_nos_apps_e_um_grupo_no_painel()
         ]
     );
 }
+
+#[tokio::test]
+async fn opensubtitles_se_configura_pelo_painel_sem_expor_a_senha() {
+    let s = server("opensubtitles_painel").await;
+    let rota = "/admin/api/settings";
+    let corpo = json!({
+        "opensubtitlesApiKey": "chave-do-consumer-1234",
+        "opensubtitlesUsername": " jack ",
+        "opensubtitlesPassword": "segredo",
+    });
+    let (st, cfg) = call(&s.app, Method::PUT, rota, None, Some(corpo)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(cfg["opensubtitlesConfigured"], true);
+    assert_eq!(cfg["opensubtitlesKeyPreview"], "••••1234");
+    assert_eq!(cfg["opensubtitlesUsername"], "jack");
+    assert_eq!(cfg["opensubtitlesPasswordSet"], true);
+    assert!(!cfg.to_string().contains("segredo") && !cfg.to_string().contains("consumer-1234"));
+    assert!(rustyfin::opensubtitles::ligado());
+
+    // Campos em branco apagam: o recurso volta a ficar desligado.
+    let limpar = json!({
+        "opensubtitlesApiKey": "",
+        "opensubtitlesUsername": "",
+        "opensubtitlesPassword": "",
+    });
+    let (st, cfg) = call(&s.app, Method::PUT, rota, None, Some(limpar)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(cfg["opensubtitlesConfigured"], false);
+    assert_eq!(cfg["opensubtitlesUsername"], Value::Null);
+    assert_eq!(cfg["opensubtitlesPasswordSet"], false);
+}

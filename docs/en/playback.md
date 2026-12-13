@@ -58,11 +58,13 @@ are reported to the apps.
 ### pt-BR subtitles from OpenSubtitles
 
 Optional and off by default. With an [OpenSubtitles](https://www.opensubtitles.com/consumers) key (create a *consumer*),
-the server downloads **Brazilian Portuguese** subtitles on its own for movies and episodes that have none yet:
+the server downloads **Brazilian Portuguese** subtitles on its own for movies and episodes that have none yet. Set it
+up in **Settings → pt-BR subtitles (OpenSubtitles)** in the panel: the key and, optionally, the account username and
+password (the account quota is larger than the anonymous one, per IP). It also works in the Android app. The
+environment variables still apply when the panel is blank:
 
 ```env
 RUSTYFIN_OPENSUBTITLES_API_KEY=your-key
-# Optional: the account quota is larger than the anonymous one (per IP)
 RUSTYFIN_OPENSUBTITLES_USERNAME=user
 RUSTYFIN_OPENSUBTITLES_PASSWORD=password
 ```

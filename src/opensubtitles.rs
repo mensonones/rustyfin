@@ -1,10 +1,12 @@
 //! Legendas em português do Brasil baixadas do `OpenSubtitles` (API REST), opcional e desligada por
 //! padrão.
 //!
-//! Liga com `RUSTYFIN_OPENSUBTITLES_API_KEY`, a chave de um *consumer* criado em
-//! <https://www.opensubtitles.com/consumers>. Sem conta, o `OpenSubtitles` libera poucos downloads
-//! por dia por IP; `RUSTYFIN_OPENSUBTITLES_USERNAME` e `RUSTYFIN_OPENSUBTITLES_PASSWORD` passam a
-//! usar a cota da conta. `RUSTYFIN_OPENSUBTITLES_URL` troca o endereço (testes).
+//! Liga com a chave de um *consumer* criado em <https://www.opensubtitles.com/consumers>,
+//! informada no painel (**Configurações → Legendas pt-BR**) ou em
+//! `RUSTYFIN_OPENSUBTITLES_API_KEY`; o painel vence. Sem conta, o `OpenSubtitles` libera poucos
+//! downloads por dia por IP; usuário e senha (no painel ou em `RUSTYFIN_OPENSUBTITLES_USERNAME` e
+//! `RUSTYFIN_OPENSUBTITLES_PASSWORD`) passam a usar a cota da conta.
+//! `RUSTYFIN_OPENSUBTITLES_URL` troca o endereço (testes).
 //!
 //! Depois de cada varredura, os filmes e episódios sem legenda em português (nem embutida, nem
 //! `Filme.pt-BR.srt` ou `Filme.srt` ao lado do vídeo) são buscados, dos mais novos para os mais
@@ -52,7 +54,7 @@ const MAX_LEGENDA: usize = 2 * 1024 * 1024;
 static PAUSADO_ATE: AtomicI64 = AtomicI64::new(0);
 static SESSAO: Mutex<Option<(Sessao, i64)>> = Mutex::new(None);
 
-/// Chave e conta do `OpenSubtitles`, lidas do ambiente.
+/// Chave e conta do `OpenSubtitles` (do painel ou do ambiente).
 #[derive(Debug, Clone)]
 pub struct Credenciais {
     chave: String,
@@ -62,31 +64,36 @@ pub struct Credenciais {
 }
 
 impl Credenciais {
-    /// `None` se `RUSTYFIN_OPENSUBTITLES_API_KEY` não estiver definida: o recurso fica desligado.
+    /// As credenciais em vigor (painel, senão ambiente). `None` sem chave: o recurso fica
+    /// desligado.
     #[must_use]
-    pub fn do_ambiente() -> Option<Self> {
-        let var = |nome: &str| {
-            std::env::var(nome)
-                .ok()
-                .map(|v| v.trim().to_string())
-                .filter(|v| !v.is_empty())
-        };
+    pub fn atuais() -> Option<Self> {
+        let rt = crate::settings::snapshot();
+        let url = std::env::var("RUSTYFIN_OPENSUBTITLES_URL")
+            .ok()
+            .map(|u| u.trim().trim_end_matches('/').to_string())
+            .filter(|u| !u.is_empty())
+            .unwrap_or_else(|| URL_PADRAO.to_string());
         Some(Self {
-            chave: var("RUSTYFIN_OPENSUBTITLES_API_KEY")?,
-            usuario: var("RUSTYFIN_OPENSUBTITLES_USERNAME"),
-            senha: var("RUSTYFIN_OPENSUBTITLES_PASSWORD"),
-            url: var("RUSTYFIN_OPENSUBTITLES_URL").map_or_else(
-                || URL_PADRAO.to_string(),
-                |u| u.trim_end_matches('/').to_string(),
-            ),
+            chave: rt.opensubtitles_api_key?,
+            usuario: rt.opensubtitles_username,
+            senha: rt.opensubtitles_password,
+            url,
         })
     }
+}
+
+/// Esquece o login guardado e a pausa (cota esgotada ou chave recusada): chamado quando as
+/// credenciais mudam no painel.
+pub fn reiniciar() {
+    esquecer_sessao();
+    PAUSADO_ATE.store(0, Ordering::Relaxed);
 }
 
 /// O download automático de legendas está configurado.
 #[must_use]
 pub fn ligado() -> bool {
-    Credenciais::do_ambiente().is_some()
+    Credenciais::atuais().is_some()
 }
 
 #[derive(Debug)]
@@ -632,7 +639,7 @@ async fn processar(
 /// Baixa as legendas pt-BR que faltam. Chamada depois de cada varredura; não faz nada se o recurso
 /// estiver desligado.
 pub async fn baixar_pendentes(pool: &DbPool, cache: &Path) {
-    if let Some(c) = Credenciais::do_ambiente() {
+    if let Some(c) = Credenciais::atuais() {
         baixar_pendentes_com(pool, cache, &c).await;
     }
 }
