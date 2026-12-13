@@ -45,7 +45,7 @@ pub struct AppConfig {
     pub tmdb_image_base: String,
 }
 
-/// URL do SQLite dentro da pasta de dados (barras normais, que o sqlx aceita também no Windows).
+/// URL do `SQLite` dentro da pasta de dados (barras normais, que o `sqlx` aceita também no Windows).
 fn database_url_in(dir: &std::path::Path) -> String {
     format!("sqlite://{}?mode=rwc", dir.join("rustyfin.db").to_string_lossy().replace('\\', "/"))
 }

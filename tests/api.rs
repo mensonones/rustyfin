@@ -1,4 +1,4 @@
-//! Testes de integração: sobem o roteador real com um SQLite em arquivo temporário e fazem
+//! Testes de integração: sobem o roteador real com um `SQLite` em arquivo temporário e fazem
 //! requisições como um app Jellyfin (sem rede, via `tower::ServiceExt::oneshot`).
 
 use axum::{

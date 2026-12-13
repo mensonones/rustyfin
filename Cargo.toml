@@ -24,7 +24,6 @@ too_many_lines = "allow"
 items_after_statements = "allow"
 format_push_string = "allow"
 similar_names = "allow"
-assert_is_empty = "allow"        # nos testes
 # A biblioteca é interna ao servidor (não é publicada): documentar cada erro/pânico das funções públicas
 # e marcar tudo com #[must_use] só geraria ruído.
 missing_errors_doc = "allow"

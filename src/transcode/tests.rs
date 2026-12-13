@@ -131,7 +131,7 @@ fn url_roundtrip() {
     let p = TranscodeParams::from_query(&q, Container::Mkv, false).unwrap();
     assert!(!p.video_copy && !p.audio_copy);
     assert_eq!(p.audio_index, Some(2));
-    assert_eq!(p.start_secs, 5.0);
+    assert!((p.start_secs - 5.0).abs() < 1e-9);
     assert_eq!(p.video_bitrate, Some(6_000_000));
     assert!(TranscodeParams::from_query(&HashMap::new(), Container::Mkv, false).is_none());
 }

@@ -482,21 +482,21 @@ mod tests {
 
     #[test]
     fn backdrop_seek_point() {
-        assert_eq!(backdrop_seek_seconds(0), 8.0);
-        assert_eq!(backdrop_seek_seconds(100 * 10_000_000), 30.0);
-        assert_eq!(backdrop_seek_seconds(10_000_000), 0.5);
-        assert_eq!(backdrop_seek_seconds(7200 * 10_000_000), 600.0);
+        assert!((backdrop_seek_seconds(0) - 8.0).abs() < 1e-9);
+        assert!((backdrop_seek_seconds(100 * 10_000_000) - 30.0).abs() < 1e-9);
+        assert!((backdrop_seek_seconds(10_000_000) - 0.5).abs() < 1e-9);
+        assert!((backdrop_seek_seconds(7200 * 10_000_000) - 600.0).abs() < 1e-9);
     }
 
     #[test]
     fn seek_point() {
-        assert_eq!(thumbnail_seek_seconds(0), 5.0);
+        assert!((thumbnail_seek_seconds(0) - 5.0).abs() < 1e-9);
         // 2h → 10% = 720s, limitado a 300s
-        assert_eq!(thumbnail_seek_seconds(7200 * 10_000_000), 300.0);
+        assert!((thumbnail_seek_seconds(7200 * 10_000_000) - 300.0).abs() < 1e-9);
         // 100s → 10s
-        assert_eq!(thumbnail_seek_seconds(100 * 10_000_000), 10.0);
+        assert!((thumbnail_seek_seconds(100 * 10_000_000) - 10.0).abs() < 1e-9);
         // 1s → nunca passa da metade
-        assert_eq!(thumbnail_seek_seconds(10_000_000), 0.5);
+        assert!((thumbnail_seek_seconds(10_000_000) - 0.5).abs() < 1e-9);
     }
 
     #[test]
