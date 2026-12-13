@@ -5,6 +5,15 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+## [0.37.1] - 2026-12-13
+
+### Corrigido
+- **APK Android não atualizava:** cada release saía assinada com uma chave de debug nova (gerada pela máquina do
+  GitHub Actions), e o Android recusava instalar por cima da versão anterior. O APK agora é assinado sempre com a mesma
+  chave, guardada nos secrets do repositório, e o workflow falha se ela faltar. **Quem tem a 0.37.0 ou anterior
+  instalada precisa desinstalar o app uma vez**; daqui em diante as atualizações instalam por cima. Veja
+  [Assinatura do APK](CONTRIBUTING.md#assinatura-do-apk).
+
 ## [0.37.0] - 2026-12-13
 
 ### Adicionado
