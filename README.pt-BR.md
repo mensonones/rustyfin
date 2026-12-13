@@ -81,6 +81,8 @@ vale a pena trocar.
   UHD: ~11× o tempo real usando ~21% da CPU, contra ~7× e ~85% do `libx264`.
 - Legendas SRT/ASS/VTT, externas ou embutidas; legendas de imagem (PGS/DVD) são queimadas no vídeo.
 - [Ajuste de legendas SRT](docs/reproducao.md#corrigir-uma-faixa-srt) no painel, com atraso fixo e desvio progressivo por dois pontos.
+- [Legendas pt-BR do OpenSubtitles](docs/reproducao.md#legendas-pt-br-do-opensubtitles) (opcional): baixadas sozinhas para os
+  títulos sem legenda e gravadas como `Filme.pt-BR.srt`.
 
 **Administração**
 - Painel web em `/admin`, em português e inglês, com tema claro/escuro, paleta de comandos (Ctrl K) e avisos do que precisa de atenção: bibliotecas, usuários e permissões, dispositivos conectados e configurações, sem reiniciar.

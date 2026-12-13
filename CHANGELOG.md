@@ -5,6 +5,8 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+## [0.37.0] - 2026-12-13
+
 ### Adicionado
 - **Versão em inglês ([#1](https://github.com/mensonones/rustyfin/issues/1)):** `README.md` em inglês (o README em português passou para `README.pt-BR.md`) e a documentação completa
   em `docs/en/`, com um link de idioma no topo de cada página.
@@ -26,6 +28,12 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
   tudo em português, defina `RUSTYFIN_LANG=pt-BR` no `.env` (ou no `rustyfin.env`). Um idioma do TMDB salvo no painel
   continua valendo.
 - **App Android:** identifica as bibliotecas Filmes e Séries pelo ID, e não pelo nome, que agora depende do idioma.
+
+### Corrigido
+- **App Android (`MainActivity.kt`):** a tela não entra mais em loop ao carregar as bibliotecas. Ela só as busca quando o
+  servidor acaba de subir e tenta de novo por alguns segundos enquanto ele inicia.
+- **Clippy 1.97:** removido do `Cargo.toml` um lint que não existe (`assert_is_empty`) e corrigidos os avisos
+  `float_cmp` e `doc_markdown`; `cargo clippy --all-targets -- -D warnings` volta a passar.
 
 ### Segurança
 - **Dependências:** limitado o SQLx aos recursos usados com SQLite, removendo do `Cargo.lock` o driver opcional de MySQL e o `rsa` 0.9.10 sinalizado pelo alerta [CVE-2023-49092](https://rustsec.org/advisories/RUSTSEC-2023-0071.html).

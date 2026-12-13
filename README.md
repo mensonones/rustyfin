@@ -84,6 +84,8 @@ tells you when switching is **not** worth it.
 - SRT/ASS/VTT subtitles, external or embedded; image subtitles (PGS/DVD) are burned into the video.
 - [SRT subtitle adjustment](docs/en/playback.md#fixing-an-srt-track) in the panel, with a fixed delay and a progressive
   drift fixed from two points.
+- [pt-BR subtitles from OpenSubtitles](docs/en/playback.md#pt-br-subtitles-from-opensubtitles) (optional): downloaded
+  automatically for titles without subtitles and saved as `Movie.pt-BR.srt`.
 
 **Administration**
 - Web panel at `/admin`, in **English and Portuguese**, with light/dark theme, a command palette (Ctrl K) and warnings
