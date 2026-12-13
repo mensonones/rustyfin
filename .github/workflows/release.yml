@@ -1,15 +1,46 @@
 name: Release
 
-# Ao publicar uma tag `vX.Y.Z`, compila o binário para Windows, Linux e macOS e anexa os pacotes à versão no GitHub.
+# Ao publicar uma tag `vX.Y.Z`, compila o binário para Windows, Linux e macOS (e o APK Android) e anexa os pacotes à
+# versão no GitHub. Duas formas de disparar:
+# - `git push origin vX.Y.Z`: o workflow cria a release;
+# - publicar a release `vX.Y.Z` pelo site do GitHub (com "Create new tag"): o workflow anexa os pacotes a ela.
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
+# Uma execução por versão por vez.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
+  # Publicar pelo site cria a tag e a release juntas e pode disparar os dois eventos. A execução do `push` cede a vez
+  # quando a release já existe: a do evento `release` faz o trabalho. (A release que o próprio workflow cria não
+  # dispara nada, porque foi feita com o GITHUB_TOKEN.)
+  verificar:
+    runs-on: ubuntu-latest
+    outputs:
+      rodar: ${{ steps.decide.outputs.rodar }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "A release $GITHUB_REF_NAME já existe (publicada pelo site): o evento release cuida dela."
+            echo "rodar=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "rodar=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: verificar
+    if: needs.verificar.outputs.rodar == 'true'
     name: ${{ matrix.nome }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -88,6 +119,8 @@ jobs:
             ${{ env.ARQUIVO }}.sha256
 
   android:
+    needs: verificar
+    if: needs.verificar.outputs.rodar == 'true'
     name: android-arm64
     runs-on: ubuntu-latest
     steps:
@@ -157,7 +190,15 @@ jobs:
           versao="${GITHUB_REF_NAME#v}"
           # Notas: a seção desta versão do CHANGELOG, ou as geradas pelo GitHub se ela não existir.
           awk -v v="$versao" 'index($0, "## [" v "]") == 1 {f=1; next} index($0, "## [") == 1 {f=0} f' CHANGELOG.md > notas.md
-          if [ -s notas.md ]; then
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Release publicada pelo site: anexa os pacotes (substituindo os de uma execução anterior) e, se ela ficou
+            # sem descrição, usa a do CHANGELOG.
+            gh release upload "$GITHUB_REF_NAME" pacotes/* --clobber --repo "$GITHUB_REPOSITORY"
+            corpo="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
+            if [ -s notas.md ] && [ -z "$(printf '%s' "$corpo" | tr -d '[:space:]')" ]; then
+              gh release edit "$GITHUB_REF_NAME" --title "Rustyfin $GITHUB_REF_NAME" --notes-file notas.md --repo "$GITHUB_REPOSITORY"
+            fi
+          elif [ -s notas.md ]; then
             gh release create "$GITHUB_REF_NAME" pacotes/* --title "Rustyfin $GITHUB_REF_NAME" --notes-file notas.md --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$GITHUB_REF_NAME" pacotes/* --title "Rustyfin $GITHUB_REF_NAME" --generate-notes --repo "$GITHUB_REPOSITORY"

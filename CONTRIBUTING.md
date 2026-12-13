@@ -62,6 +62,9 @@ cargo test --locked
 ## Versões
 
 Agrupe as mudanças da versão no [changelog](CHANGELOG.md), atualize a versão do
-pacote em `Cargo.toml` e `Cargo.lock` e crie uma tag anotada `vX.Y.Z` no commit da versão.
+pacote em `Cargo.toml` e `Cargo.lock` e crie uma tag anotada `vX.Y.Z` no commit da versão
+(`git push origin vX.Y.Z`). Sem um terminal, publique a release `vX.Y.Z` pelo site do GitHub (**Releases → Draft a
+new release → Create new tag**, alvo `main`): o workflow de release compila os pacotes e os anexa a ela, e usa a seção
+da versão no CHANGELOG se a descrição ficar vazia.
 Use PATCH para correções e MINOR para funcionalidades. Na série `0.x`, mudanças
 incompatíveis também incrementam a versão menor.
