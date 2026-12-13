@@ -1,17 +1,22 @@
-//! Legendas em português do Brasil baixadas do `OpenSubtitles` (API REST), opcional e desligada por padrão.
+//! Legendas em português do Brasil baixadas do `OpenSubtitles` (API REST), opcional e desligada por
+//! padrão.
 //!
-//! Liga com `RUSTYFIN_OPENSUBTITLES_API_KEY`, a chave de um *consumer* criado em <https://www.opensubtitles.com/consumers>.
-//! Sem conta, o `OpenSubtitles` libera poucos downloads por dia por IP; `RUSTYFIN_OPENSUBTITLES_USERNAME` e
-//! `RUSTYFIN_OPENSUBTITLES_PASSWORD` passam a usar a cota da conta. `RUSTYFIN_OPENSUBTITLES_URL` troca o endereço (testes).
+//! Liga com `RUSTYFIN_OPENSUBTITLES_API_KEY`, a chave de um *consumer* criado em
+//! <https://www.opensubtitles.com/consumers>. Sem conta, o `OpenSubtitles` libera poucos downloads
+//! por dia por IP; `RUSTYFIN_OPENSUBTITLES_USERNAME` e `RUSTYFIN_OPENSUBTITLES_PASSWORD` passam a
+//! usar a cota da conta. `RUSTYFIN_OPENSUBTITLES_URL` troca o endereço (testes).
 //!
-//! Depois de cada varredura, os filmes e episódios sem legenda em português (nem embutida, nem `Filme.pt-BR.srt` ou
-//! `Filme.srt` ao lado do vídeo) são buscados, dos mais novos para os mais antigos:
-//! - pelo ID do TMDB (do filme, ou da série com temporada e episódio) e pelo hash do arquivo. Sem ID do TMDB, só vale
-//!   uma legenda feita para este mesmo arquivo (o hash precisa bater);
-//! - legendas traduzidas por máquina ou por IA e as que só traduzem trechos em outro idioma são descartadas;
-//! - a legenda vai para `Filme.pt-BR.srt`, ao lado do vídeo, ou para o cache quando a pasta é só de leitura;
-//! - sem resultado, o item é consultado de novo depois de 7 dias; com a cota do dia esgotada (HTTP 406), a busca
-//!   para até a virada do dia em UTC, quando o `OpenSubtitles` renova a cota.
+//! Depois de cada varredura, os filmes e episódios sem legenda em português (nem embutida, nem
+//! `Filme.pt-BR.srt` ou `Filme.srt` ao lado do vídeo) são buscados, dos mais novos para os mais
+//! antigos:
+//! - pelo ID do TMDB (do filme, ou da série com temporada e episódio) e pelo hash do arquivo. Sem
+//!   ID do TMDB, só vale uma legenda feita para este mesmo arquivo (o hash precisa bater);
+//! - legendas traduzidas por máquina ou por IA e as que só traduzem trechos em outro idioma são
+//!   descartadas;
+//! - a legenda vai para `Filme.pt-BR.srt`, ao lado do vídeo, ou para o cache quando a pasta é só de
+//!   leitura;
+//! - sem resultado, o item é consultado de novo depois de 7 dias; com a cota do dia esgotada (HTTP
+//!   406), a busca para até a virada do dia em UTC, quando o `OpenSubtitles` renova a cota.
 
 use crate::{db::DbPool, models::MediaStream, preferencias::mesmo_idioma};
 use serde_json::{Value, json};
@@ -61,14 +66,19 @@ impl Credenciais {
     #[must_use]
     pub fn do_ambiente() -> Option<Self> {
         let var = |nome: &str| {
-            std::env::var(nome).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+            std::env::var(nome)
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
         };
         Some(Self {
             chave: var("RUSTYFIN_OPENSUBTITLES_API_KEY")?,
             usuario: var("RUSTYFIN_OPENSUBTITLES_USERNAME"),
             senha: var("RUSTYFIN_OPENSUBTITLES_PASSWORD"),
-            url: var("RUSTYFIN_OPENSUBTITLES_URL")
-                .map_or_else(|| URL_PADRAO.to_string(), |u| u.trim_end_matches('/').to_string()),
+            url: var("RUSTYFIN_OPENSUBTITLES_URL").map_or_else(
+                || URL_PADRAO.to_string(),
+                |u| u.trim_end_matches('/').to_string(),
+            ),
         })
     }
 }
@@ -94,7 +104,9 @@ enum Erro {
 }
 
 fn agora() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
 /// A cota do `OpenSubtitles` renova à meia-noite UTC.
@@ -115,7 +127,9 @@ fn cliente() -> Result<&'static reqwest::Client, Erro> {
                 .ok()
         })
         .as_ref()
-        .ok_or_else(|| Erro::SemRede(t!("cliente HTTP indisponível", "HTTP client unavailable").to_string()))
+        .ok_or_else(|| {
+            Erro::SemRede(t!("cliente HTTP indisponível", "HTTP client unavailable").to_string())
+        })
 }
 
 async fn enviar(req: reqwest::RequestBuilder) -> Result<reqwest::Response, Erro> {
@@ -131,7 +145,11 @@ async fn enviar(req: reqwest::RequestBuilder) -> Result<reqwest::Response, Erro>
 }
 
 async fn pedir_json(req: reqwest::RequestBuilder) -> Result<Value, Erro> {
-    enviar(req).await?.json().await.map_err(|e| Erro::SemRede(e.to_string()))
+    enviar(req)
+        .await?
+        .json()
+        .await
+        .map_err(|e| Erro::SemRede(e.to_string()))
 }
 
 #[derive(Debug, Clone)]
@@ -143,7 +161,10 @@ struct Sessao {
 /// Entra na conta (se houver usuário e senha) e guarda o token; sem conta, usa a cota anônima.
 async fn sessao(c: &Credenciais) -> Result<Sessao, Erro> {
     let (Some(usuario), Some(senha)) = (&c.usuario, &c.senha) else {
-        return Ok(Sessao { base: c.url.clone(), token: None });
+        return Ok(Sessao {
+            base: c.url.clone(),
+            token: None,
+        });
     };
     if let Some((s, desde)) = SESSAO.lock().ok().and_then(|g| g.clone()) {
         if agora() - desde < VALIDADE_DO_LOGIN {
@@ -156,10 +177,15 @@ async fn sessao(c: &Credenciais) -> Result<Sessao, Erro> {
         .header("Accept", "application/json")
         .json(&json!({ "username": usuario, "password": senha }));
     let v = pedir_json(req).await?;
-    let token = v.get("token").and_then(Value::as_str).map(ToOwned::to_owned);
+    let token = v
+        .get("token")
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned);
     // Contas VIP recebem outro servidor em `base_url`.
     let base = match v.get("base_url").and_then(Value::as_str).map(str::trim) {
-        Some(b) if c.url == URL_PADRAO && !b.is_empty() => format!("https://{}/api/v1", b.trim_end_matches('/')),
+        Some(b) if c.url == URL_PADRAO && !b.is_empty() => {
+            format!("https://{}/api/v1", b.trim_end_matches('/'))
+        }
         _ => c.url.clone(),
     };
     let s = Sessao { base, token };
@@ -175,8 +201,9 @@ fn esquecer_sessao() {
     }
 }
 
-/// Hash do `OpenSubtitles`: tamanho do arquivo mais a soma (u64, little-endian, com estouro) dos primeiros e dos
-/// últimos 64 KiB. `None` para arquivos menores que 128 KiB (bloqueante: use `spawn_blocking`).
+/// Hash do `OpenSubtitles`: tamanho do arquivo mais a soma (u64, little-endian, com estouro) dos
+/// primeiros e dos últimos 64 KiB. `None` para arquivos menores que 128 KiB (bloqueante: use
+/// `spawn_blocking`).
 pub fn hash_do_arquivo(caminho: &Path) -> io::Result<Option<String>> {
     const BLOCO: u64 = 64 * 1024;
     let mut arquivo = std::fs::File::open(caminho)?;
@@ -213,11 +240,13 @@ struct Alvo {
 }
 
 impl Alvo {
-    /// Parâmetros da busca em ordem alfabética e em minúsculas, como a API pede (senão ela redireciona). `None` sem
-    /// nada que identifique o vídeo.
+    /// Parâmetros da busca em ordem alfabética e em minúsculas, como a API pede (senão ela
+    /// redireciona). `None` sem nada que identifique o vídeo.
     fn parametros(&self) -> Option<(Vec<(&'static str, String)>, bool)> {
         let mut p = vec![("languages", IDIOMA.to_string())];
-        let tem_tmdb = if let (Some(serie), Some(t), Some(e)) = (self.tmdb_serie, self.temporada, self.episodio) {
+        let tem_tmdb = if let (Some(serie), Some(t), Some(e)) =
+            (self.tmdb_serie, self.temporada, self.episodio)
+        {
             p.extend([
                 ("parent_tmdb_id", serie.to_string()),
                 ("season_number", t.to_string()),
@@ -249,7 +278,8 @@ struct Opcao {
     downloads: i64,
 }
 
-/// Lê `data[].attributes` da busca, já sem as traduções automáticas e as legendas só de trechos estrangeiros.
+/// Lê `data[].attributes` da busca, já sem as traduções automáticas e as legendas só de trechos
+/// estrangeiros.
 fn ler_busca(v: &Value) -> Vec<Opcao> {
     let sim = |a: &Value, campo: &str| a.get(campo).and_then(Value::as_bool).unwrap_or(false);
     v.get("data")
@@ -276,7 +306,8 @@ fn ler_busca(v: &Value) -> Vec<Opcao> {
         .collect()
 }
 
-/// A melhor opção: a feita para este arquivo, depois a sem descrições para surdos, depois a mais baixada.
+/// A melhor opção: a feita para este arquivo, depois a sem descrições para surdos, depois a mais
+/// baixada.
 fn escolher(opcoes: &[Opcao], exige_hash: bool) -> Option<&Opcao> {
     opcoes
         .iter()
@@ -284,8 +315,8 @@ fn escolher(opcoes: &[Opcao], exige_hash: bool) -> Option<&Opcao> {
         .max_by_key(|o| (o.hash_bate, !o.para_surdos, o.downloads))
 }
 
-/// Converte a legenda para UTF-8: aceita UTF-8 (com ou sem BOM), UTF-16 com BOM e, no resto, Windows-1252, a
-/// codificação comum das legendas antigas em português.
+/// Converte a legenda para UTF-8: aceita UTF-8 (com ou sem BOM), UTF-16 com BOM e, no resto,
+/// Windows-1252, a codificação comum das legendas antigas em português.
 fn para_utf8(bytes: &[u8]) -> String {
     if let Some(resto) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return String::from_utf8_lossy(resto).into_owned();
@@ -293,7 +324,13 @@ fn para_utf8(bytes: &[u8]) -> String {
     let utf16 = |resto: &[u8], le: bool| {
         let unidades: Vec<u16> = resto
             .chunks_exact(2)
-            .map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) })
+            .map(|c| {
+                if le {
+                    u16::from_le_bytes([c[0], c[1]])
+                } else {
+                    u16::from_be_bytes([c[0], c[1]])
+                }
+            })
             .collect();
         String::from_utf16_lossy(&unidades)
     };
@@ -348,7 +385,11 @@ fn tem_portugues_embutido(streams_json: Option<&str>) -> bool {
         .and_then(|j| serde_json::from_str::<Vec<MediaStream>>(j).ok())
         .is_some_and(|faixas| {
             faixas.iter().any(|f| {
-                f.r#type == "Subtitle" && !f.is_forced && f.language.as_deref().is_some_and(|l| mesmo_idioma(l, "por"))
+                f.r#type == "Subtitle"
+                    && !f.is_forced
+                    && f.language
+                        .as_deref()
+                        .is_some_and(|l| mesmo_idioma(l, "por"))
             })
         })
 }
@@ -359,20 +400,23 @@ fn caminho_ao_lado(video: &Path) -> Option<PathBuf> {
     Some(video.with_file_name(format!("{nome}.{SUFIXO}.srt")))
 }
 
-/// Grava por um arquivo temporário, para nunca deixar uma legenda pela metade; não substitui um arquivo existente.
+/// Grava por um arquivo temporário, para nunca deixar uma legenda pela metade; não substitui um
+/// arquivo existente.
 async fn escrever(destino: &Path, texto: &str) -> bool {
     if tokio::fs::try_exists(destino).await.unwrap_or(true) {
         return false;
     }
     let tmp = destino.with_extension("srt.part");
-    if tokio::fs::write(&tmp, texto).await.is_ok() && tokio::fs::rename(&tmp, destino).await.is_ok() {
+    if tokio::fs::write(&tmp, texto).await.is_ok() && tokio::fs::rename(&tmp, destino).await.is_ok()
+    {
         return true;
     }
     let _ = tokio::fs::remove_file(&tmp).await;
     false
 }
 
-/// Ao lado do vídeo; se a pasta não aceitar (montagem só de leitura), no cache. Devolve o caminho e se é o do cache.
+/// Ao lado do vídeo; se a pasta não aceitar (montagem só de leitura), no cache. Devolve o caminho e
+/// se é o do cache.
 async fn gravar(video: &Path, cache: &Path, item_id: &str, texto: &str) -> Option<(PathBuf, bool)> {
     if let Some(ao_lado) = caminho_ao_lado(video) {
         if escrever(&ao_lado, texto).await {
@@ -386,11 +430,16 @@ async fn gravar(video: &Path, cache: &Path, item_id: &str, texto: &str) -> Optio
     escrever(&no_cache, texto).await.then_some((no_cache, true))
 }
 
-async fn registrar(pool: &DbPool, item: &str, situacao: &str, arquivo: Option<&str>) -> Result<(), sqlx::Error> {
+async fn registrar(
+    pool: &DbPool,
+    item: &str,
+    situacao: &str,
+    arquivo: Option<&str>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO legendas_ptbr (item_id, situacao, consultado_em, arquivo) VALUES (?, ?, ?, ?)
-         ON CONFLICT(item_id) DO UPDATE SET situacao = excluded.situacao, consultado_em = excluded.consultado_em,
-            arquivo = excluded.arquivo",
+         ON CONFLICT(item_id) DO UPDATE SET situacao = excluded.situacao,
+            consultado_em = excluded.consultado_em, arquivo = excluded.arquivo",
     )
     .bind(item)
     .bind(situacao)
@@ -401,9 +450,14 @@ async fn registrar(pool: &DbPool, item: &str, situacao: &str, arquivo: Option<&s
     Ok(())
 }
 
-/// Liga a legenda ao item. Só a cópia do cache fica em `legendas_ptbr.arquivo`: a que está ao lado do vídeo o scan
-/// encontra sozinho, e se alguém apagá-la ela não volta.
-async fn anexar(pool: &DbPool, item: &str, legenda: &Path, no_cache: bool) -> Result<(), sqlx::Error> {
+/// Liga a legenda ao item. Só a cópia do cache fica em `legendas_ptbr.arquivo`: a que está ao lado
+/// do vídeo o scan encontra sozinho, e se alguém apagá-la ela não volta.
+async fn anexar(
+    pool: &DbPool,
+    item: &str,
+    legenda: &Path,
+    no_cache: bool,
+) -> Result<(), sqlx::Error> {
     let caminho = legenda.to_string_lossy();
     sqlx::query("UPDATE items SET subtitle_path = ? WHERE id = ?")
         .bind(caminho.as_ref())
@@ -416,14 +470,17 @@ async fn anexar(pool: &DbPool, item: &str, legenda: &Path, no_cache: bool) -> Re
 /// Esquece os itens que saíram do catálogo (e apaga as cópias deles no cache).
 async fn limpar_orfas(pool: &DbPool) -> Result<(), sqlx::Error> {
     let arquivos: Vec<(String,)> = sqlx::query_as(
-        "SELECT arquivo FROM legendas_ptbr WHERE arquivo IS NOT NULL AND item_id NOT IN (SELECT id FROM items)",
+        "SELECT arquivo FROM legendas_ptbr
+         WHERE arquivo IS NOT NULL AND item_id NOT IN (SELECT id FROM items)",
     )
     .fetch_all(pool)
     .await?;
     for (arquivo,) in arquivos {
         let _ = tokio::fs::remove_file(arquivo).await;
     }
-    sqlx::query("DELETE FROM legendas_ptbr WHERE item_id NOT IN (SELECT id FROM items)").execute(pool).await?;
+    sqlx::query("DELETE FROM legendas_ptbr WHERE item_id NOT IN (SELECT id FROM items)")
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -442,12 +499,13 @@ struct Pendente {
 async fn listar_pendentes(pool: &DbPool) -> Result<Vec<Pendente>, sqlx::Error> {
     let agora = agora();
     let pendentes: Vec<Pendente> = sqlx::query_as(
-        "SELECT i.id, i.path, i.media_type, i.tmdb_id AS tmdb_filme, s.tmdb_id AS tmdb_serie, i.season_number,
-                i.episode_number, i.streams_json
+        "SELECT i.id, i.path, i.media_type, i.tmdb_id AS tmdb_filme, s.tmdb_id AS tmdb_serie,
+                i.season_number, i.episode_number, i.streams_json
          FROM items i
          LEFT JOIN series s ON s.id = i.series_id
          LEFT JOIN legendas_ptbr l ON l.item_id = i.id
-         WHERE i.media_type IN ('Movie', 'Episode') AND i.subtitle_path IS NULL AND i.streams_json IS NOT NULL
+         WHERE i.media_type IN ('Movie', 'Episode') AND i.subtitle_path IS NULL
+           AND i.streams_json IS NOT NULL
            AND (l.item_id IS NULL
                 OR (l.situacao = 'sem_resultado' AND l.consultado_em < ?)
                 OR (l.situacao = 'erro' AND l.consultado_em < ?))
@@ -481,7 +539,11 @@ async fn processar(
     }
     let hash = {
         let video = video.clone();
-        tokio::task::spawn_blocking(move || hash_do_arquivo(&video)).await.ok().and_then(Result::ok).flatten()
+        tokio::task::spawn_blocking(move || hash_do_arquivo(&video))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten()
     };
     let episodio = p.media_type == "Episode";
     let alvo = Alvo {
@@ -492,7 +554,9 @@ async fn processar(
         hash,
     };
     let Some((parametros, tem_tmdb)) = alvo.parametros() else {
-        registrar(pool, &p.id, "sem_resultado", None).await.map_err(banco)?;
+        registrar(pool, &p.id, "sem_resultado", None)
+            .await
+            .map_err(banco)?;
         return Ok(false);
     };
     let consulta: Vec<String> = parametros.iter().map(|(k, v)| format!("{k}={v}")).collect();
@@ -502,7 +566,9 @@ async fn processar(
         .header("Accept", "application/json");
     let opcoes = ler_busca(&pedir_json(busca).await?);
     let Some(opcao) = escolher(&opcoes, !tem_tmdb) else {
-        registrar(pool, &p.id, "sem_resultado", None).await.map_err(banco)?;
+        registrar(pool, &p.id, "sem_resultado", None)
+            .await
+            .map_err(banco)?;
         return Ok(false);
     };
 
@@ -515,7 +581,11 @@ async fn processar(
         pedido = pedido.bearer_auth(token);
     }
     let resposta = pedir_json(pedido).await?;
-    if resposta.get("remaining").and_then(Value::as_i64).is_some_and(|r| r <= 0) {
+    if resposta
+        .get("remaining")
+        .and_then(Value::as_i64)
+        .is_some_and(|r| r <= 0)
+    {
         // Este download ainda valeu; os próximos esperam a cota renovar.
         pausar_ate_amanha();
     }
@@ -523,31 +593,44 @@ async fn processar(
         registrar(pool, &p.id, "erro", None).await.map_err(banco)?;
         return Ok(false);
     };
-    let bytes = enviar(cliente()?.get(link)).await?.bytes().await.map_err(|e| Erro::SemRede(e.to_string()))?;
+    let bytes = enviar(cliente()?.get(link))
+        .await?
+        .bytes()
+        .await
+        .map_err(|e| Erro::SemRede(e.to_string()))?;
     let texto = para_utf8(&bytes);
     if bytes.len() > MAX_LEGENDA || !texto.contains("-->") {
         registrar(pool, &p.id, "erro", None).await.map_err(banco)?;
         return Ok(false);
     }
     let Some((destino, no_cache)) = gravar(&video, cache, &p.id, &texto).await else {
-        warn!("{}", tf!(
-            "OpenSubtitles: não foi possível gravar a legenda de {}",
-            "OpenSubtitles: could not save the subtitle for {}",
-            p.path,
-        ));
+        warn!(
+            "{}",
+            tf!(
+                "OpenSubtitles: não foi possível gravar a legenda de {}",
+                "OpenSubtitles: could not save the subtitle for {}",
+                p.path,
+            )
+        );
         registrar(pool, &p.id, "erro", None).await.map_err(banco)?;
         return Ok(false);
     };
-    anexar(pool, &p.id, &destino, no_cache).await.map_err(banco)?;
-    info!("{}", tf!(
-        "OpenSubtitles: legenda pt-BR salva em {}",
-        "OpenSubtitles: pt-BR subtitle saved to {}",
-        destino.display(),
-    ));
+    anexar(pool, &p.id, &destino, no_cache)
+        .await
+        .map_err(banco)?;
+    info!(
+        "{}",
+        tf!(
+            "OpenSubtitles: legenda pt-BR salva em {}",
+            "OpenSubtitles: pt-BR subtitle saved to {}",
+            destino.display(),
+        )
+    );
     Ok(true)
 }
 
-/// Baixa as legendas pt-BR que faltam. Chamada depois de cada varredura; não faz nada se o recurso estiver desligado.
+/// Baixa as legendas pt-BR que faltam. Chamada depois de cada varredura; não faz nada se o recurso
+/// estiver desligado.
 pub async fn baixar_pendentes(pool: &DbPool, cache: &Path) {
     if let Some(c) = Credenciais::do_ambiente() {
         baixar_pendentes_com(pool, cache, &c).await;
@@ -559,16 +642,25 @@ async fn baixar_pendentes_com(pool: &DbPool, cache: &Path, c: &Credenciais) {
         return;
     }
     if let Err(e) = limpar_orfas(pool).await {
-        warn!("{}", tf!("OpenSubtitles: falha ao limpar o registro: {e}", "OpenSubtitles: failed to clean up: {e}"));
+        warn!(
+            "{}",
+            tf!(
+                "OpenSubtitles: falha ao limpar o registro: {e}",
+                "OpenSubtitles: failed to clean up: {e}"
+            )
+        );
     }
     let pendentes = match listar_pendentes(pool).await {
         Ok(p) if !p.is_empty() => p,
         Ok(_) => return,
         Err(e) => {
-            warn!("{}", tf!(
-                "OpenSubtitles: falha ao listar os itens sem legenda: {e}",
-                "OpenSubtitles: failed to list items without subtitles: {e}",
-            ));
+            warn!(
+                "{}",
+                tf!(
+                    "OpenSubtitles: falha ao listar os itens sem legenda: {e}",
+                    "OpenSubtitles: failed to list items without subtitles: {e}",
+                )
+            );
             return;
         }
     };
@@ -578,18 +670,24 @@ async fn baixar_pendentes_com(pool: &DbPool, cache: &Path, c: &Credenciais) {
             if matches!(e, Erro::Recusado(_)) {
                 PAUSADO_ATE.store(agora() + PAUSA_RECUSADO, Ordering::Relaxed);
             }
-            warn!("{}", tf!(
-                "OpenSubtitles: login falhou ({e:?}); confira o usuário e a senha.",
-                "OpenSubtitles: login failed ({e:?}); check the username and password.",
-            ));
+            warn!(
+                "{}",
+                tf!(
+                    "OpenSubtitles: login falhou ({e:?}); confira o usuário e a senha.",
+                    "OpenSubtitles: login failed ({e:?}); check the username and password.",
+                )
+            );
             return;
         }
     };
-    info!("{}", tf!(
-        "OpenSubtitles: buscando legendas pt-BR para {} itens...",
-        "OpenSubtitles: looking for pt-BR subtitles for {} items...",
-        pendentes.len(),
-    ));
+    info!(
+        "{}",
+        tf!(
+            "OpenSubtitles: buscando legendas pt-BR para {} itens...",
+            "OpenSubtitles: looking for pt-BR subtitles for {} items...",
+            pendentes.len(),
+        )
+    );
     let mut baixadas = 0;
     for (n, p) in pendentes.iter().enumerate() {
         if agora() < PAUSADO_ATE.load(Ordering::Relaxed) {
@@ -602,51 +700,73 @@ async fn baixar_pendentes_com(pool: &DbPool, cache: &Path, c: &Credenciais) {
             Ok(baixou) => baixadas += usize::from(baixou),
             Err(Erro::Cota) => {
                 pausar_ate_amanha();
-                warn!("{}", t!(
-                    "OpenSubtitles: a cota de downloads do dia acabou; a busca volta depois da meia-noite (UTC).",
-                    "OpenSubtitles: the daily download quota is used up; searching resumes after midnight (UTC).",
-                ));
+                warn!(
+                    "{}",
+                    t!(
+                        "OpenSubtitles: a cota de downloads do dia acabou; \
+                         a busca volta depois da meia-noite (UTC).",
+                        "OpenSubtitles: the daily download quota is used up; \
+                         searching resumes after midnight (UTC).",
+                    )
+                );
                 break;
             }
             Err(Erro::Limite) => {
-                warn!("{}", t!(
-                    "OpenSubtitles: pedidos demais; o resto fica para a próxima varredura.",
-                    "OpenSubtitles: too many requests; the rest waits for the next scan.",
-                ));
+                warn!(
+                    "{}",
+                    t!(
+                        "OpenSubtitles: pedidos demais; o resto fica para a próxima varredura.",
+                        "OpenSubtitles: too many requests; the rest waits for the next scan.",
+                    )
+                );
                 break;
             }
             Err(Erro::Recusado(s)) => {
                 esquecer_sessao();
                 PAUSADO_ATE.store(agora() + PAUSA_RECUSADO, Ordering::Relaxed);
-                warn!("{}", tf!(
-                    "OpenSubtitles: HTTP {s}; confira RUSTYFIN_OPENSUBTITLES_API_KEY e a conta.",
-                    "OpenSubtitles: HTTP {s}; check RUSTYFIN_OPENSUBTITLES_API_KEY and the account.",
-                ));
+                warn!(
+                    "{}",
+                    tf!(
+                        "OpenSubtitles: HTTP {s}; \
+                         confira RUSTYFIN_OPENSUBTITLES_API_KEY e a conta.",
+                        "OpenSubtitles: HTTP {s}; \
+                         check RUSTYFIN_OPENSUBTITLES_API_KEY and the account.",
+                    )
+                );
                 break;
             }
             Err(Erro::SemRede(e)) => {
-                warn!("{}", tf!(
-                    "OpenSubtitles: sem conexão, tentando na próxima varredura ({e})",
-                    "OpenSubtitles: no connection, retrying on the next scan ({e})",
-                ));
+                warn!(
+                    "{}",
+                    tf!(
+                        "OpenSubtitles: sem conexão, tentando na próxima varredura ({e})",
+                        "OpenSubtitles: no connection, retrying on the next scan ({e})",
+                    )
+                );
                 break;
             }
             Err(Erro::Status(s)) => {
-                warn!("{}", tf!(
-                    "OpenSubtitles: HTTP {s} para {}",
-                    "OpenSubtitles: HTTP {s} for {}",
-                    p.path,
-                ));
+                warn!(
+                    "{}",
+                    tf!(
+                        "OpenSubtitles: HTTP {s} para {}",
+                        "OpenSubtitles: HTTP {s} for {}",
+                        p.path,
+                    )
+                );
                 let _ = registrar(pool, &p.id, "erro", None).await;
             }
         }
     }
     if baixadas > 0 {
         crate::api::facets::invalidar();
-        info!("{}", tf!(
-            "OpenSubtitles: {baixadas} legendas pt-BR baixadas.",
-            "OpenSubtitles: {baixadas} pt-BR subtitles downloaded.",
-        ));
+        info!(
+            "{}",
+            tf!(
+                "OpenSubtitles: {baixadas} legendas pt-BR baixadas.",
+                "OpenSubtitles: {baixadas} pt-BR subtitles downloaded.",
+            )
+        );
     }
 }
 
@@ -662,7 +782,10 @@ mod tests {
         // Só zeros: o hash é o próprio tamanho.
         let zeros = dir.join("zeros.bin");
         std::fs::write(&zeros, vec![0_u8; 128 * 1024]).unwrap();
-        assert_eq!(hash_do_arquivo(&zeros).unwrap().as_deref(), Some("0000000000020000"));
+        assert_eq!(
+            hash_do_arquivo(&zeros).unwrap().as_deref(),
+            Some("0000000000020000")
+        );
         // Uma palavra 1 no começo e outra no fim, com o meio ignorado.
         let mut dados = vec![0_u8; 200 * 1024];
         dados[0] = 1;
@@ -671,7 +794,10 @@ mod tests {
         dados[100 * 1024] = 0xFF;
         let marcado = dir.join("marcado.bin");
         std::fs::write(&marcado, &dados).unwrap();
-        assert_eq!(hash_do_arquivo(&marcado).unwrap(), Some(format!("{:016x}", 200 * 1024 + 2)));
+        assert_eq!(
+            hash_do_arquivo(&marcado).unwrap(),
+            Some(format!("{:016x}", 200 * 1024 + 2))
+        );
         // Pequeno demais para o hash.
         let pequeno = dir.join("pequeno.bin");
         std::fs::write(&pequeno, b"x").unwrap();
@@ -690,18 +816,37 @@ mod tests {
         };
         let (p, tem_tmdb) = episodio.parametros().unwrap();
         let chaves: Vec<_> = p.iter().map(|(k, _)| *k).collect();
-        assert_eq!(chaves, ["episode_number", "languages", "moviehash", "parent_tmdb_id", "season_number"]);
+        assert_eq!(
+            chaves,
+            [
+                "episode_number",
+                "languages",
+                "moviehash",
+                "parent_tmdb_id",
+                "season_number"
+            ]
+        );
         assert!(p.contains(&("moviehash", "abcdef0123456789".into())) && tem_tmdb);
-        let filme = Alvo { tmdb_filme: Some(27_205), ..Alvo::default() };
-        assert_eq!(filme.parametros().unwrap().0, [("languages", "pt-br".into()), ("tmdb_id", "27205".into())]);
+        let filme = Alvo {
+            tmdb_filme: Some(27_205),
+            ..Alvo::default()
+        };
+        assert_eq!(
+            filme.parametros().unwrap().0,
+            [("languages", "pt-br".into()), ("tmdb_id", "27205".into())]
+        );
         // Sem TMDB, só pelo hash; sem nenhum dos dois, não há busca.
-        let so_hash = Alvo { hash: Some("1".into()), ..Alvo::default() };
+        let so_hash = Alvo {
+            hash: Some("1".into()),
+            ..Alvo::default()
+        };
         assert!(!so_hash.parametros().unwrap().1);
         assert!(Alvo::default().parametros().is_none());
     }
 
     fn resultado(id: i64, idioma: &str, extra: &Value) -> Value {
-        let mut a = json!({ "language": idioma, "download_count": 10, "files": [{ "file_id": id }] });
+        let mut a =
+            json!({ "language": idioma, "download_count": 10, "files": [{ "file_id": id }] });
         if let (Some(a), Some(extra)) = (a.as_object_mut(), extra.as_object()) {
             a.extend(extra.clone());
         }
@@ -738,18 +883,20 @@ mod tests {
     #[test]
     fn so_legenda_completa_em_portugues_conta_como_embutida() {
         let faixa = |idioma: &str, forcada: bool| {
-            json!({ "Codec": "subrip", "Language": idioma, "Type": "Subtitle", "Index": 2, "IsDefault": false,
-                    "IsForced": forcada })
+            json!({ "Codec": "subrip", "Language": idioma, "Type": "Subtitle", "Index": 2,
+                    "IsDefault": false, "IsForced": forcada })
         };
         let json = |f: Value| Some(json!([f]).to_string());
         assert!(tem_portugues_embutido(json(faixa("por", false)).as_deref()));
         assert!(!tem_portugues_embutido(json(faixa("por", true)).as_deref()));
-        assert!(!tem_portugues_embutido(json(faixa("eng", false)).as_deref()));
+        assert!(!tem_portugues_embutido(
+            json(faixa("eng", false)).as_deref()
+        ));
         assert!(!tem_portugues_embutido(Some("[]")));
     }
 
-    /// Servidor HTTP mínimo da API: login, busca, pedido de download e o arquivo. Guarda a primeira linha e os
-    /// cabeçalhos de cada pedido.
+    /// Servidor HTTP mínimo da API: login, busca, pedido de download e o arquivo. Guarda a primeira
+    /// linha e os cabeçalhos de cada pedido.
     async fn servidor(srt: &'static [u8]) -> (String, Arc<Mutex<Vec<String>>>) {
         let escuta = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://127.0.0.1:{}", escuta.local_addr().unwrap().port());
@@ -758,7 +905,9 @@ mod tests {
         tokio::spawn(async move {
             use tokio::io::{AsyncReadExt, AsyncWriteExt};
             loop {
-                let Ok((mut s, _)) = escuta.accept().await else { return };
+                let Ok((mut s, _)) = escuta.accept().await else {
+                    return;
+                };
                 let (registro, link) = (registro.clone(), link.clone());
                 tokio::spawn(async move {
                     let mut buf = vec![0_u8; 16384];
@@ -766,7 +915,12 @@ mod tests {
                     let pedido = String::from_utf8_lossy(&buf[..n]).into_owned();
                     registro.lock().unwrap().push(pedido.clone());
                     let (tipo, corpo) = if pedido.starts_with("POST /login") {
-                        ("application/json", json!({ "token": "jwt", "base_url": "outro.host" }).to_string().into_bytes())
+                        (
+                            "application/json",
+                            json!({ "token": "jwt", "base_url": "outro.host" })
+                                .to_string()
+                                .into_bytes(),
+                        )
                     } else if pedido.starts_with("GET /subtitles") {
                         let busca = json!({ "data": [
                             resultado(7, "pt-BR", &json!({ "download_count": 3 })),
@@ -774,12 +928,18 @@ mod tests {
                         ] });
                         ("application/json", busca.to_string().into_bytes())
                     } else if pedido.starts_with("POST /download") {
-                        ("application/json", json!({ "link": link, "remaining": 19 }).to_string().into_bytes())
+                        (
+                            "application/json",
+                            json!({ "link": link, "remaining": 19 })
+                                .to_string()
+                                .into_bytes(),
+                        )
                     } else {
                         ("application/x-subrip", srt.to_vec())
                     };
                     let cabecalho = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: {tipo}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        "HTTP/1.1 200 OK\r\nContent-Type: {tipo}\r\nContent-Length: {}\r\n\
+                         Connection: close\r\n\r\n",
                         corpo.len()
                     );
                     let _ = s.write_all(cabecalho.as_bytes()).await;
@@ -792,7 +952,8 @@ mod tests {
 
     #[tokio::test]
     async fn baixa_a_legenda_ptbr_ao_lado_do_episodio_sem_legenda() {
-        let base = std::env::temp_dir().join(format!("rustyfin-opensubtitles-{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("rustyfin-opensubtitles-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let midia = base.join("Bleach (2004)").join("Season 01");
         std::fs::create_dir_all(&midia).unwrap();
@@ -807,13 +968,17 @@ mod tests {
         std::fs::write(&video, vec![1_u8; 256 * 1024]).unwrap();
         let com_embutida = midia.join("Bleach - S01E022.mkv");
         std::fs::write(&com_embutida, b"x").unwrap();
-        let embutida = json!([{ "Codec": "subrip", "Language": "por", "Type": "Subtitle", "Index": 2,
+        let embutida =
+            json!([{ "Codec": "subrip", "Language": "por", "Type": "Subtitle", "Index": 2,
                                 "IsDefault": false }])
-        .to_string();
-        for (id, caminho, ep, faixas) in [("e21", &video, 21, "[]"), ("e22", &com_embutida, 22, embutida.as_str())] {
+            .to_string();
+        for (id, caminho, ep, faixas) in [
+            ("e21", &video, 21, "[]"),
+            ("e22", &com_embutida, 22, embutida.as_str()),
+        ] {
             sqlx::query(
-                "INSERT INTO items (id, name, path, media_type, series_id, series_name, season_number,
-                    episode_number, streams_json)
+                "INSERT INTO items (id, name, path, media_type, series_id, series_name,
+                    season_number, episode_number, streams_json)
                  VALUES (?, 'Bleach', ?, 'Episode', 's-bleach', 'Bleach', 1, ?, ?)",
             )
             .bind(id)
@@ -824,39 +989,72 @@ mod tests {
             .await
             .unwrap();
         }
-        sqlx::query("INSERT INTO series (id, tmdb_id) VALUES ('s-bleach', 30984)").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO series (id, tmdb_id) VALUES ('s-bleach', 30984)")
+            .execute(&pool)
+            .await
+            .unwrap();
 
         let (url, pedidos) = servidor(b"1\r\n00:00:01,000 --> 00:00:02,000\r\nN\xe3o!\r\n").await;
-        let c = Credenciais { chave: "chave".into(), usuario: Some("jack".into()), senha: Some("s".into()), url };
+        let c = Credenciais {
+            chave: "chave".into(),
+            usuario: Some("jack".into()),
+            senha: Some("s".into()),
+            url,
+        };
         baixar_pendentes_com(&pool, &base.join("cache"), &c).await;
 
         let ao_lado = midia.join("Bleach - S01E021.pt-BR.srt");
-        assert_eq!(std::fs::read_to_string(&ao_lado).unwrap(), "1\r\n00:00:01,000 --> 00:00:02,000\r\nNão!\r\n");
-        let (legenda, situacao, arquivo): (Option<String>, String, Option<String>) = sqlx::query_as(
-            "SELECT i.subtitle_path, l.situacao, l.arquivo FROM items i JOIN legendas_ptbr l ON l.item_id = i.id
-             WHERE i.id = 'e21'",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&ao_lado).unwrap(),
+            "1\r\n00:00:01,000 --> 00:00:02,000\r\nNão!\r\n"
+        );
+        let (legenda, situacao, arquivo): (Option<String>, String, Option<String>) =
+            sqlx::query_as(
+                "SELECT i.subtitle_path, l.situacao, l.arquivo
+             FROM items i JOIN legendas_ptbr l ON l.item_id = i.id WHERE i.id = 'e21'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         assert_eq!(legenda.as_deref(), Some(ao_lado.to_string_lossy().as_ref()));
         assert_eq!((situacao.as_str(), arquivo), ("baixada", None));
         // O episódio com português embutido não é consultado.
         let outro: Option<(String,)> =
-            sqlx::query_as("SELECT situacao FROM legendas_ptbr WHERE item_id = 'e22'").fetch_optional(&pool).await.unwrap();
+            sqlx::query_as("SELECT situacao FROM legendas_ptbr WHERE item_id = 'e22'")
+                .fetch_optional(&pool)
+                .await
+                .unwrap();
         assert!(outro.is_none());
 
         let pedidos = pedidos.lock().unwrap().clone();
-        let busca = pedidos.iter().find(|p| p.starts_with("GET /subtitles")).unwrap();
+        let busca = pedidos
+            .iter()
+            .find(|p| p.starts_with("GET /subtitles"))
+            .unwrap();
         let hash = hash_do_arquivo(&video).unwrap().unwrap();
         assert!(busca.starts_with(&format!(
-            "GET /subtitles?episode_number=21&languages=pt-br&moviehash={hash}&parent_tmdb_id=30984&season_number=1 "
+            "GET /subtitles?episode_number=21&languages=pt-br&moviehash={hash}\
+             &parent_tmdb_id=30984&season_number=1 "
         )));
         assert!(busca.to_lowercase().contains("api-key: chave") && busca.contains("Rustyfin v"));
-        let download = pedidos.iter().find(|p| p.starts_with("POST /download")).unwrap();
+        let download = pedidos
+            .iter()
+            .find(|p| p.starts_with("POST /download"))
+            .unwrap();
         // O arquivo do hash que bate (8), com o token do login.
-        assert!(download.contains("\"file_id\":8") && download.to_lowercase().contains("authorization: bearer jwt"));
-        assert_eq!(pedidos.iter().filter(|p| p.starts_with("GET /subtitles")).count(), 1);
+        assert!(
+            download.contains("\"file_id\":8")
+                && download
+                    .to_lowercase()
+                    .contains("authorization: bearer jwt")
+        );
+        assert_eq!(
+            pedidos
+                .iter()
+                .filter(|p| p.starts_with("GET /subtitles"))
+                .count(),
+            1
+        );
 
         pool.close().await;
         let _ = std::fs::remove_dir_all(&base);

@@ -641,7 +641,8 @@ pub fn decorate_subtitles(item_id: &str, streams: &mut [MediaStream]) {
     }
 }
 
-/// Usa as trilhas do ffprobe (ou os codecs principais) e acrescenta a legenda externa (`sidecar`, o caminho dela).
+/// Usa as trilhas do ffprobe (ou os codecs principais) e acrescenta a legenda externa (`sidecar`, o
+/// caminho dela).
 pub fn build_streams(
     streams_json: Option<&str>,
     video_codec: Option<&str>,
@@ -655,9 +656,12 @@ pub fn build_streams(
         let last_index = streams.iter().map(|s| s.index).max().unwrap_or(-1);
         if let Some(index) = last_index.checked_add(1) {
             let idioma = crate::scanner::idioma_da_legenda(caminho);
-            let titulo = idioma.map(|_| t!("Português (Brasil)", "Portuguese (Brazil)").to_string());
+            let titulo =
+                idioma.map(|_| t!("Português (Brasil)", "Portuguese (Brazil)").to_string());
+            let exibido =
+                titulo.as_ref().map_or_else(|| "SRT".to_string(), |t| format!("{t} - SRT"));
             streams.push(MediaStream {
-                display_title: Some(titulo.as_ref().map_or_else(|| "SRT".to_string(), |t| format!("{t} - SRT"))),
+                display_title: Some(exibido),
                 title: titulo,
                 language: idioma.map(str::to_string),
                 is_default: false,

@@ -172,9 +172,10 @@ pub fn spawn_autoscan(pool: DbPool, config: Arc<AppConfig>, trigger: ScanTrigger
                     MINIATURAS.store(false, Ordering::Release);
                 });
             }
-            // Legendas pt-BR do OpenSubtitles (desligado sem RUSTYFIN_OPENSUBTITLES_API_KEY): poucas por ciclo, em
-            // segundo plano, para não atrasar a varredura seguinte.
-            static LEGENDAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            // Legendas pt-BR do OpenSubtitles (desligado sem RUSTYFIN_OPENSUBTITLES_API_KEY):
+            // poucas por ciclo, em segundo plano, para não atrasar a varredura seguinte.
+            static LEGENDAS: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
             if crate::opensubtitles::ligado() && !LEGENDAS.swap(true, Ordering::AcqRel) {
                 let (pool_l, cache) = (pool.clone(), config.cache_dir.clone());
                 tokio::spawn(async move {

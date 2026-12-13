@@ -205,8 +205,9 @@ pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send 
     // AniList (só séries das bibliotecas de anime): o ID da obra e a última consulta.
     add_column_if_missing(&pool, "series", "anilist_id", "INTEGER").await?;
     add_column_if_missing(&pool, "series", "anilist_checked_at", "INTEGER").await?;
-    // Legendas pt-BR do OpenSubtitles: a última consulta de cada item (`baixada`, `sem_resultado` ou `erro`) e,
-    // quando a pasta do vídeo não aceitou o arquivo, o caminho da cópia no cache (o scan a reaproveita).
+    // Legendas pt-BR do OpenSubtitles: a última consulta de cada item (`baixada`,
+    // `sem_resultado` ou `erro`) e, quando a pasta do vídeo não aceitou o arquivo, o caminho
+    // da cópia no cache (o scan a reaproveita).
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS legendas_ptbr (
             item_id TEXT PRIMARY KEY,
