@@ -15,3 +15,7 @@ docker-compose.override.yml
 .argus/
 .hallmark/
 dist/
+
+# Chaves de assinatura do APK nunca vão para o repositório
+*.jks
+*.keystore

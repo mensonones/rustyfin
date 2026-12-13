@@ -120,6 +120,11 @@ O servidor iniciará automaticamente na porta **`8097`** com as variáveis recom
 - `RUSTYFIN_MAX_TRANSCODES=1` (limita transcodificações simultâneas na CPU)
 - `RUSTYFIN_MEDIA_DIRS=/sdcard/Movies,/sdcard/Download` (editável pelo picker visual no app)
 
+> **Atualizações:** o APK das releases é assinado sempre com a mesma chave a partir da 0.37.1. Quem tem uma versão
+> anterior instalada precisa desinstalar o app uma vez antes de instalar a 0.37.1 (as versões antigas saíam com uma
+> chave diferente a cada release, e o Android recusa atualizar). Desinstalar apaga o banco do app (bibliotecas,
+> usuários e progresso); as pastas de mídia não são tocadas.
+
 Na tela do app:
 
 - **Endereço do servidor:** toque nele para copiar (útil para digitar no app da TV).

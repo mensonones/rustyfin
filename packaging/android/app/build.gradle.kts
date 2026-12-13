@@ -3,16 +3,31 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Chave fixa de assinatura das releases (o workflow a monta a partir dos secrets do GitHub). Sem ela, vale a chave
+// de debug da máquina, que muda de um computador para outro: o Android não atualiza um APK assinado por outra chave.
+val chaveDoApk: String? = System.getenv("ANDROID_KEYSTORE_PATH")
+
 android {
     namespace = "com.rustyfin.server"
     compileSdk = 36
+
+    signingConfigs {
+        chaveDoApk?.let { caminho ->
+            getByName("debug") {
+                storeFile = file(caminho)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "com.rustyfin.server"
         minSdk = 28
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.37.0"
+        versionCode = 7
+        versionName = "0.37.1"
 
         ndk {
             abiFilters += "arm64-v8a"

@@ -142,6 +142,11 @@ The server starts automatically on port **`8097`** with the variables recommende
 - `RUSTYFIN_MAX_TRANSCODES=1` (limits simultaneous transcodes on the CPU)
 - `RUSTYFIN_MEDIA_DIRS=/sdcard/Movies,/sdcard/Download` (editable with the visual picker in the app)
 
+> **Updates:** starting with 0.37.1, the release APK is always signed with the same key. If you have an earlier
+> version installed, uninstall the app once before installing 0.37.1 (older versions were signed with a different key
+> in each release, and Android refuses to update). Uninstalling erases the app's database (libraries, users and
+> progress); media folders are not touched.
+
 On the app screen:
 
 - **Server address:** tap it to copy it (handy for typing into the TV app).

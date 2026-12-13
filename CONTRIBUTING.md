@@ -68,3 +68,20 @@ new release → Create new tag**, alvo `main`): o workflow de release compila os
 da versão no CHANGELOG se a descrição ficar vazia.
 Use PATCH para correções e MINOR para funcionalidades. Na série `0.x`, mudanças
 incompatíveis também incrementam a versão menor.
+
+## Assinatura do APK
+
+O APK das releases é assinado sempre com a mesma chave, guardada nos secrets do repositório
+(**Settings → Secrets and variables → Actions**). Sem ela, o workflow de release falha: um APK assinado com
+outra chave não atualiza a instalação anterior no Android.
+
+| Secret | Conteúdo |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | O arquivo `rustyfin-release.jks` em base64 (`base64 -w0 rustyfin-release.jks`) |
+| `ANDROID_KEYSTORE_PASSWORD` | Senha do keystore |
+| `ANDROID_KEY_ALIAS` | `rustyfin` |
+| `ANDROID_KEY_PASSWORD` | Senha da chave (a mesma do keystore) |
+
+Guarde uma cópia do `.jks` e da senha fora do GitHub. Sem eles, nenhuma versão nova atualiza o app já instalado.
+O log do passo **Gera APK Android** mostra o SHA-256 do certificado, que precisa ser igual em todas as versões.
+Nunca coloque o `.jks` no repositório (o `.gitignore` já bloqueia `*.jks` e `*.keystore`).

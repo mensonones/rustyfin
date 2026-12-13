@@ -155,12 +155,30 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
+      # Sem a chave fixa, cada execução assinaria o APK com uma chave de debug nova, e o Android recusaria
+      # atualizar a instalação anterior. Por isso a release falha sem os secrets.
+      - name: Prepara a chave de assinatura do APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::Falta o secret ANDROID_KEYSTORE_BASE64 (veja CONTRIBUTING.md, Assinatura do APK)."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/rustyfin-release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/rustyfin-release.jks" >> "$GITHUB_ENV"
       - name: Gera APK Android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "sdk.dir=$ANDROID_HOME" > packaging/android/local.properties
           gradle -p packaging/android assembleDebug --no-daemon
           APK="rustyfin-${GITHUB_REF_NAME}-android-arm64.apk"
           cp packaging/android/app/build/outputs/apk/debug/app-debug.apk "$APK"
+          # Mostra o certificado no log: o SHA-256 tem que ser o mesmo em todas as versões.
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i "SHA-256"
           sha256sum "$APK" > "$APK.sha256"
           echo "APK=$APK" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
