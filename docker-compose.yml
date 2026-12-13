@@ -24,6 +24,10 @@ services:
       - TMDB_API_KEY=${TMDB_API_KEY:-}
       # Idioma dos metadados do TMDB (ex.: pt-BR, en-US). Vazio: segue RUSTYFIN_LANG.
       - RUSTYFIN_TMDB_LANGUAGE=${RUSTYFIN_TMDB_LANGUAGE:-}
+      # Opcional: legendas pt-BR do OpenSubtitles (chave de um consumer; usuário e senha aumentam a cota).
+      - RUSTYFIN_OPENSUBTITLES_API_KEY=${RUSTYFIN_OPENSUBTITLES_API_KEY:-}
+      - RUSTYFIN_OPENSUBTITLES_USERNAME=${RUSTYFIN_OPENSUBTITLES_USERNAME:-}
+      - RUSTYFIN_OPENSUBTITLES_PASSWORD=${RUSTYFIN_OPENSUBTITLES_PASSWORD:-}
       # Idioma das mensagens do servidor: inglês por padrão; pt-BR para português.
       - RUSTYFIN_LANG=${RUSTYFIN_LANG:-}
       - RUST_LOG=rustyfin=info,tower_http=debug

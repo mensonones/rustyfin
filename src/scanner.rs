@@ -84,12 +84,33 @@ struct LocalAssets {
     season_poster: Option<String>,
 }
 
+/// Sufixos de `Filme.<sufixo>.srt` lidos como português do Brasil (sem diferença de caixa).
+const SUFIXOS_PTBR: &[&str] = &["pt-br", "pt_br", "ptbr", "pob", "pt", "por"];
+
+/// Prioridade de `<legenda>.srt` para o vídeo `<video>`: `0` para `<video>.pt-BR.srt` (e os outros sufixos de
+/// português), `1` para `<video>.srt`; `None` se a legenda não é desse vídeo.
+fn prioridade_da_legenda(video: &str, legenda: &str) -> Option<u8> {
+    if legenda == video {
+        return Some(1);
+    }
+    let sufixo = legenda.strip_prefix(video)?.strip_prefix('.')?;
+    SUFIXOS_PTBR.iter().any(|s| sufixo.eq_ignore_ascii_case(s)).then_some(0)
+}
+
+/// Idioma de uma legenda externa pelo nome (`Filme.pt-BR.srt` → `por`); `None` para `Filme.srt`.
+pub fn idioma_da_legenda(caminho: &str) -> Option<&'static str> {
+    let nome = Path::new(caminho).file_stem()?.to_str()?;
+    let (_, sufixo) = nome.rsplit_once('.')?;
+    SUFIXOS_PTBR.iter().any(|s| sufixo.eq_ignore_ascii_case(s)).then_some("por")
+}
+
 /// Procura imagens e legendas locais ao lado do vídeo (bloqueante: use `spawn_blocking`).
 ///
 /// - `<nome>.jpg`, `<nome>-poster.jpg` → poster; `<nome>-fanart.jpg`, `<nome>-backdrop.jpg` → backdrop
 /// - `poster.jpg`/`cover.jpg`/`folder.jpg`... só valem se o vídeo é o único da pasta
 ///   (evita que todos os filmes de uma pasta "solta" herdem o mesmo poster).
-/// - `<nome>.srt` → legenda de texto; o nome base deve coincidir com o do vídeo.
+/// - `<nome>.srt` → legenda de texto; o nome base deve coincidir com o do vídeo. `<nome>.pt-BR.srt` (ou `.pt`, `.por`...)
+///   tem preferência e é anunciada em português.
 fn find_local_assets(video: &Path, listings: &DirListings) -> LocalAssets {
     let (Some(dir), Some(stem)) = (video.parent(), video.file_stem().and_then(|s| s.to_str())) else {
         return LocalAssets::default();
@@ -109,15 +130,19 @@ fn find_local_assets(video: &Path, listings: &DirListings) -> LocalAssets {
     let mut backdrop: Option<(u8, PathBuf)> = None;
     let mut folder_poster: Option<(u8, PathBuf)> = None;
     let mut folder_backdrop: Option<(u8, PathBuf)> = None;
-    let mut subtitle: Option<(bool, PathBuf)> = None;
+    let mut subtitle: Option<(u8, bool, PathBuf)> = None;
 
     for info in entries {
         let p = &info.path;
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
         if ext.eq_ignore_ascii_case("srt") {
-            if p.file_stem().and_then(|s| s.to_str()) == Some(stem) && info.is_file {
-                // Prefere a extensão minúscula se houver mais de um arquivo com o mesmo nome.
-                let candidate = (ext != "srt", p.clone());
+            let prioridade = p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .and_then(|legenda| prioridade_da_legenda(stem, legenda));
+            if let (Some(prioridade), true) = (prioridade, info.is_file) {
+                // `Filme.pt-BR.srt` vence `Filme.srt`; com o mesmo nome, vence a extensão minúscula.
+                let candidate = (prioridade, ext != "srt", p.clone());
                 if subtitle.as_ref().is_none_or(|current| &candidate < current) {
                     subtitle = Some(candidate);
                 }
@@ -165,7 +190,7 @@ fn find_local_assets(video: &Path, listings: &DirListings) -> LocalAssets {
     LocalAssets {
         poster: to_s(poster.or(if alone { folder_poster } else { None })),
         backdrop: to_s(backdrop.or(if alone { folder_backdrop } else { None })),
-        subtitle: subtitle.map(|(_, path)| path.to_string_lossy().into_owned()),
+        subtitle: subtitle.map(|(_, _, path)| path.to_string_lossy().into_owned()),
         ..Default::default()
     }
 }
@@ -766,7 +791,9 @@ async fn update_parsed(
             name = ?, media_type = ?, production_year = COALESCE(?, production_year),
             series_name = ?, season_number = ?, episode_number = ?,
             series_id = ?, season_id = ?,
-            poster_path = ?, backdrop_path = ?, subtitle_path = ?, library_id = ?,
+            poster_path = ?, backdrop_path = ?,
+            subtitle_path = COALESCE(?, (SELECT arquivo FROM legendas_ptbr WHERE item_id = items.id)),
+            library_id = ?,
             series_poster_path = ?, series_backdrop_path = ?, season_poster_path = ?
         WHERE path = ?
         ",
@@ -1067,6 +1094,58 @@ mod tests {
         process_media_file(&pool, &video, &parser::parse_path(&video), &[], &FolderArt::new(), &DirListings::new()).await.unwrap();
         assert_eq!(read_subtitle().await.unwrap(), None);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn legenda_ptbr_tem_preferencia_e_a_do_cache_sobrevive_ao_scan() {
+        let pool = crate::db::init_db("sqlite::memory:").await.unwrap();
+        let dir = std::env::temp_dir().join(format!("rf_sub_ptbr_{}", Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let video = dir.join("Filme.mkv");
+        std::fs::write(&video, b"x").unwrap();
+        let modified_at = std::fs::metadata(&video).unwrap().modified().unwrap()
+            .duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        sqlx::query("INSERT INTO items (id, name, path, media_type, size_bytes, modified_at, probed) VALUES ('f', 'Filme', ?, 'Movie', 1, ?, 1)")
+            .bind(video.to_str().unwrap())
+            .bind(modified_at)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let ler = || sqlx::query_scalar::<_, Option<String>>("SELECT subtitle_path FROM items WHERE id = 'f'").fetch_one(&pool);
+        let (analisado, arte, listas) = (parser::parse_path(&video), FolderArt::new(), DirListings::new());
+        let escanear = || process_media_file(&pool, &video, &analisado, &[], &arte, &listas);
+
+        // Uma cópia baixada para o cache (pasta só de leitura) continua ligada ao item depois do scan.
+        sqlx::query("INSERT INTO legendas_ptbr (item_id, situacao, consultado_em, arquivo) VALUES ('f', 'baixada', 0, '/cache/f.pt-BR.srt')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        escanear().await.unwrap();
+        assert_eq!(ler().await.unwrap().as_deref(), Some("/cache/f.pt-BR.srt"));
+
+        // Ao lado do vídeo, `Filme.pt-BR.srt` vence `Filme.srt` e a cópia do cache.
+        std::fs::write(dir.join("Filme.srt"), b"x").unwrap();
+        escanear().await.unwrap();
+        assert_eq!(ler().await.unwrap().as_deref(), dir.join("Filme.srt").to_str());
+        let ptbr = dir.join("Filme.pt-BR.srt");
+        std::fs::write(&ptbr, b"x").unwrap();
+        escanear().await.unwrap();
+        assert_eq!(ler().await.unwrap().as_deref(), ptbr.to_str());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn sufixos_de_legenda_em_portugues() {
+        assert_eq!(prioridade_da_legenda("Filme", "Filme"), Some(1));
+        for sufixo in ["pt-BR", "pt-br", "PT", "por", "pob", "ptbr", "pt_BR"] {
+            assert_eq!(prioridade_da_legenda("Filme", &format!("Filme.{sufixo}")), Some(0), "{sufixo}");
+        }
+        assert_eq!(prioridade_da_legenda("Filme", "Filme.en"), None);
+        assert_eq!(prioridade_da_legenda("Filme", "Filme 2.pt-BR"), None);
+        assert_eq!(prioridade_da_legenda("Filme", "Outro"), None);
+        assert_eq!(idioma_da_legenda("/m/Filme.pt-BR.srt"), Some("por"));
+        assert_eq!(idioma_da_legenda("/m/Filme (2010).srt"), None);
+        assert_eq!(idioma_da_legenda("/m/Filme.2010.srt"), None);
     }
 
     #[test]

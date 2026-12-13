@@ -191,7 +191,9 @@ quem só quer assistir. Cada item é uma versão própria, com testes, documenta
 - [x] Coleções de filmes do TMDB como `BoxSet`, na pasta **Coleções** dos apps e agrupadas no **Acervo** do painel.
 - [ ] Playlists (`/Playlists`) e coleções criadas à mão.
 - [ ] Transcodificação por GPU NVIDIA (precisa de hardware para validar).
-- [ ] Busca de legendas em um provedor externo, opcional e desligada por padrão.
+- [x] Legendas em português do Brasil baixadas do OpenSubtitles, opcional e desligado por padrão
+  (`RUSTYFIN_OPENSUBTITLES_API_KEY`), gravadas como `Filme.pt-BR.srt`.
+- [ ] Outros idiomas e provedores, e busca manual pelos apps (`/Items/{id}/RemoteSearch/Subtitles`).
 - [ ] SyncPlay (assistir junto).
 - [ ] Biblioteca de música.
 

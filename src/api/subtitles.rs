@@ -147,7 +147,7 @@ impl FonteLegenda {
     pub(super) fn faixas(&self) -> Vec<MediaStream> {
         build_streams(
             self.streams_json.as_deref(), self.video_codec.as_deref(), self.audio_codec.as_deref(),
-            None, None, self.subtitle_path.is_some(),
+            None, None, self.subtitle_path.as_deref(),
         )
     }
 

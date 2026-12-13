@@ -58,7 +58,7 @@ impl FonteReproducao {
     pub(super) fn faixas(&self) -> Vec<MediaStream> {
         let mut faixas = build_streams(
             self.streams_json.as_deref(), self.video_codec.as_deref(),
-            self.audio_codec.as_deref(), self.width, self.height, self.subtitle_path.is_some(),
+            self.audio_codec.as_deref(), self.width, self.height, self.subtitle_path.as_deref(),
         );
         crate::api::items::decorate_subtitles(&self.id, &mut faixas);
         faixas

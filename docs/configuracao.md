@@ -68,6 +68,9 @@ Para as configurações que existem nos dois lugares, **o valor salvo no painel 
 | `RUSTYFIN_TMDB_IMAGE_BASE` | `https://image.tmdb.org/t/p` | Endereço das imagens |
 | `RUSTYFIN_ANILIST` | ligado | `0` desliga a busca de metadados de anime no AniList (só as bibliotecas do tipo Anime a usam; veja [anime](anime.md)) |
 | `RUSTYFIN_ANILIST_URL` | `https://graphql.anilist.co` | Endereço da API do AniList (útil em testes) |
+| `RUSTYFIN_OPENSUBTITLES_API_KEY` | — | Liga o download de legendas em português do Brasil do OpenSubtitles (veja [reprodução](reproducao.md#legendas-pt-br-do-opensubtitles)) |
+| `RUSTYFIN_OPENSUBTITLES_USERNAME` / `RUSTYFIN_OPENSUBTITLES_PASSWORD` | — | Conta do OpenSubtitles: usa a cota de downloads da conta, maior que a anônima |
+| `RUSTYFIN_OPENSUBTITLES_URL` | `https://api.opensubtitles.com/api/v1` | Endereço da API do OpenSubtitles (útil em testes) |
 
 O servidor consulta o TMDB com o `curl`, que precisa estar no `PATH` (a imagem Docker já o inclui).
 

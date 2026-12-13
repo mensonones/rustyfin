@@ -14,6 +14,12 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
   ou em português com `RUSTYFIN_LANG=pt-BR` (o idioma do sistema não conta). Os nomes padrão criados pelo servidor
   (bibliotecas "Movies"/"Filmes", pasta "Collections"/"Coleções", "Chapter"/"Capítulo") seguem o mesmo idioma. O app
   Android tem as telas em inglês e português (pelo idioma do celular).
+- **Legendas pt-BR do OpenSubtitles:** com `RUSTYFIN_OPENSUBTITLES_API_KEY` (e, opcionalmente, a conta), o servidor baixa
+  depois de cada varredura legendas em português do Brasil para os filmes e episódios sem nenhuma, buscando pelo ID do
+  TMDB e pelo hash do arquivo. Grava `Filme.pt-BR.srt` ao lado do vídeo (ou no cache, se a pasta for só de leitura) e
+  respeita a cota diária. Desligado por padrão. Veja [reprodução](docs/reproducao.md#legendas-pt-br-do-opensubtitles).
+- **`Filme.pt-BR.srt`:** a legenda externa com sufixo de português (`.pt-BR`, `.pt`, `.por`, `.pob`) é reconhecida, tem
+  preferência sobre `Filme.srt` e é anunciada em português, o que a faz ser escolhida pela preferência de idioma.
 
 ### Alterado
 - **Idioma padrão: inglês.** Sem `RUSTYFIN_LANG=pt-BR`, o servidor fala inglês e busca o TMDB em `en-US`. Para manter

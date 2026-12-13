@@ -641,21 +641,25 @@ pub fn decorate_subtitles(item_id: &str, streams: &mut [MediaStream]) {
     }
 }
 
-/// Usa as trilhas do ffprobe (ou os codecs principais) e acrescenta a legenda do mesmo nome.
+/// Usa as trilhas do ffprobe (ou os codecs principais) e acrescenta a legenda externa (`sidecar`, o caminho dela).
 pub fn build_streams(
     streams_json: Option<&str>,
     video_codec: Option<&str>,
     audio_codec: Option<&str>,
     width: Option<i32>,
     height: Option<i32>,
-    has_sidecar: bool,
+    sidecar: Option<&str>,
 ) -> Vec<MediaStream> {
     let mut streams = embedded_streams(streams_json, video_codec, audio_codec, width, height);
-    if has_sidecar {
+    if let Some(caminho) = sidecar {
         let last_index = streams.iter().map(|s| s.index).max().unwrap_or(-1);
         if let Some(index) = last_index.checked_add(1) {
+            let idioma = crate::scanner::idioma_da_legenda(caminho);
+            let titulo = idioma.map(|_| t!("Português (Brasil)", "Portuguese (Brazil)").to_string());
             streams.push(MediaStream {
-                display_title: Some("SRT".to_string()),
+                display_title: Some(titulo.as_ref().map_or_else(|| "SRT".to_string(), |t| format!("{t} - SRT"))),
+                title: titulo,
+                language: idioma.map(str::to_string),
                 is_default: false,
                 is_external: true,
                 ..MediaStream::basic("subrip", "Subtitle", index)
@@ -719,7 +723,7 @@ fn map_db_item_to_dto(config: &AppConfig, row: DbItemRow) -> BaseItemDto {
         row.audio_codec.as_deref(),
         row.width,
         row.height,
-        row.subtitle_path.is_some(),
+        row.subtitle_path.as_deref(),
     );
     decorate_subtitles(&row.id, &mut streams);
 

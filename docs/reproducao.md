@@ -48,12 +48,40 @@ a conexão do cliente.
 
 | Origem | Como é entregue |
 |---|---|
-| Arquivo `.srt` ao lado do vídeo | Faixa externa, detectada na varredura |
+| Arquivo `.srt` ao lado do vídeo (`Filme.srt` ou `Filme.pt-BR.srt`) | Faixa externa, detectada na varredura. `Filme.pt-BR.srt` (também `.pt`, `.por`, `.pob`) tem preferência e é anunciada em português |
 | Texto embutido (SRT, ASS, mov_text, WebVTT) | Extraída pelo `ffmpeg` sob demanda como SRT, VTT ou ASS e guardada em cache; anunciada como `External` |
 | Imagem embutida (PGS, DVD) | **Queimada no vídeo** quando selecionada, o que força transcode |
 
 A rota de legendas é `/Videos/{id}/{fonte}/Subtitles/{n}/Stream.{srt|vtt|ass}`.
 Faixas forçadas e o título de cada faixa são informados aos apps.
+
+### Legendas pt-BR do OpenSubtitles
+
+Opcional e desligado por padrão. Com uma chave do [OpenSubtitles](https://www.opensubtitles.com/consumers) (crie um
+*consumer*), o servidor baixa sozinho legendas em **português do Brasil** para os filmes e episódios que ainda não têm
+nenhuma:
+
+```env
+RUSTYFIN_OPENSUBTITLES_API_KEY=sua-chave
+# Opcional: a cota da conta é maior que a anônima (por IP)
+RUSTYFIN_OPENSUBTITLES_USERNAME=usuario
+RUSTYFIN_OPENSUBTITLES_PASSWORD=senha
+```
+
+- **Quando:** depois de cada varredura, até 25 itens por vez, dos adicionados mais recentemente para os mais antigos.
+- **Quem fica de fora:** títulos com legenda em português embutida (as forçadas não contam) e títulos com qualquer `.srt`
+  ao lado do vídeo. Um `Filme.srt` sem idioma no nome conta como legenda existente.
+- **Como escolhe:** busca pelo ID do TMDB (filme, ou série + temporada + episódio) e pelo hash do arquivo, e prefere a
+  legenda feita para o mesmo arquivo, depois a sem descrições para surdos, depois a mais baixada. Sem ID do TMDB, só
+  aceita uma legenda com o hash igual. Traduções automáticas (máquina ou IA) e legendas só de trechos estrangeiros são
+  descartadas.
+- **Onde grava:** em `Filme.pt-BR.srt`, ao lado do vídeo. Se a pasta for só de leitura (montagem `:ro` no Docker), a
+  legenda vai para `cache/legendas/` e continua ligada ao título. Uma legenda existente nunca é substituída.
+- **Cota:** o OpenSubtitles limita os downloads por dia. Quando a cota acaba, o servidor para até a meia-noite (UTC),
+  quando ela é renovada. Títulos sem resultado são consultados de novo depois de 7 dias.
+- **Sincronia:** sem o hash igual, a legenda pode sair adiantada ou atrasada. Ajuste em
+  [Corrigir uma faixa SRT](#corrigir-uma-faixa-srt).
+- **Privacidade:** só os IDs do TMDB, a temporada, o episódio e o hash do arquivo são enviados.
 
 ### Corrigir uma faixa SRT
 

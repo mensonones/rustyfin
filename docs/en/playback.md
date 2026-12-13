@@ -48,12 +48,39 @@ with the client's connection.
 
 | Source | How it is delivered |
 |---|---|
-| `.srt` file next to the video | External track, detected during the scan |
+| `.srt` file next to the video (`Movie.srt` or `Movie.pt-BR.srt`) | External track, detected during the scan. `Movie.pt-BR.srt` (also `.pt`, `.por`, `.pob`) takes priority and is announced as Portuguese |
 | Embedded text (SRT, ASS, mov_text, WebVTT) | Extracted by `ffmpeg` on demand as SRT, VTT or ASS and cached; announced as `External` |
 | Embedded image (PGS, DVD) | **Burned into the video** when selected, which forces a transcode |
 
 The subtitle route is `/Videos/{id}/{source}/Subtitles/{n}/Stream.{srt|vtt|ass}`. Forced tracks and each track's title
 are reported to the apps.
+
+### pt-BR subtitles from OpenSubtitles
+
+Optional and off by default. With an [OpenSubtitles](https://www.opensubtitles.com/consumers) key (create a *consumer*),
+the server downloads **Brazilian Portuguese** subtitles on its own for movies and episodes that have none yet:
+
+```env
+RUSTYFIN_OPENSUBTITLES_API_KEY=your-key
+# Optional: the account quota is larger than the anonymous one (per IP)
+RUSTYFIN_OPENSUBTITLES_USERNAME=user
+RUSTYFIN_OPENSUBTITLES_PASSWORD=password
+```
+
+- **When:** after each scan, up to 25 items at a time, from the most recently added to the oldest.
+- **Skipped:** titles with an embedded Portuguese subtitle (forced ones don't count) and titles with any `.srt` next to
+  the video. A `Movie.srt` without a language in the name counts as an existing subtitle.
+- **How it picks:** it searches by TMDB ID (movie, or show + season + episode) and by the file hash, and prefers the
+  subtitle made for the same file, then one without descriptions for the hearing impaired, then the most downloaded.
+  Without a TMDB ID, it only accepts a subtitle with a matching hash. Automatic translations (machine or AI) and
+  foreign-parts-only subtitles are discarded.
+- **Where it saves:** to `Movie.pt-BR.srt`, next to the video. If the folder is read-only (a `:ro` Docker mount), the
+  subtitle goes to `cache/legendas/` and stays linked to the title. An existing subtitle is never replaced.
+- **Quota:** OpenSubtitles limits downloads per day. When the quota runs out, the server stops until midnight (UTC),
+  when it is renewed. Titles without a result are searched again after 7 days.
+- **Sync:** without a matching hash, the subtitle may be early or late. Adjust it in
+  [Fixing an SRT track](#fixing-an-srt-track).
+- **Privacy:** only the TMDB IDs, season, episode and file hash are sent.
 
 ### Fixing an SRT track
 
