@@ -838,6 +838,21 @@ async fn probe_file(path: &Path) -> Option<MediaMetadata> {
     parse_ffprobe(&output.stdout)
 }
 
+/// Bits por componente: o ffprobe informa em `bits_per_raw_sample` ou só no formato de pixel.
+fn bit_depth(stream: &serde_json::Value) -> Option<i32> {
+    if let Some(bits) = stream["bits_per_raw_sample"].as_str().and_then(|v| v.parse().ok()) {
+        return Some(bits);
+    }
+    let pix = stream["pix_fmt"].as_str()?;
+    Some(if pix.contains("p10") {
+        10
+    } else if pix.contains("p12") {
+        12
+    } else {
+        8
+    })
+}
+
 fn parse_ffprobe(stdout: &[u8]) -> Option<MediaMetadata> {
     let json: serde_json::Value = serde_json::from_slice(stdout).ok()?;
 
@@ -927,6 +942,13 @@ fn parse_ffprobe(stdout: &[u8]) -> Option<MediaMetadata> {
                 height: h,
                 channels,
                 sample_rate,
+                profile: stream.get("profile").and_then(|v| v.as_str()).map(String::from),
+                level: stream
+                    .get("level")
+                    .and_then(serde_json::Value::as_i64)
+                    .filter(|l| *l > 0)
+                    .map(|l| l as i32),
+                bit_depth: (kind == "Video").then(|| bit_depth(stream)).flatten(),
                 color_transfer: stream.get("color_transfer").and_then(|v| v.as_str()).map(String::from),
                 color_primaries: stream.get("color_primaries").and_then(|v| v.as_str()).map(String::from),
                 color_space: stream.get("color_space").and_then(|v| v.as_str()).map(String::from),

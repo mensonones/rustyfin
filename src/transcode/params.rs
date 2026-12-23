@@ -56,6 +56,9 @@ pub fn transcode_url(
         q.push(format!("subtitleStreamIndex={i}"));
         q.push("subtitleMethod=encode".to_string());
     }
+    if let Some(c) = plan.audio_channels {
+        q.push(format!("audioChannels={c}"));
+    }
     if let Some(b) = plan.video_bitrate {
         q.push(format!("videoBitrate={b}"));
     }
@@ -83,6 +86,8 @@ pub struct TranscodeParams {
     pub hw_decode: bool,
     /// Quadros por segmento HLS (arredondado para cima): o Quick Sync ignora `-force_key_frames` e precisa de `-g`.
     pub hw_gop: Option<u32>,
+    /// Canais do áudio recodificado; `None` = estéreo.
+    pub audio_channels: Option<i32>,
 }
 
 impl TranscodeParams {
@@ -131,6 +136,9 @@ impl TranscodeParams {
             vod_start: None,
             hw_decode: false,
             hw_gop: None,
+            audio_channels: get("audioChannels")
+                .and_then(|v| v.parse().ok())
+                .filter(|c: &i32| (3..=6).contains(c)),
         })
     }
 }

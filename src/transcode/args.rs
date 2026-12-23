@@ -293,7 +293,9 @@ pub fn build_args(
         add(&mut a, "-c:a");
         add(&mut a, "copy");
     } else {
-        for s in ["-c:a", "aac", "-b:a", "192k", "-ac", "2"] {
+        let channels = p.audio_channels.unwrap_or(2).to_string();
+        let bitrate = format!("{}", super::decide::audio_bitrate(p.audio_channels) / 1000) + "k";
+        for s in ["-c:a", "aac", "-b:a", &bitrate, "-ac", &channels] {
             add(&mut a, s);
         }
     }

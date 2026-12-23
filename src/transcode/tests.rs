@@ -1,5 +1,8 @@
 use super::*;
-use crate::models::{DeviceProfile, DirectPlayProfile, TranscodingProfile};
+use crate::models::{
+    CodecProfile, DeviceProfile, DirectPlayProfile, MediaStream, ProfileCondition,
+    TranscodingProfile,
+};
 use std::{collections::HashMap, path::Path};
 
 fn dp(container: &str, video: &str, audio: &str) -> DirectPlayProfile {
@@ -29,7 +32,7 @@ fn profile() -> DeviceProfile {
 }
 
 fn src<'a>(c: &'a str, v: &'a str, a: &'a str) -> SourceInfo<'a> {
-    SourceInfo { container: Some(c), video_codec: Some(v), audio_codec: Some(a), bitrate: Some(8_000_000) }
+    SourceInfo { container: Some(c), video_codec: Some(v), audio_codec: Some(a), bitrate: Some(8_000_000), video: None, audio: None }
 }
 
 const OPTS: RequestOptions = RequestOptions { enable_direct_play: true, enable_transcoding: true, max_bitrate: None };
@@ -91,7 +94,7 @@ fn client_can_force_transcode() {
 
 #[test]
 fn unknown_codecs_stay_direct() {
-    let s = SourceInfo { container: Some("mkv"), video_codec: None, audio_codec: None, bitrate: None };
+    let s = SourceInfo { container: Some("mkv"), video_codec: None, audio_codec: None, bitrate: None, video: None, audio: None };
     assert_eq!(decide(&s, Some(&profile()), &OPTS, true), Plan::Direct);
 }
 
@@ -117,7 +120,7 @@ fn progressive_output_when_profile_has_no_hls() {
 
 #[test]
 fn url_roundtrip() {
-    let plan = TranscodePlan { video_copy: false, audio_copy: false, container: Container::Mkv, hls: false, video_bitrate: Some(6_000_000), abr: false };
+    let plan = TranscodePlan { video_copy: false, audio_copy: false, container: Container::Mkv, hls: false, video_bitrate: Some(6_000_000), abr: false, audio_channels: None };
     let url = transcode_url("abc", &plan, "sess1", Some(2), Some(50_000_000), None);
     assert!(url.starts_with("/Videos/abc/stream.mkv?"));
     let q: HashMap<String, String> = url
@@ -145,7 +148,7 @@ fn args_str(p: &TranscodeParams, hls: Option<&Path>) -> String {
 }
 
 fn params(video_copy: bool, audio_copy: bool, container: Container, hls: bool) -> TranscodeParams {
-    TranscodeParams { video_copy, audio_copy, container, hls, audio_index: None, start_secs: 0.0, video_bitrate: None, burn_subtitle: None, tone_map_hdr: None, abr: None, has_audio: false, vod_start: None, hw_decode: false, hw_gop: None }
+    TranscodeParams { video_copy, audio_copy, container, hls, audio_index: None, start_secs: 0.0, video_bitrate: None, burn_subtitle: None, tone_map_hdr: None, abr: None, has_audio: false, vod_start: None, hw_decode: false, hw_gop: None, audio_channels: None }
 }
 
 #[test]
@@ -503,4 +506,77 @@ fn a_gpu_so_decodifica_o_que_o_hardware_suporta() {
     assert!(!gpu_decodes(Some("hevc"), Some("yuv422p10le")));
     assert!(!gpu_decodes(Some("vp9"), Some("yuv420p")));
     assert!(!gpu_decodes(None, Some("yuv420p")));
+}
+
+fn cond(condition: &str, property: &str, value: &str) -> ProfileCondition {
+    ProfileCondition {
+        condition: Some(condition.into()),
+        property: Some(property.into()),
+        value: Some(value.into()),
+        is_required: Some(false),
+    }
+}
+
+fn limit(kind: &str, codec: &str, condition: ProfileCondition) -> CodecProfile {
+    CodecProfile {
+        r#type: Some(kind.into()),
+        codec: Some(codec.into()),
+        conditions: Some(vec![condition]),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn codec_profile_blocks_10_bit_video() {
+    let mut p = profile();
+    p.codec_profiles =
+        Some(vec![limit("Video", "h264", cond("LessThanEqual", "VideoBitDepth", "8"))]);
+    let mut video = MediaStream::basic("h264", "Video", 0);
+    video.bit_depth = Some(8);
+    let mut s = src("mp4", "h264", "aac");
+    s.video = Some(&video);
+    assert_eq!(decide(&s, Some(&p), &OPTS, true), Plan::Direct);
+
+    video.bit_depth = Some(10);
+    let mut s = src("mp4", "h264", "aac");
+    s.video = Some(&video);
+    let Plan::Transcode(t) = decide(&s, Some(&p), &OPTS, true) else {
+        panic!("esperava transcode");
+    };
+    assert!(!t.video_copy && t.audio_copy);
+}
+
+#[test]
+fn ts_does_not_copy_unsupported_codecs() {
+    let mut p = profile();
+    p.direct_play_profiles = vec![dp("mp4", "av1,h264", "flac,aac")];
+    let Plan::Transcode(t) = decide(&src("mkv", "av1", "flac"), Some(&p), &OPTS, true) else {
+        panic!("esperava transcode");
+    };
+    assert!(!t.video_copy && !t.audio_copy);
+}
+
+#[test]
+fn surround_is_kept_only_when_the_client_declares_it() {
+    let mut audio = MediaStream::basic("dts", "Audio", 1);
+    audio.channels = Some(8);
+    let mut s = src("mkv", "h264", "dts");
+    s.audio = Some(&audio);
+    let mut p = profile();
+    let Plan::Transcode(t) = decide(&s, Some(&p), &OPTS, true) else {
+        panic!("esperava remux");
+    };
+    assert_eq!(t.audio_channels, None);
+
+    p.transcoding_profiles[0].max_audio_channels = Some("6".into());
+    let Plan::Transcode(t) = decide(&s, Some(&p), &OPTS, true) else {
+        panic!("esperava remux");
+    };
+    assert_eq!(t.audio_channels, Some(6));
+
+    let mut args_params = params(true, false, Container::Ts, true);
+    args_params.audio_channels = t.audio_channels;
+    let args = build_args("libx264", Path::new("a.mkv"), &args_params, Some(Path::new("d")));
+    let joined = args.iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ");
+    assert!(joined.contains("-b:a 384k -ac 6"), "{joined}");
 }

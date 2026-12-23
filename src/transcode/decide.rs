@@ -1,4 +1,4 @@
-use crate::models::DeviceProfile;
+use crate::models::{CodecProfile, DeviceProfile, MediaStream, ProfileCondition};
 
 use super::{AUDIO_BITRATE, ABR_MAX_VIDEO_BITRATE, ABR_MIN_VIDEO_BITRATE};
 
@@ -43,6 +43,8 @@ pub struct TranscodePlan {
     pub hls: bool,
     pub video_bitrate: Option<i64>,
     pub abr: bool,
+    /// Canais do áudio recodificado quando o cliente aceita surround; `None` = estéreo.
+    pub audio_channels: Option<i32>,
 }
 
 impl TranscodePlan {
@@ -50,7 +52,7 @@ impl TranscodePlan {
         if !self.hls || self.video_copy || height.is_none_or(|h| h < 360) {
             return;
         }
-        let budget = self.video_bitrate.or_else(|| source_bitrate.map(|b| b - AUDIO_BITRATE));
+        let budget = self.video_bitrate.or_else(|| source_bitrate.map(|b| b - audio_bitrate(self.audio_channels)));
         if let Some(ladder) = budget.and_then(AbrLadder::new) {
             self.video_bitrate = Some(ladder.high);
             self.abr = true;
@@ -82,6 +84,9 @@ pub struct SourceInfo<'a> {
     pub video_codec: Option<&'a str>,
     pub audio_codec: Option<&'a str>,
     pub bitrate: Option<i64>,
+    /// Faixas com os detalhes usados pelos `CodecProfiles`.
+    pub video: Option<&'a MediaStream>,
+    pub audio: Option<&'a MediaStream>,
 }
 
 pub struct RequestOptions {
@@ -110,6 +115,11 @@ fn norm_container(c: &str) -> String {
     }
 }
 
+/// Bitrate do AAC: 64 kbps por canal no surround, o padrão no estéreo.
+pub(super) fn audio_bitrate(channels: Option<i32>) -> i64 {
+    channels.map_or(AUDIO_BITRATE, |c| i64::from(c) * 64_000)
+}
+
 /// Lista de perfil ("h264,hevc"): vazia/ausente = qualquer valor.
 fn list_allows(list: Option<&str>, value: &str, norm: fn(&str) -> String) -> bool {
     match list.map(str::trim) {
@@ -123,6 +133,111 @@ fn list_allows(list: Option<&str>, value: &str, norm: fn(&str) -> String) -> boo
 
 fn is_video(kind: Option<&str>) -> bool {
     kind.is_none_or(|k| k.eq_ignore_ascii_case("Video"))
+}
+
+/// Valor da faixa para uma propriedade de condição. `None` = desconhecido.
+/// `Width`/`Height` ficam de fora: o transcode ainda não redimensiona.
+fn property(stream: &MediaStream, name: &str) -> Option<String> {
+    match name {
+        "VideoBitDepth" => stream.bit_depth.map(|v| v.to_string()),
+        "VideoLevel" => stream.level.map(|v| v.to_string()),
+        "VideoProfile" => stream.profile.clone(),
+        "VideoRangeType" => stream.bit_depth.map(|_| {
+            match stream.color_transfer.as_deref() {
+                Some("smpte2084") => "HDR10",
+                Some("arib-std-b67") => "HLG",
+                _ => "SDR",
+            }
+            .to_string()
+        }),
+        "AudioChannels" => stream.channels.map(|v| v.to_string()),
+        _ => None,
+    }
+}
+
+fn supported(name: &str) -> bool {
+    matches!(
+        name,
+        "VideoBitDepth" | "VideoLevel" | "VideoProfile" | "VideoRangeType" | "AudioChannels"
+    )
+}
+
+fn holds(condition: &ProfileCondition, stream: &MediaStream) -> bool {
+    let name = condition.property.as_deref().unwrap_or("");
+    if !supported(name) {
+        return true;
+    }
+    let Some(actual) = property(stream, name) else {
+        return !condition.is_required.unwrap_or(false);
+    };
+    let expected = condition.value.as_deref().unwrap_or("");
+    let equals = |v: &str| v.trim().eq_ignore_ascii_case(actual.trim());
+    let numbers = || Some((actual.parse::<f64>().ok()?, expected.trim().parse::<f64>().ok()?));
+    match condition.condition.as_deref().unwrap_or("") {
+        "Equals" => equals(expected),
+        "NotEquals" => !equals(expected),
+        "EqualsAny" => expected.split('|').any(equals),
+        "LessThanEqual" => numbers().is_none_or(|(a, e)| a <= e),
+        "GreaterThanEqual" => numbers().is_none_or(|(a, e)| a >= e),
+        _ => true,
+    }
+}
+
+/// A faixa respeita os `CodecProfiles` do tipo pedido?
+fn within_limits(
+    profile: &DeviceProfile,
+    kind: &str,
+    codec: &str,
+    container: &str,
+    stream: Option<&MediaStream>,
+) -> bool {
+    let Some(stream) = stream else { return true };
+    let applies = |p: &&CodecProfile| {
+        p.r#type.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(kind))
+            && list_allows(p.codec.as_deref(), codec, norm_codec)
+            && (container.is_empty()
+                || list_allows(p.container.as_deref(), container, norm_container))
+            && p.apply_conditions.iter().flatten().all(|c| holds(c, stream))
+    };
+    profile
+        .codec_profiles
+        .iter()
+        .flatten()
+        .filter(applies)
+        .all(|p| p.conditions.iter().flatten().all(|c| holds(c, stream)))
+}
+
+/// Canais do AAC recodificado: surround só quando o perfil de transcodificação declara.
+fn surround_channels(profile: &DeviceProfile, source: Option<&MediaStream>) -> Option<i32> {
+    let source = source?;
+    let max = profile
+        .transcoding_profiles
+        .iter()
+        .find(|t| is_video(t.r#type.as_deref()))?
+        .max_audio_channels
+        .as_ref()
+        .and_then(|v| v.as_i64().or_else(|| v.as_str()?.trim().parse().ok()))?;
+    let channels = i64::from(source.channels?).min(max).min(6) as i32;
+    if channels <= 2 {
+        return None;
+    }
+    let output = MediaStream { channels: Some(channels), ..MediaStream::basic("aac", "Audio", 0) };
+    within_limits(profile, "VideoAudio", "aac", "", Some(&output)).then_some(channels)
+}
+
+/// Codecs que podem ser copiados para o contêiner de saída.
+fn can_copy_video(container: Container, codec: &str) -> bool {
+    let codec = norm_codec(codec);
+    match container {
+        Container::Mkv => true,
+        Container::Mp4 => matches!(codec.as_str(), "h264" | "hevc" | "av1"),
+        Container::Ts => matches!(codec.as_str(), "h264" | "hevc" | "mpeg2video"),
+    }
+}
+
+fn can_copy_audio(container: Container, codec: &str) -> bool {
+    container == Container::Mkv
+        || matches!(norm_codec(codec).as_str(), "aac" | "ac3" | "eac3" | "mp3")
 }
 
 /// Contêiner/protocolo de saída segundo os perfis de transcodificação do cliente.
@@ -205,7 +320,10 @@ pub fn decidir_com_motivos(
 
     let audio = src.audio_codec;
     let container = src.container.unwrap_or("");
-    let direct_ok = video_profiles.iter().any(|p| {
+    let video_limits = within_limits(profile, "Video", video, container, src.video);
+    let audio_limits = audio
+        .is_none_or(|a| within_limits(profile, "VideoAudio", a, container, src.audio));
+    let direct_ok = video_limits && audio_limits && video_profiles.iter().any(|p| {
         (container.is_empty() || list_allows(p.container.as_deref(), container, norm_container))
             && list_allows(p.video_codec.as_deref(), video, norm_codec)
             && audio.is_none_or(|a| list_allows(p.audio_codec.as_deref(), a, norm_codec))
@@ -215,9 +333,12 @@ pub fn decidir_com_motivos(
         return (Plan::Direct, Vec::new());
     }
 
-    let video_ok = video_profiles.iter().any(|p| list_allows(p.video_codec.as_deref(), video, norm_codec));
-    let audio_ok = audio
-        .is_none_or(|a| video_profiles.iter().any(|p| list_allows(p.audio_codec.as_deref(), a, norm_codec)));
+    let video_ok = video_limits
+        && video_profiles.iter().any(|p| list_allows(p.video_codec.as_deref(), video, norm_codec));
+    let audio_ok = audio_limits
+        && audio.is_none_or(|a| {
+            video_profiles.iter().any(|p| list_allows(p.audio_codec.as_deref(), a, norm_codec))
+        });
 
     let container_ok = container.is_empty() || video_profiles.iter().any(|p| {
         list_allows(p.container.as_deref(), container, norm_container)
@@ -241,16 +362,13 @@ pub fn decidir_com_motivos(
         return (Plan::Direct, motivos);
     }
     let (container, hls) = pick_output(profile);
-    let fragmented = hls && container == Container::Mp4;
-    let video_copy = video_ok
-        && bitrate_ok
-        && (!fragmented || matches!(norm_codec(video).as_str(), "h264" | "hevc" | "av1"));
-    let audio_copy = audio_ok
-        && (!fragmented || audio.is_none_or(|a| matches!(norm_codec(a).as_str(), "aac" | "ac3" | "eac3")));
+    let video_copy = video_ok && bitrate_ok && can_copy_video(container, video);
+    let audio_copy = audio_ok && audio.is_none_or(|a| can_copy_audio(container, a));
+    let audio_channels = if audio_copy { None } else { surround_channels(profile, src.audio) };
     let video_bitrate = if video_copy {
         None
     } else {
-        max_bitrate.map(|m| (m - AUDIO_BITRATE).max(500_000))
+        max_bitrate.map(|m| (m - audio_bitrate(audio_channels)).max(500_000))
     };
 
     (Plan::Transcode(TranscodePlan {
@@ -260,5 +378,6 @@ pub fn decidir_com_motivos(
         hls,
         video_bitrate,
         abr: false,
+        audio_channels,
     }), motivos)
 }
