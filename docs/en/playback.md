@@ -18,6 +18,11 @@ Without `ffmpeg`, the server stays in Direct Play only. The simultaneous transco
 (extra ones get a 503); with no value, the server derives it from the hardware (see
 [hardware acceleration](#hardware-acceleration)).
 
+Besides codecs, the server honors the device's `CodecProfiles`: bit depth, level, profile, HDR and audio channels (not
+width and height yet, since transcoding does not scale). When remuxing to MPEG-TS, only H.264, HEVC or MPEG-2 video and
+AAC, AC3, E-AC3 or MP3 audio are copied. Converted audio is stereo AAC, or up to 5.1 when the app declares
+`MaxAudioChannels` above 2.
+
 ## Direct Play
 
 - Answers `Range` with `206`, handles invalid ranges with `416` and reports `Accept-Ranges`, `Content-Range`,

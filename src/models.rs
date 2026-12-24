@@ -212,6 +212,29 @@ pub struct DeviceProfile {
     pub max_streaming_bitrate: Option<i64>,
     pub direct_play_profiles: Vec<DirectPlayProfile>,
     pub transcoding_profiles: Vec<TranscodingProfile>,
+    pub codec_profiles: Option<Vec<CodecProfile>>,
+}
+
+/// Limites por codec (profundidade de cor, level, HDR, canais...).
+#[derive(Debug, Deserialize, Clone, Default, Serialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct CodecProfile {
+    /// "Video" (faixa de vídeo) ou `VideoAudio` (áudio de um vídeo).
+    pub r#type: Option<String>,
+    pub codec: Option<String>,
+    pub container: Option<String>,
+    pub conditions: Option<Vec<ProfileCondition>>,
+    /// O perfil só vale quando todas estas condições são verdadeiras.
+    pub apply_conditions: Option<Vec<ProfileCondition>>,
+}
+
+#[derive(Debug, Deserialize, Clone, Default, Serialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ProfileCondition {
+    pub condition: Option<String>,
+    pub property: Option<String>,
+    pub value: Option<String>,
+    pub is_required: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Clone, Default, Serialize)]
@@ -231,6 +254,8 @@ pub struct TranscodingProfile {
     pub video_codec: Option<String>,
     pub protocol: Option<String>,
     pub r#type: Option<String>,
+    /// Os apps mandam como texto ("6"), mas aceita número.
+    pub max_audio_channels: Option<serde_json::Value>,
 }
 
 /// Playback info DTOs
@@ -304,6 +329,12 @@ pub struct MediaStream {
     pub channels: Option<i32>,
     pub sample_rate: Option<i32>,
     #[serde(default)]
+    pub profile: Option<String>,
+    #[serde(default)]
+    pub level: Option<i32>,
+    #[serde(default)]
+    pub bit_depth: Option<i32>,
+    #[serde(default)]
     pub color_transfer: Option<String>,
     #[serde(default)]
     pub color_primaries: Option<String>,
@@ -340,6 +371,9 @@ impl MediaStream {
             height: None,
             channels: None,
             sample_rate: None,
+            profile: None,
+            level: None,
+            bit_depth: None,
             color_transfer: None,
             color_primaries: None,
             color_space: None,

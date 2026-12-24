@@ -76,8 +76,9 @@ impl FonteReproducao {
     pub(super) fn avaliar(
         &self, req: &PlaybackInfoRequest, faixas: &[MediaStream], ffmpeg_ok: bool,
     ) -> Avaliacao {
-        let audio_codec = req.audio_stream_index
-            .and_then(|i| faixas.iter().find(|s| s.index == i && s.r#type == "Audio"))
+        let faixa_audio = req.audio_stream_index
+            .and_then(|i| faixas.iter().find(|s| s.index == i && s.r#type == "Audio"));
+        let audio_codec = faixa_audio
             .map(|s| s.codec.clone())
             .or_else(|| self.audio_codec.clone());
         let legenda_imagem = req.subtitle_stream_index.filter(|i| {
@@ -94,6 +95,8 @@ impl FonteReproducao {
                 video_codec: self.video_codec.as_deref(),
                 audio_codec: audio_codec.as_deref(),
                 bitrate,
+                video: faixas.iter().find(|s| s.r#type == "Video"),
+                audio: faixa_audio.or_else(|| faixas.iter().find(|s| s.r#type == "Audio")),
             },
             req.device_profile.as_ref(),
             &transcode::RequestOptions {
@@ -110,6 +113,7 @@ impl FonteReproducao {
                     plano = transcode::Plan::Transcode(transcode::TranscodePlan {
                         video_copy: false, audio_copy: false, container: transcode::Container::Mkv,
                         hls: false, video_bitrate: None, abr: false,
+                        audio_channels: None,
                     });
                 }
                 transcode::Plan::Transcode(t) => t.video_copy = false,
@@ -187,6 +191,7 @@ pub(super) async fn get_playback_info(
     };
     let favorita = if let transcode::Plan::Transcode(t) = &plano {
         if !t.hls && t.container == transcode::Container::Mp4 && !t.video_copy && !t.audio_copy
+            && t.audio_channels.is_none()
             && legenda_queimada.is_none() && req.audio_stream_index.is_none()
             && transcode::tone_map_hdr(fonte.streams_json.as_deref()).is_none()
         {

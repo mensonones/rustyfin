@@ -151,7 +151,8 @@ pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send 
     // Reinspeciona no próximo scan os arquivos com trilhas gravadas antes dos novos metadados.
     sqlx::query(
         r#"UPDATE items SET probed = 0 WHERE streams_json IS NOT NULL
-           AND (streams_json NOT LIKE '%"IsForced"%' OR streams_json NOT LIKE '%"ColorTransfer"%')"#,
+           AND (streams_json NOT LIKE '%"IsForced"%' OR streams_json NOT LIKE '%"ColorTransfer"%'
+           OR streams_json NOT LIKE '%"BitDepth"%')"#,
     )
     .execute(&pool)
     .await?;

@@ -32,6 +32,7 @@ must_use_candidate = "allow"
 return_self_not_must_use = "allow"
 module_name_repetitions = "allow"
 implicit_hasher = "allow"          # os extratores do axum fixam HashMap<String, String>
+assert_is_empty = "allow"          # lint do Rust 1.100: `assert!(x.is_empty())` é claro nos testes
 
 [dependencies]
 hyper = "1"

@@ -18,6 +18,11 @@ Sem `ffmpeg`, o servidor continua só em Direct Play. O limite de transcodifica�
 `RUSTYFIN_MAX_TRANSCODES` (as excedentes recebem 503); sem valor, o servidor o calcula pelo hardware (veja
 [aceleração por hardware](#aceleração-por-hardware)).
 
+Além dos codecs, o servidor respeita os `CodecProfiles` do aparelho: profundidade de cor, level, perfil, HDR e canais
+de áudio (largura e altura ainda não, porque o transcode não redimensiona). No remux para MPEG-TS, só vídeo H.264, HEVC
+ou MPEG-2 e áudio AAC, AC3, E-AC3 ou MP3 são copiados. O áudio convertido sai em AAC estéreo, ou em até 5.1 quando o app
+declara `MaxAudioChannels` maior que 2.
+
 ## Direct Play
 
 - Responde `Range` com `206`, trata faixas inválidas com `416` e informa `Accept-Ranges`, `Content-Range`,

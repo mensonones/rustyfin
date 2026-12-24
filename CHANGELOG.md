@@ -5,6 +5,14 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 
 ## [Não lançado]
 
+### Adicionado
+- **Limites de codec do aparelho (`CodecProfiles`):** profundidade de cor, level, perfil, HDR e canais passam a contar na
+  decisão entre Direct Play, remux e transcode. Na primeira subida, os títulos são inspecionados de novo.
+- **Surround no áudio convertido:** quando o app declara `MaxAudioChannels` maior que 2, o AAC mantém até 5.1.
+
+### Corrigido
+- **Remux para MPEG-TS:** codecs que o contêiner não leva bem (AV1, VP9, FLAC...) passam a ser convertidos.
+
 ## [0.38.0] - 2026-12-13
 
 ### Adicionado
