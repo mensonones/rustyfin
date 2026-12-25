@@ -17,6 +17,7 @@ import org.json.JSONObject
 internal class AbaConfiguracoes(
     private val tela: TelaServidor,
     private val aoSelecionarModo: (ModoEnergia) -> Unit,
+    private val aoSelecionarEncoder: (String) -> Unit,
     private val aoEscolherPastaWeb: () -> Unit,
     private val aoLimparPastaWeb: () -> Unit,
     private val aoEscolherVersaoCompat: (String) -> Unit,
@@ -30,6 +31,9 @@ internal class AbaConfiguracoes(
     private lateinit var btnEquilibrado: TextView
     private lateinit var btnDesempenho: TextView
     private lateinit var modoDescricao: TextView
+    private lateinit var btnEncSw: TextView
+    private lateinit var btnEncHw: TextView
+    private lateinit var encoderDescricao: TextView
     private lateinit var locksStatus: TextView
     private lateinit var thermalStatus: TextView
     private lateinit var webDirText: TextView
@@ -159,6 +163,25 @@ internal class AbaConfiguracoes(
             setPadding(0, dp(3), 0, 0)
         }
         c.addView(modoDescricao)
+
+        c.addView(rotuloPequeno(getString(R.string.hw_accel_label)).apply {
+            setPadding(0, dp(4), 0, dp(6))
+        })
+        btnEncSw = botao(getString(R.string.encoder_software), TelaServidor.Estilo.TONAL, compacto = true) {
+            aoSelecionarEncoder("libx264")
+        }
+        btnEncHw = botao(getString(R.string.encoder_mediacodec), TelaServidor.Estilo.TONAL, compacto = true) {
+            aoSelecionarEncoder("auto")
+        }
+        c.addView(linha(btnEncSw, btnEncHw).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+        })
+        encoderDescricao = rotuloPequeno(getString(R.string.hw_accel_hint)).apply {
+            textSize = 11f
+            setPadding(0, 0, 0, dp(8))
+        }
+        c.addView(encoderDescricao)
+
         c.addView(locksStatus)
         c.addView(thermalStatus)
         c
@@ -372,6 +395,10 @@ internal class AbaConfiguracoes(
                 ModoEnergia.DESEMPENHO -> R.string.mode_performance_desc
             }
         )
+        val encPreferido = RustyfinService.lerVideoEncoder(this)
+        val usaHw = encPreferido == "auto" || encPreferido == "h264_mediacodec"
+        aplicarEstilo(btnEncSw, if (!usaHw) TelaServidor.Estilo.PRIMARIO else TelaServidor.Estilo.TONAL)
+        aplicarEstilo(btnEncHw, if (usaHw) TelaServidor.Estilo.PRIMARIO else TelaServidor.Estilo.TONAL)
         locksStatus.text = getString(
             if (RustyfinService.locksAtivos) R.string.locks_active else R.string.locks_idle
         )

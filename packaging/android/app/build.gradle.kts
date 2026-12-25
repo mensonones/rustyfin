@@ -13,7 +13,7 @@ val versaoRustyfin: String = rootProject.projectDir.parentFile.parentFile
     .takeIf { it.isFile }
     ?.readLines()
     ?.firstNotNullOfOrNull { Regex("""^version\s*=\s*"([^"]+)"""").find(it.trim())?.groupValues?.get(1) }
-    ?: "0.44.0"
+    ?: "0.45.0"
 
 android {
     namespace = "com.rustyfin.server"
@@ -34,7 +34,7 @@ android {
         applicationId = "com.rustyfin.server"
         minSdk = 28
         targetSdk = 36
-        versionCode = 12
+        versionCode = 13
         versionName = versaoRustyfin
 
         ndk {

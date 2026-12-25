@@ -60,6 +60,7 @@ class RustyfinService : Service() {
         const val KEY_MODO_ENERGIA = "modo_energia"
         const val KEY_WEB_DIR = "web_dir"
         const val KEY_JELLYFIN_VERSION = "jellyfin_version"
+        const val KEY_VIDEO_ENCODER = "video_encoder"
         const val DEFAULT_MEDIA_DIRS = "/sdcard/Movies,/sdcard/Download"
         private const val INTERVALO_ENERGIA_MS = 30_000L
         // Timeout de segurança recomendado pelo Android para nunca vazar WakeLock indefinidamente.
@@ -153,6 +154,19 @@ class RustyfinService : Service() {
             contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_JELLYFIN_VERSION, versao.trim())
+                .apply()
+        }
+
+        fun lerVideoEncoder(contexto: Context): String =
+            contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_VIDEO_ENCODER, "libx264")
+                ?.trim()
+                ?.ifEmpty { "libx264" } ?: "libx264"
+
+        fun salvarVideoEncoder(contexto: Context, encoder: String) {
+            contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_VIDEO_ENCODER, encoder.trim().ifEmpty { "libx264" })
                 .apply()
         }
 
@@ -344,6 +358,7 @@ class RustyfinService : Service() {
                 env["RUSTYFIN_TRICKPLAY"] = "0"
                 env["RUSTYFIN_MAX_TRANSCODES"] = modo.maxTranscodes.toString()
                 env["RUSTYFIN_SCAN_INTERVAL_SECS"] = modo.scanIntervalSecs.toString()
+                env["RUSTYFIN_VIDEO_ENCODER"] = lerVideoEncoder(this)
                 env["RUSTYFIN_PUBLIC_URL"] = "http://$ip:$PORTA"
                 val webDir = lerWebDir(this)
                 if (webDir.isNotEmpty() && File(webDir, "index.html").isFile) {

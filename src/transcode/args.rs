@@ -10,13 +10,15 @@ fn add<S: AsRef<std::ffi::OsStr>>(args: &mut Vec<OsString>, s: S) {
     args.push(s.as_ref().to_os_string());
 }
 
-/// Família de encoder de hardware que o Rustyfin sabe montar (GPUs Intel e AMD no Linux).
+/// Família de encoder de hardware que o Rustyfin sabe montar (VAAPI, Quick Sync e `MediaCodec` no Android).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hw {
     /// VAAPI: o caminho padrão para Intel (driver `iHD`) e AMD.
     Vaapi,
     /// Intel Quick Sync (experimental): usa o VAAPI como dispositivo-pai.
     Qsv,
+    /// Android `MediaCodec` (`h264_mediacodec`): codificação por hardware em smartphones Android.
+    MediaCodec,
 }
 
 impl Hw {
@@ -24,14 +26,23 @@ impl Hw {
         match encoder {
             "h264_vaapi" => Some(Self::Vaapi),
             "h264_qsv" => Some(Self::Qsv),
+            "h264_mediacodec" => Some(Self::MediaCodec),
             _ => None,
         }
     }
 
-    /// Filtro que leva os quadros (decodificados na CPU) para a memória da GPU. Sem `extra_hw_frames`: o D3D11 do
-    /// Windows recusa o valor 64 que o Jellyfin usa no Linux ("Could not create the texture").
-    fn upload() -> &'static str {
-        "format=nv12,hwupload"
+    /// Indica se esta família suporta pipeline completo de decodificação + filtro na GPU.
+    pub fn supports_hw_decode(self) -> bool {
+        !matches!(self, Self::MediaCodec)
+    }
+
+    /// Filtro que prepara os quadros (decodificados na CPU) para o encoder de hardware. Sem `extra_hw_frames`:
+    /// o D3D11 do Windows recusa o valor 64 que o Jellyfin usa no Linux ("Could not create the texture").
+    fn upload(self) -> &'static str {
+        match self {
+            Self::MediaCodec => "format=nv12",
+            Self::Vaapi | Self::Qsv => "format=nv12,hwupload",
+        }
     }
 
     /// Opções de entrada que fazem a GPU decodificar e manter os quadros na sua memória.
@@ -39,6 +50,7 @@ impl Hw {
         match self {
             Self::Vaapi => &["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi", "-hwaccel_device", "hw"],
             Self::Qsv => &["-hwaccel", "qsv", "-hwaccel_output_format", "qsv"],
+            Self::MediaCodec => &[],
         }
     }
 
@@ -47,13 +59,19 @@ impl Hw {
         match self {
             Self::Vaapi => "scale_vaapi=format=nv12",
             Self::Qsv => "vpp_qsv=format=nv12",
+            Self::MediaCodec => "format=nv12",
         }
     }
 }
 
 /// Decodifica na GPU (sem passar os quadros pela CPU): só quando nenhum filtro de software precisa deles.
-fn full_hw(p: &TranscodeParams) -> bool {
-    p.hw_decode && !p.video_copy && p.burn_subtitle.is_none() && p.tone_map_hdr.is_none() && p.abr.is_none()
+fn full_hw(p: &TranscodeParams, hw: Hw) -> bool {
+    hw.supports_hw_decode()
+        && p.hw_decode
+        && !p.video_copy
+        && p.burn_subtitle.is_none()
+        && p.tone_map_hdr.is_none()
+        && p.abr.is_none()
 }
 
 /// Argumentos globais que abrem o dispositivo de hardware (antes do `-i`).
@@ -78,6 +96,8 @@ pub fn hw_init_args(hw: Hw, device: &str) -> Vec<OsString> {
             "-filter_hw_device".into(),
             "hw".into(),
         ],
+        // Android MediaCodec não usa dispositivo DRM nem init_hw_device.
+        Hw::MediaCodec => Vec::new(),
     };
     args.into_iter().map(OsString::from).collect()
 }
@@ -87,7 +107,7 @@ pub fn hw_probe_args(hw: Hw, encoder: &str, device: &str) -> Vec<OsString> {
     // `debug` porque o log informa qual driver VAAPI abriu (iHD, i965, Mesa).
     let mut a: Vec<OsString> = ["-nostdin", "-hide_banner", "-loglevel", "debug"].map(OsString::from).to_vec();
     a.extend(hw_init_args(hw, device));
-    for s in ["-f", "lavfi", "-i", "color=c=black:s=256x144:d=0.2:r=25", "-vf", Hw::upload(), "-c:v", encoder, "-frames:v", "1", "-f", "null", "-"] {
+    for s in ["-f", "lavfi", "-i", "color=c=black:s=256x144:d=0.2:r=25", "-vf", hw.upload(), "-c:v", encoder, "-frames:v", "1", "-f", "null", "-"] {
         add(&mut a, s);
     }
     a
@@ -126,7 +146,7 @@ fn map_video(args: &mut Vec<OsString>, p: &TranscodeParams, hdr_filter: Option<&
     if let Some(hw) = hw {
         let saidas: &[&str] = if p.abr.is_some() { &["[hwhigh]", "[hwlow]"] } else { &["[hwv]"] };
         // Decodificação na GPU: os quadros já estão lá e só trocam de formato; senão sobem da CPU.
-        let filtro = if full_hw(p) { hw.gpu_filter() } else { Hw::upload() };
+        let filtro = if full_hw(p, hw) { hw.gpu_filter() } else { hw.upload() };
         for (label, saida) in maps.iter().zip(saidas) {
             filters.push(format!("{label}{filtro}{saida}"));
         }
@@ -159,7 +179,7 @@ pub fn build_args(
     let hw = Hw::from_encoder(encoder).filter(|_| !p.video_copy);
     if let Some(hw) = hw {
         a.extend(hw_init_args(hw, super::hw_device()));
-        if full_hw(p) {
+        if full_hw(p, hw) {
             a.extend(hw.decode_in().iter().map(OsString::from));
         }
     }
@@ -258,6 +278,14 @@ pub fn build_args(
                 add(&mut a, "-maxrate");
                 add(&mut a, bitrate.saturating_add(1).to_string());
                 add(&mut a, "-rc_init_occupancy");
+                add(&mut a, bitrate.to_string());
+                add(&mut a, "-bufsize");
+                add(&mut a, bufsize);
+            }
+            Some(Hw::MediaCodec) => {
+                add(&mut a, "-b:v");
+                add(&mut a, bitrate.to_string());
+                add(&mut a, "-maxrate");
                 add(&mut a, bitrate.to_string());
                 add(&mut a, "-bufsize");
                 add(&mut a, bufsize);

@@ -589,6 +589,7 @@ mod tests {
     fn so_cai_para_software_quando_o_encoder_de_hardware_falhou() {
         assert!(should_fall_back_to_software(true, "h264_qsv", false));
         assert!(should_fall_back_to_software(true, "h264_vaapi", false));
+        assert!(should_fall_back_to_software(true, "h264_mediacodec", false));
         // em software não há para onde cair, e uma falha repetida não reinicia o mesmo ciclo
         assert!(!should_fall_back_to_software(true, "libx264", false));
         assert!(!should_fall_back_to_software(true, "h264_qsv", true));

@@ -408,6 +408,20 @@ fn o_teste_do_encoder_codifica_um_quadro() {
     let a = a.join(" ");
     assert!(a.contains("-init_hw_device vaapi=hw:/dev/dri/renderD129"), "{a}");
     assert!(a.contains("-vf format=nv12,hwupload -c:v h264_vaapi -frames:v 1 -f null -"), "{a}");
+
+    // Android MediaCodec: sem init_hw_device e sem hwupload (recebe nv12 direto da CPU).
+    let mc_probe: Vec<String> = hw_probe_args(Hw::MediaCodec, "h264_mediacodec", "/dev/dri/renderD128")
+        .iter()
+        .map(|s| s.to_string_lossy().to_string())
+        .collect();
+    let mc_probe = mc_probe.join(" ");
+    assert!(!mc_probe.contains("-init_hw_device"), "{mc_probe}");
+    assert!(mc_probe.contains("-vf format=nv12 -c:v h264_mediacodec -frames:v 1 -f null -"), "{mc_probe}");
+
+    let mc = hw_args("h264_mediacodec", &params(false, true, Container::Mkv, false));
+    assert!(!mc.contains("-init_hw_device"), "{mc}");
+    assert!(mc.contains("[0:V:0]format=nv12[hwv]"), "{mc}");
+    assert!(mc.contains("-c:v h264_mediacodec -b:v 8000000 -maxrate 8000000 -bufsize 16000000"), "{mc}");
 }
 
 #[test]

@@ -69,7 +69,27 @@ internal object DiagnosticoRede {
             )
         )
 
-        // 5. Jellyfin Web (quando configurado)
+        // 5. Encoder de vídeo ativo (MediaCodec hardware vs libx264 software)
+        val enc = try {
+            val st = PainelLocal.status()
+            if (!st.ffmpegDisponivel) {
+                false to "FFmpeg indisponível"
+            } else {
+                val tipo = if (st.encoder == "h264_mediacodec") "hardware" else "software"
+                true to "${st.encoder} ($tipo)"
+            }
+        } catch (e: Exception) {
+            false to (e.message ?: "indisponível")
+        }
+        resultados.add(
+            ItemDiagnostico(
+                titulo = "Encoder de vídeo",
+                ok = enc.first,
+                detalhe = enc.second
+            )
+        )
+
+        // 6. Jellyfin Web (quando configurado)
         if (webConfigurado) {
             val web = ping("http://127.0.0.1:$porta/web/index.html")
             resultados.add(

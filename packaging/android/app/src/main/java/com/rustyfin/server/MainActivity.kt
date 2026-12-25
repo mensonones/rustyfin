@@ -171,6 +171,12 @@ class MainActivity : TelaServidor() {
         abaConfiguracoes = AbaConfiguracoes(
             tela = this,
             aoSelecionarModo = ::selecionarModoEnergia,
+            aoSelecionarEncoder = { encoder ->
+                if (encoder != RustyfinService.lerVideoEncoder(this)) {
+                    RustyfinService.salvarVideoEncoder(this, encoder)
+                    aplicarCompatibilidadeEReiniciar(getString(R.string.hw_accel_saved))
+                }
+            },
             aoEscolherPastaWeb = { pickWebDirLauncher.launch(null) },
             aoLimparPastaWeb = {
                 RustyfinService.salvarWebDir(this, "")

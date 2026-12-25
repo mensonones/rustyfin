@@ -201,7 +201,13 @@ fn device_permission_hint(_device: &str) -> Option<String> {
 /// as transcodificações. Depois confirma, com um vídeo de teste, se a GPU também decodifica.
 async fn resolve_encoder(ffmpeg: &str, requested: &str, device: &str) -> Escolha {
     let requested = requested.trim().to_ascii_lowercase();
-    let auto_encoder = if cfg!(windows) { "h264_qsv" } else { "h264_vaapi" };
+    let auto_encoder = if cfg!(windows) {
+        "h264_qsv"
+    } else if cfg!(target_os = "android") {
+        "h264_mediacodec"
+    } else {
+        "h264_vaapi"
+    };
     let (encoder, explicit) = match requested.as_str() {
         "" | "auto" => (auto_encoder, false),
         other => (other, true),
@@ -209,8 +215,9 @@ async fn resolve_encoder(ffmpeg: &str, requested: &str, device: &str) -> Escolha
     let Some(hw) = Hw::from_encoder(encoder) else {
         return Escolha::software(if explicit { requested } else { "libx264".to_string() });
     };
-    // No Windows não há nó DRM: o dispositivo vem do D3D11.
-    if !cfg!(windows) && !std::path::Path::new(device).exists() {
+    // No Windows e no Android (MediaCodec) não há nó DRM (`/dev/dri`).
+    let usa_drm = !cfg!(windows) && hw != Hw::MediaCodec;
+    if usa_drm && !std::path::Path::new(device).exists() {
         if explicit {
             warn!("{}", tf!(
                 "Encoder {encoder} pedido, mas {device} não existe (GPU não repassada ao container?). Usando libx264.",
@@ -229,12 +236,14 @@ async fn resolve_encoder(ffmpeg: &str, requested: &str, device: &str) -> Escolha
         }
         return Escolha::software("libx264");
     }
-    if let Some(dica) = device_permission_hint(device) {
-        warn!("{}", tf!(
-            "GPU encontrada, mas {dica}. Usando libx264.",
-            "GPU found, but {dica}. Using libx264.",
-        ));
-        return Escolha::software("libx264");
+    if usa_drm {
+        if let Some(dica) = device_permission_hint(device) {
+            warn!("{}", tf!(
+                "GPU encontrada, mas {dica}. Usando libx264.",
+                "GPU found, but {dica}. Using libx264.",
+            ));
+            return Escolha::software("libx264");
+        }
     }
     let probe = Command::new(ffmpeg)
         .args(hw_probe_args(hw, encoder, device))
@@ -263,10 +272,11 @@ async fn resolve_encoder(ffmpeg: &str, requested: &str, device: &str) -> Escolha
         return Escolha::software("libx264");
     }
     let i965 = hw == Hw::Vaapi && log.contains("Intel i965 driver");
-    let decode = std::env::var("RUSTYFIN_HWACCEL_DECODE")
-        .map_or(true, |v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
+    let decode = hw.supports_hw_decode()
+        && std::env::var("RUSTYFIN_HWACCEL_DECODE")
+            .map_or(true, |v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
         && probe_hw_decode(ffmpeg, hw, encoder, device).await;
-    let onde = if cfg!(windows) { String::new() } else { tf!(" em {device}", " on {device}") };
+    let onde = if usa_drm { tf!(" em {device}", " on {device}") } else { String::new() };
     let como = if decode {
         t!("decodifica e codifica na GPU", "decodes and encodes on the GPU")
     } else {

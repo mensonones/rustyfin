@@ -143,6 +143,13 @@
     <string name="copy_diagnostics">Copiar relatório</string>
     <string name="diagnostics_copied">Relatório de diagnóstico copiado</string>
 
+    <!-- Aceleração por hardware MediaCodec (0.45.0) -->
+    <string name="hw_accel_label">Encoder de vídeo (experimental)</string>
+    <string name="encoder_software">Software (libx264)</string>
+    <string name="encoder_mediacodec">MediaCodec (HW)</string>
+    <string name="hw_accel_hint">Testa h264_mediacodec na inicialização e volta automaticamente para libx264 se não suportado.</string>
+    <string name="hw_accel_saved">Configuração de encoder salva</string>
+
     <!-- Serviço e notificação -->
     <string name="running_at">Rodando em %1$s</string>
     <string name="channel_name">Rustyfin Media Server</string>
