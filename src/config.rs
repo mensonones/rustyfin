@@ -4,6 +4,7 @@ use std::path::PathBuf;
 pub struct AppConfig {
     pub server_id: String,
     pub server_name: String,
+    /// Versão da API Jellyfin anunciada aos clientes.
     pub version: String,
     pub host: String,
     pub port: u16,
@@ -69,6 +70,32 @@ fn data_dir_from_env() -> Option<PathBuf> {
     Some(dir)
 }
 
+/// Se o valor for inválido, devolve o padrão no erro para a carga registrar o aviso.
+fn versao_jellyfin(valor: Option<&str>, com_web: bool) -> Result<&str, &'static str> {
+    // O SDK 0.12 do jellyfin-web 10.11.11 exige pelo menos 10.10.0.
+    let padrao = if com_web { "10.10.0" } else { "10.9.0" };
+    let Some(versao) = valor.map(str::trim).filter(|v| !v.is_empty()) else {
+        return Ok(padrao);
+    };
+    let mut partes = versao.split('.');
+    for indice in 0..3 {
+        let parte = partes.next().ok_or(padrao)?;
+        if !parte.bytes().all(|b| b.is_ascii_digit())
+            || (parte.len() > 1 && parte.starts_with('0'))
+        {
+            return Err(padrao);
+        }
+        let numero = parte.parse::<u32>().map_err(|_| padrao)?;
+        if indice == 0 && numero == 0 {
+            return Err(padrao);
+        }
+    }
+    if partes.next().is_some() {
+        return Err(padrao);
+    }
+    Ok(versao)
+}
+
 impl AppConfig {
     pub fn load() -> Self {
         let server_id = std::env::var("RUSTYFIN_SERVER_ID")
@@ -76,8 +103,6 @@ impl AppConfig {
         
         let server_name = std::env::var("RUSTYFIN_SERVER_NAME")
             .unwrap_or_else(|_| "Rustyfin Local".to_string());
-        
-        let version = "10.9.0".to_string();
         
         let host = std::env::var("RUSTYFIN_HOST")
             .unwrap_or_else(|_| "0.0.0.0".to_string());
@@ -102,6 +127,16 @@ impl AppConfig {
             .ok()
             .map(|dir| PathBuf::from(dir.trim()))
             .filter(|dir| !dir.as_os_str().is_empty());
+        let anunciada = std::env::var("RUSTYFIN_JELLYFIN_VERSION").ok();
+        let version = versao_jellyfin(anunciada.as_deref(), web_dir.is_some())
+            .unwrap_or_else(|padrao| {
+                eprintln!("{}", tf!(
+                    "RUSTYFIN_JELLYFIN_VERSION inválida. Use X.Y.Z. Usando {padrao}.",
+                    "Invalid RUSTYFIN_JELLYFIN_VERSION. Expected X.Y.Z. Using {padrao}.",
+                ));
+                padrao
+            })
+            .to_owned();
 
         let scan_interval_secs = std::env::var("RUSTYFIN_SCAN_INTERVAL_SECS")
             .ok()
@@ -219,6 +254,28 @@ impl AppConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versao_anunciada_depende_da_interface_e_respeita_configuracao() {
+        for entrada in [None, Some(""), Some("  ")] {
+            assert_eq!(versao_jellyfin(entrada, false), Ok("10.9.0"));
+            assert_eq!(versao_jellyfin(entrada, true), Ok("10.10.0"));
+        }
+        for com_web in [false, true] {
+            assert_eq!(versao_jellyfin(Some(" 10.11.11 "), com_web), Ok("10.11.11"));
+        }
+    }
+
+    #[test]
+    fn versao_invalida_retorna_o_padrao_para_o_aviso() {
+        for entrada in [
+            "0.1.2", "10.9", "10..0", "10.9.0.1", "10.9.0-beta", "+10.9.0", "10.09.0",
+            "10.9.-1", "10.9.4294967296", "10. 9.0", "10.9.０",
+        ] {
+            assert_eq!(versao_jellyfin(Some(entrada), false), Err("10.9.0"), "{entrada}");
+            assert_eq!(versao_jellyfin(Some(entrada), true), Err("10.10.0"), "{entrada}");
+        }
+    }
 
     #[test]
     fn the_database_lives_inside_the_data_dir() {

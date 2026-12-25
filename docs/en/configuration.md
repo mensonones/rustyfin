@@ -22,8 +22,32 @@ For settings that exist in both places, **the value saved in the panel wins** ov
 | `RUSTYFIN_PUBLIC_URL` | detected IP | Address announced in discovery. **Required with Docker** (e.g. `http://192.168.1.10:8096`), because the container does not know the PC's IP |
 | `RUSTYFIN_DISCOVERY` | `true` | Answers the apps' automatic discovery (UDP 7359) |
 | `RUSTYFIN_WEB_DIR` | empty | Folder containing the `jellyfin-web` distribution. When set, the server serves the frontend at `/web/` and redirects `/` to it. With Docker, mount the folder in the container and set its internal path |
+| `RUSTYFIN_JELLYFIN_VERSION` | `10.9.0` without the web UI or `10.10.0` with it | API version reported to clients by `/System/Info/Public` and `/System/Info` |
 | `RUSTYFIN_LANG` | `en` | Language of server messages (logs, API errors, tray): `en` or `pt-BR`. The system language is not used |
 | `RUST_LOG` | `rustyfin=info,tower_http=debug` | Log level |
+
+### Jellyfin Web
+
+Use a dedicated folder for the built `jellyfin-web` distribution, with `index.html` at the root.
+Files in this folder are public. For a native installation, set `RUSTYFIN_WEB_DIR` to the folder path
+and restart the service. For Docker, create or update `docker-compose.override.yml` next to the main Compose file:
+
+```yaml
+services:
+  rustyfin:
+    volumes:
+      - ./jellyfin-web:/opt/jellyfin-web:ro
+```
+
+Set `RUSTYFIN_WEB_DIR=/opt/jellyfin-web` in `.env`, run `docker compose up -d` and open
+`http://localhost:8096/web/` on the server machine.
+
+With the folder configured, Rustyfin reports `10.10.0`, the minimum accepted by `jellyfin-web 10.11.11`.
+If you host that web UI separately, set `RUSTYFIN_JELLYFIN_VERSION=10.10.0` on Rustyfin.
+To specify a version, use three integers
+separated by dots, without signs, suffixes or leading zeros. The first must be positive.
+An unset or empty variable uses the default. An invalid value logs a warning and also uses the default.
+This setting only changes the version reported to clients. The panel shows the installed Rustyfin version.
 
 ### Data and libraries
 

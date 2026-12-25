@@ -20,6 +20,7 @@ services:
       - RUSTYFIN_CACHE_DIR=/data/cache
       # Opcional: caminho interno da distribuição jellyfin-web montada no container.
       - RUSTYFIN_WEB_DIR=${RUSTYFIN_WEB_DIR:-}
+      - RUSTYFIN_JELLYFIN_VERSION=${RUSTYFIN_JELLYFIN_VERSION:-}
       # Scan automático a cada N segundos (0 = só ao iniciar e via /Library/Refresh)
       - RUSTYFIN_SCAN_INTERVAL_SECS=300
       # Opcional: metadados online (sinopse, nota, gêneros, posters). Chave v3 ou token v4 do TMDB.

@@ -12,6 +12,7 @@ Every route requires a token, except the [public ones](users-and-security.md#wha
 forms:
 
 - `Authorization: MediaBrowser Client="...", Device="...", DeviceId="...", Version="...", Token="..."` header
+- `X-Emby-Authorization` header using the same `MediaBrowser` format
 - `X-Emby-Token` or `X-MediaBrowser-Token` headers
 - `api_key` or `ApiKey` URL parameter
 
@@ -26,7 +27,8 @@ English by default). A request can ask for another one with the `X-Rustyfin-Lang
 
 | Route | Note |
 |---|---|
-| `GET /System/Info/Public`, `GET /System/Info`, `GET /System/Ping`, `GET /System/Endpoint` | Server information; the first two and `Ping` are public |
+| `GET /System/Info/Public`, `GET /System/Info` | `Version` gives the [version reported to clients](configuration.md#jellyfin-web). Only the first route is public |
+| `GET /System/Ping`, `GET /System/Endpoint` | Ping is public. Network information requires a token |
 | `GET /Branding/Configuration`, `GET /Branding/Css` | Public |
 | `GET /QuickConnect/Enabled` | `true`, or `false` with `RUSTYFIN_QUICK_CONNECT=0` |
 | `POST /QuickConnect/Initiate`, `GET /QuickConnect/Connect?secret=` | No sign-in: the app asks for a code (`Code`, `Secret`) and polls until `Authenticated` becomes true. Requests are valid for 10 minutes; at most 5 per address (`429`) and 100 in total (`503`) |
@@ -101,7 +103,8 @@ them, the first movie's.
 | `POST /Sessions/Playing`, `.../Progress`, `.../Stopped`, `.../Ping` | Progress and end of playback |
 | `POST/DELETE /UserPlayedItems/{id}`, `/Users/{id}/PlayedItems/{id}` | Watched |
 | `POST/DELETE /UserFavoriteItems/{id}`, `/Users/{id}/FavoriteItems/{id}` | Favorite |
-| `GET /DisplayPreferences/{id}` | Display preferences (default) |
+| `GET/POST /DisplayPreferences/{id}` | GET returns the defaults. POST returns `204` without saving changes |
+| `GET /Artists`, `GET /SyncPlay/List`, `GET /Search/Hints` | Compatibility responses with empty `Items`, `[]` and empty `SearchHints`, respectively |
 
 ## Panel API
 
@@ -113,7 +116,7 @@ given in the description.
 | Route | Description |
 |---|---|
 | `GET /admin` | Panel page; `/admin/favicon[-dark].png` and `/admin/logo[-dark].png` are the icons (light and dark) |
-| `GET /admin/api/status` | Counts, `ffmpeg`, TMDB, discovery, last scan and `scan.signaturesPending` (files whose hash is still being computed in the background) |
+| `GET /admin/api/status` | Installed Rustyfin version (`version`), counts, `ffmpeg`, TMDB, discovery, last scan and `scan.signaturesPending` (files whose hash is still being computed in the background) |
 | `GET /admin/api/acervo?busca=&biblioteca=&problema=&pagina=&porPagina=` | Collection (`acervo`): movies and episodes, 50 per page by default (`porPagina`, per page, from 10 to 200), with `selos` (badges) per title (metadata, cover, subtitle, fingerprint, analyzed) and a `resumo` (summary) with counts for the whole collection. `busca` (search) looks in the title, the show and the path; `biblioteca` (library) is the ID; `problema` (problem) is `metadados`, `capa`, `legenda`, `assinatura` or `analise` (metadata, cover, subtitle, fingerprint, analysis). Search, filtering and paging run on the server, never on data already downloaded. Invalid values answer 400 and a nonexistent library, 404 |
 | `GET /admin/api/acervo/{id}/capa` | The title's cover (`capa`) for the panel's thumbnails, without a token: local image, TMDB or a video frame. Accepts `maxWidth`, `maxHeight` and `quality` |
 | `GET /admin/api/preparos` | Lists suggested MP4 conversions (`preparos`, preparations) and their state |

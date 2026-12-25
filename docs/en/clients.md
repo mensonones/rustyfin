@@ -2,7 +2,7 @@
 
 > 🇧🇷 [Leia em português](../clientes.md)
 
-Rustyfin implements the Jellyfin 10.9 client API. Any compatible app should connect; this page records what was
+Rustyfin implements part of the Jellyfin 10.9 client API. This page records what was
 **actually tested** and the quirks of each one.
 
 ## Status
@@ -13,7 +13,9 @@ Rustyfin implements the Jellyfin 10.9 client API. Any compatible app should conn
 | **Moonfin for Tizen 3.1** | Samsung (Tizen 6) | Tested on a TV: sign-in, Direct Play and seeking. Seeking in HLS has not been tested on the TV yet |
 | **Swiftfin** | iOS, tvOS | Not validated on a device yet |
 | **Findroid** | Android | Not validated on a device yet |
-| Client simulator | `tools/client_probe.py` | 63 routes of an app's flow (discovery, sign-in, home screen, library, details, playback with `Range`, mark as watched and favorite) |
+| **Jellyfin Web 10.11.11** | Browser | Tested with Rustyfin running in Docker and reporting `10.10.0`. Sign-in, libraries, item details, playback and pause of an MP4 with H.264 and AAC |
+| **Jellyfin Media Player 1.12.0** | Desktop | Requires the [web UI](configuration.md#jellyfin-web) at `/web/index.html`. Validation in the desktop app is pending |
+| Client simulator | `tools/client_probe.py` | Discovery, sign-in, home screen, libraries, item details, playback with `Range`, marking items as watched and adding favorites |
 
 Routes and features the server does not implement (plugins, SyncPlay, DLNA, games...) answer with empty lists or `404`,
 which the apps handle without errors. `Moonfin/*` and `Plugins/*` return `404` on purpose, because the server plugin is
