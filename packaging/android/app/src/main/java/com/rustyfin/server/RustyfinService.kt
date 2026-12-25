@@ -710,7 +710,8 @@ class RustyfinService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_stat_rustyfin)
+            .setColor(getColor(R.color.rustyfin_accent))
             .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setOngoing(true)
