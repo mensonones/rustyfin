@@ -210,7 +210,7 @@ copiado, o HDR é mantido.
 ## Imagens
 
 - Capas e fundos locais ou do TMDB; sem elas, um quadro do vídeo, gerado em segundo plano depois de cada varredura.
-- `maxWidth`, `maxHeight` e `quality` redimensionam sob demanda, com cache em disco, `ETag` e resposta `304`.
+- `maxWidth`, `maxHeight`, `quality` e `format` (`webp`/`jpg`) redimensionam e convertem para **WebP** sob demanda (também negociado automaticamente via `Accept: image/webp`), com cache em disco, `ETag`, `Vary: Accept` e resposta `304`.
 - **Cache no cliente:** as imagens saem com `Cache-Control: private, max-age=86400`. O app guarda cada capa por um dia sem
   perguntar ao servidor, o que evita refazer os pedidos ao rolar uma grade ou voltar a uma tela, e depois revalida com o
   `ETag`. Uma capa trocada na pasta aparece em até um dia (ou ao limpar o cache do app).
@@ -223,7 +223,7 @@ Progresso, "assistido", favoritos e contagem de reproduções são gravados **po
 
 ## Idioma do áudio e da legenda
 
-Cada usuário pode ter **preferências de idioma**, que o servidor aplica ao iniciar a reprodução, indicando ao app as faixas
+Cada usuário pode ter **preferências de idioma**, que o servidor aplica ao iniciar a reprodução, indicando ao app as faixas padrão. Em séries, o servidor também **lembra automaticamente a última escolha de áudio e legenda por série** (pelo idioma e flag de legenda forçada ou desligada), aplicando-a nos próximos episódios antes de recorrer à preferência global.
 `DefaultAudioStreamIndex` e `DefaultSubtitleStreamIndex` (o app pode ignorar a indicação se o usuário escolher outra faixa).
 Elas se editam no painel (`/admin` → **Usuários** → **Permissões**) ou no próprio app, em **Configurações → Reprodução**
 (quem grava `UserConfiguration`: o app Jellyfin e os clientes baseados nele).

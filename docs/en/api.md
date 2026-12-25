@@ -89,7 +89,7 @@ them, the first movie's.
 |---|---|
 | `GET /Items/{id}/Images/Primary[/{index}]` | Cover. Also serves a person's picture (`People[].Id`) |
 | `GET /Items/{id}/Images/Backdrop[/{index}]` | Backdrop |
-| Parameters | `maxWidth`, `maxHeight`, `quality`; responses with `ETag` and `304` |
+| Parameters | `maxWidth`, `maxHeight`, `quality`, `format` (`webp`/`jpg`), and automatic `Accept: image/webp` negotiation; responses include `ETag`, `Vary: Accept`, and `304` |
 
 ### Playback
 

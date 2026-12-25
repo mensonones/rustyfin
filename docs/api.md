@@ -84,7 +84,7 @@ na biblioteca de filmes. A capa e o fundo são os da coleção no TMDB ou, sem e
 |---|---|
 | `GET /Items/{id}/Images/Primary[/{index}]` | Capa. Também serve a foto de uma pessoa (`People[].Id`) |
 | `GET /Items/{id}/Images/Backdrop[/{index}]` | Fundo |
-| Parâmetros | `maxWidth`, `maxHeight`, `quality`; respostas com `ETag` e `304` |
+| Parâmetros | `maxWidth`, `maxHeight`, `quality`, `format` (`webp`/`jpg`) e negociação automática por `Accept: image/webp`; respostas com `ETag`, `Vary: Accept` e `304` |
 
 ### Reprodução
 

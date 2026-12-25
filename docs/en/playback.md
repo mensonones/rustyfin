@@ -217,7 +217,7 @@ copied video, HDR is kept.
 ## Images
 
 - Local or TMDB covers and backdrops; without them, a frame of the video, generated in the background after each scan.
-- `maxWidth`, `maxHeight` and `quality` resize on demand, with a disk cache, `ETag` and `304` responses.
+- `maxWidth`, `maxHeight`, `quality`, and `format` (`webp`/`jpg`) resize and convert to **WebP** on demand (also auto-negotiated via `Accept: image/webp`), with a disk cache, `ETag`, `Vary: Accept`, and `304` responses.
 - **Client cache:** images are sent with `Cache-Control: private, max-age=86400`. The app keeps each cover for a day
   without asking the server, which avoids repeating requests when scrolling a grid or going back to a screen, and then
   revalidates with the `ETag`. A cover replaced in the folder shows up within a day (or when the app's cache is cleared).
