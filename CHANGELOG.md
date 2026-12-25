@@ -6,6 +6,10 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 ## [Não lançado]
 
 ### Adicionado
+- **Compatibilidade com [Jellyfin Media Player e jellyfin-web](https://github.com/mensonones/rustyfin/issues/3).**
+  As rotas aceitam variações de maiúsculas e minúsculas e preservam IDs e parâmetros.
+  `/Artists`, `/SyncPlay/List` e `/Search/Hints` retornam respostas vazias.
+  Com `RUSTYFIN_WEB_DIR`, o servidor oferece a interface em `/web/` e redireciona `/` para `/web/index.html`.
 - **Limites de codec do aparelho (`CodecProfiles`):** profundidade de cor, level, perfil, HDR e canais passam a contar na
   decisão entre Direct Play, remux e transcode. Na primeira subida, os títulos são inspecionados de novo.
 - **Surround no áudio convertido:** quando o app declara `MaxAudioChannels` maior que 2, o AAC mantém até 5.1.

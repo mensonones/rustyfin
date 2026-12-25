@@ -25,6 +25,7 @@ fn test_config(dir: &std::path::Path) -> AppConfig {
         port: 0,
         database_url: format!("sqlite://{}?mode=rwc", dir.join("test.db").display()),
         media_directories: Vec::new(),
+        web_dir: None,
         cache_dir: dir.join("cache"),
         scan_interval_secs: 0,
         watch_enabled: false,
@@ -138,6 +139,56 @@ async fn public_info_is_open_and_names_the_server() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(v["ProductName"], "Rustyfin");
     assert!(v["Id"].is_string());
+}
+
+#[tokio::test]
+async fn jellyfin_web_rotas_case_insensitivas_e_stubs_sao_compativeis() {
+    let s = server("jellyfin-web-compat").await;
+    let (st, publicos) = call(&s.app, Method::GET, "/users/public", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(publicos.is_array());
+
+    let (st, login_result) = call(
+        &s.app,
+        Method::POST,
+        "/users/authenticatebyname",
+        None,
+        Some(json!({ "Username": "Admin", "Pw": "" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let token = login_result["AccessToken"].as_str().unwrap();
+
+    let (st, _) = call(&s.app, Method::GET, "/users/me", Some(token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, artists) = call(&s.app, Method::GET, "/artists", Some(token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(artists, json!({ "Items": [], "TotalRecordCount": 0, "StartIndex": 0 }));
+    let (st, syncplay) = call(&s.app, Method::GET, "/syncplay/list", Some(token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(syncplay, json!([]));
+    let (st, hints) = call(&s.app, Method::GET, "/search/hints?SearchTerm=abc", Some(token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(hints, json!({ "SearchHints": [], "TotalRecordCount": 0 }));
+}
+
+#[tokio::test]
+async fn frontend_web_opcional_redireciona_e_serve_arquivos_estaticos() {
+    let web_dir = std::env::temp_dir().join(format!("rustyfin-web-{}", std::process::id()));
+    std::fs::create_dir_all(&web_dir).unwrap();
+    std::fs::write(web_dir.join("index.html"), "web de teste").unwrap();
+    let s = server_com("frontend-web", |config| config.web_dir = Some(web_dir.clone())).await;
+
+    let (status, _) = corpo(&s.app, Method::GET, "/", None, None).await;
+    assert_eq!(status, StatusCode::TEMPORARY_REDIRECT);
+    let (status, body) = corpo(&s.app, Method::GET, "/WEB/", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(&body[..], b"web de teste");
+
+    let sem_web = server("frontend-web-disabled").await;
+    let (status, _) = corpo(&sem_web.app, Method::GET, "/", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let _ = std::fs::remove_dir_all(web_dir);
 }
 
 #[tokio::test]

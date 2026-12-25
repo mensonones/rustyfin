@@ -21,6 +21,7 @@ For settings that exist in both places, **the value saved in the panel wins** ov
 | `RUSTYFIN_SERVER_ID` | fixed | Server ID. Only change it if you run more than one instance on the same network |
 | `RUSTYFIN_PUBLIC_URL` | detected IP | Address announced in discovery. **Required with Docker** (e.g. `http://192.168.1.10:8096`), because the container does not know the PC's IP |
 | `RUSTYFIN_DISCOVERY` | `true` | Answers the apps' automatic discovery (UDP 7359) |
+| `RUSTYFIN_WEB_DIR` | empty | Folder containing the `jellyfin-web` distribution. When set, the server serves the frontend at `/web/` and redirects `/` to it. With Docker, mount the folder in the container and set its internal path |
 | `RUSTYFIN_LANG` | `en` | Language of server messages (logs, API errors, tray): `en` or `pt-BR`. The system language is not used |
 | `RUST_LOG` | `rustyfin=info,tower_http=debug` | Log level |
 

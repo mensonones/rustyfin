@@ -18,6 +18,8 @@ services:
       - DATABASE_URL=sqlite:///data/rustyfin.db?mode=rwc
       - RUSTYFIN_MEDIA_DIRS=/media
       - RUSTYFIN_CACHE_DIR=/data/cache
+      # Opcional: caminho interno da distribuição jellyfin-web montada no container.
+      - RUSTYFIN_WEB_DIR=${RUSTYFIN_WEB_DIR:-}
       # Scan automático a cada N segundos (0 = só ao iniciar e via /Library/Refresh)
       - RUSTYFIN_SCAN_INTERVAL_SECS=300
       # Opcional: metadados online (sinopse, nota, gêneros, posters). Chave v3 ou token v4 do TMDB.
@@ -45,3 +47,4 @@ services:
       # (monte pastas pessoais em docker-compose.override.yml, que não vai para o git)
       # Opcional: Montar pasta de vídeos do Windows (exemplo):
       # - "C:/Users/SEU_USUARIO/Videos:/media/videos:ro"
+      # - ./jellyfin-web:/opt/jellyfin-web:ro

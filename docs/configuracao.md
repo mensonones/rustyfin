@@ -21,6 +21,7 @@ Para as configurações que existem nos dois lugares, **o valor salvo no painel 
 | `RUSTYFIN_SERVER_ID` | fixo | ID do servidor. Só mude se rodar mais de uma instância na mesma rede |
 | `RUSTYFIN_PUBLIC_URL` | IP detectado | Endereço anunciado na descoberta. **Em Docker é necessário** (ex.: `http://192.168.1.10:8096`), porque o container não conhece o IP do PC |
 | `RUSTYFIN_DISCOVERY` | `true` | Responde à descoberta automática dos apps (UDP 7359) |
+| `RUSTYFIN_WEB_DIR` | vazio | Pasta contendo a distribuição do `jellyfin-web`. Quando definida, o servidor serve a interface em `/web/` e redireciona `/` para ela. No Docker, monte a pasta no container e informe o caminho interno |
 | `RUSTYFIN_LANG` | `en` | Idioma das mensagens do servidor (logs, erros da API, bandeja): `en` ou `pt-BR`. O idioma do sistema não conta. **Para português, defina `RUSTYFIN_LANG=pt-BR`** (no `.env` do Docker ou no `rustyfin.env`) |
 | `RUST_LOG` | `rustyfin=info,tower_http=debug` | Nível dos logs |
 

@@ -154,6 +154,7 @@ fn recusada(req: &Request, motivo: &str) {
 pub struct AuthState {
     pub pool: DbPool,
     pub anonymous_images: bool,
+    pub web_enabled: bool,
 }
 
 /// `GET /Items/{id}/Images/...`: capas e fundos que os apps pedem sem token (veja `AppConfig::anonymous_images`).
@@ -170,7 +171,9 @@ fn visitante_de_imagens() -> AuthUser {
 pub async fn require_user(State(state): State<AuthState>, mut req: Request, next: Next) -> Response {
     let pool = state.pool;
     let creds = extract_credentials(req.headers(), req.uri().query());
-    let public = is_public(req.uri().path());
+    let path = req.uri().path();
+    let public = is_public(path)
+        || (state.web_enabled && (path == "/" || path == "/web" || path.starts_with("/web/")));
     if creds.token.is_none() && state.anonymous_images && is_item_image(req.method(), req.uri().path()) {
         let da_rede_local = req
             .extensions()

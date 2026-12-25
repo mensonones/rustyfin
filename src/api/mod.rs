@@ -23,17 +23,20 @@ pub mod views;
 
 use crate::{config::AppConfig, db::DbPool};
 use axum::{
+    body::Body,
     middleware::from_fn_with_state,
+    response::Redirect,
     routing::{get, post},
     Router,
 };
 use std::sync::Arc;
-use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tower::ServiceExt;
+use tower_http::{cors::CorsLayer, services::ServeDir, trace::TraceLayer};
 
 pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::ScanTrigger) -> Router {
     let app_state_tuple = (config.clone(), pool.clone());
 
-    Router::new()
+    let app = Router::new()
         .route("/assets/fontes/geist-latin.woff2", get(admin::fonte_geist))
         .route("/assets/fontes/geist-mono-latin.woff2", get(admin::fonte_geist_mono))
         // 1. System & Discovery
@@ -123,6 +126,9 @@ pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::
         .route("/Genres", get(facets::genres).with_state(app_state_tuple.clone()))
         .route("/Studios", get(facets::studios).with_state(app_state_tuple.clone()))
         .route("/Persons", get(facets::persons).with_state(app_state_tuple.clone()))
+        .route("/Artists", get(compat::artistas))
+        .route("/SyncPlay/List", get(compat::syncplay_list))
+        .route("/Search/Hints", get(compat::search_hints))
         .route("/Items/:id/Similar", get(compat::empty_query))
         .route("/Items/:id/Intros", get(compat::empty_query))
         .route("/Items/:id/ThemeMedia", get(compat::theme_media))
@@ -166,7 +172,11 @@ pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::
         .layer(axum::Extension(quick_connect::QuickConnect::default()))
         // Toda rota (exceto as públicas) exige token válido; o CORS fica por fora para o preflight passar
         .layer(from_fn_with_state(
-            auth::AuthState { pool: pool.clone(), anonymous_images: config.anonymous_images },
+            auth::AuthState {
+                pool: pool.clone(),
+                anonymous_images: config.anonymous_images,
+                web_enabled: config.web_dir.is_some(),
+            },
             auth::require_user,
         ))
         // O painel pede o idioma das mensagens (X-Rustyfin-Lang); fica por fora da autenticação para valer
@@ -181,7 +191,125 @@ pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::
         }))
         // A camada mais externa: antes de qualquer regra de "rede local", troca o endereço da conexão pelo do cliente real
         // (atrás de um proxy reverso a conexão sempre vem do proxy).
-        .layer(from_fn_with_state(Arc::<[crate::proxy::Rede]>::from(config.trusted_proxies.clone()), crate::proxy::resolver_cliente))
+        .layer(from_fn_with_state(Arc::<[crate::proxy::Rede]>::from(config.trusted_proxies.clone()), crate::proxy::resolver_cliente));
+
+    let app = if let Some(web_dir) = &config.web_dir {
+        app.route("/", get(|| async { Redirect::temporary("/web/index.html") }))
+            .nest_service(
+                "/web",
+                ServeDir::new(web_dir).append_index_html_on_directories(true),
+            )
+    } else {
+        app
+    };
+
+    let roteador = app;
+    Router::new().fallback_service(tower::service_fn(move |req: axum::extract::Request| {
+        let roteador = roteador.clone();
+        async move { roteador.oneshot(normalizar_caminho(req)).await }
+    }))
+}
+
+/// Templates registrados no router. Os segmentos `:param` são preservados como enviados.
+const ROTAS_CANONICAS: &[&str] = &[
+    "/assets/fontes/geist-latin.woff2", "/assets/fontes/geist-mono-latin.woff2",
+    "/System/Info/Public", "/System/Info", "/System/Ping", "/Library/Refresh",
+    "/Items/:id/Refresh", "/Branding/Configuration", "/DisplayPreferences/:id",
+    "/Users/Public", "/Users/AuthenticateByName", "/Users", "/Users/New", "/Users/:user_id",
+    "/Users/:user_id/Images/:image_type", "/Users/:user_id/Password", "/Users/:user_id/Policy",
+    "/Users/Configuration", "/Users/:user_id/Configuration", "/Users/Me", "/Users/:user_id/Views",
+    "/Users/:user_id/Items", "/Users/:user_id/Items/Resume", "/Users/:user_id/Items/Latest",
+    "/Users/:user_id/Items/:id", "/UserItems/Resume", "/Items", "/Items/:id", "/Shows/NextUp",
+    "/Shows/:id/Seasons", "/Shows/:id/Episodes", "/Items/:id/Images/Primary",
+    "/Items/:id/Images/Primary/:index", "/Items/:id/Images/Backdrop",
+    "/Items/:id/Images/Backdrop/:index", "/Items/:id/PlaybackInfo", "/Sessions/Capabilities",
+    "/Sessions/Capabilities/Full", "/Sessions/Playing", "/Sessions/Playing/Ping",
+    "/Sessions/Playing/Progress", "/Sessions/Playing/Stopped", "/QuickConnect/Enabled",
+    "/QuickConnect/Initiate", "/QuickConnect/Connect", "/QuickConnect/Authorize",
+    "/Users/AuthenticateWithQuickConnect", "/socket", "/System/Configuration/encoding",
+    "/Items/:id/Ancestors", "/Items/:id/SpecialFeatures", "/Items/:id/LocalTrailers",
+    "/Users/:user_id/Items/:id/LocalTrailers", "/Users/:user_id/Items/:id/SpecialFeatures",
+    "/Users/:user_id/Items/:id/Intros", "/Branding/Css", "/System/Endpoint", "/UserViews",
+    "/Library/MediaFolders", "/Items/Latest", "/Items/Filters", "/Items/Filters2", "/Genres",
+    "/Studios", "/Persons", "/Artists", "/SyncPlay/List", "/Search/Hints", "/Items/:id/Similar",
+    "/Items/:id/Intros", "/Items/:id/ThemeMedia", "/MediaSegments/:id", "/Playback/BitrateTest",
+    "/Sessions", "/Sessions/Logout",
+    "/UserPlayedItems/:id", "/Users/:user_id/PlayedItems/:id",
+    "/UserFavoriteItems/:id", "/Users/:user_id/FavoriteItems/:id",
+    "/Videos/:id/preparado/:chave", "/Videos/:id/master.m3u8",
+    "/Videos/:id/main.m3u8", "/Videos/:id/low.m3u8", "/Videos/:id/hls/:key/:file",
+    "/Items/:id/Download", "/Videos/:id/stream", "/Videos/:id/stream.:ext", "/Audio/:id/stream",
+    "/Videos/:id/Trickplay/:largura/:arquivo", "/Videos/:id/:source/Subtitles/:index/Stream.:ext",
+    "/Videos/:id/:source/Subtitles/:index/:start/Stream.:ext", "/admin", "/admin/",
+    "/admin/favicon.png", "/admin/favicon-dark.png", "/admin/logo.png", "/admin/logo-dark.png",
+    "/admin/api/status", "/admin/api/reproducao/perfis", "/admin/api/reproducao/titulos",
+    "/admin/api/reproducao/simular", "/admin/api/legendas/:id", "/admin/api/legendas/:id/video",
+    "/admin/api/legendas/:id/:indice/previa", "/admin/api/legendas/:id/:indice",
+    "/admin/api/acervo", "/admin/api/acervo/:id/capa", "/admin/api/preparos",
+    "/admin/api/preparos/:chave", "/admin/api/settings", "/admin/api/browse", "/admin/api/scan",
+    "/admin/api/desligar", "/Library/VirtualFolders", "/Library/VirtualFolders/Paths",
+    "/Library/VirtualFolders/Name", "/admin/api/folders", "/admin/api/folders/paths",
+    "/admin/api/folders/name", "/admin/api/sessions", "/admin/api/sessions/:id",
+    "/admin/api/users", "/admin/api/users/:id", "/admin/api/users/:id/avatar",
+    "/admin/api/users/:id/password", "/admin/api/users/:id/policy", "/admin/api/users/:id/playback",
+    "/admin/api/quickconnect/authorize", "/admin/api/users/:id/rename",
+];
+
+/// Restaura o casing dos segmentos literais das rotas sem tocar em IDs, valores dinâmicos ou query.
+fn normalizar_caminho(mut req: axum::extract::Request<Body>) -> axum::extract::Request<Body> {
+    if let Some(path) = canonicalizar_path(req.uri().path()) {
+        let query = req.uri().query().map_or(String::new(), |q| format!("?{q}"));
+        if let Ok(uri) = format!("{path}{query}").parse() {
+            *req.uri_mut() = uri;
+        }
+    }
+    req
+}
+
+fn canonicalizar_path(path: &str) -> Option<String> {
+    let mut melhor: Option<(usize, String)> = None;
+    let enviados: Vec<_> = path.split('/').collect();
+    for rota in ROTAS_CANONICAS {
+        let esperados: Vec<_> = rota.split('/').collect();
+        if enviados.len() != esperados.len() {
+            continue;
+        }
+        let mut saida: Vec<String> = Vec::with_capacity(enviados.len());
+        let mut corresponde = true;
+        let mut dinamicos = 0;
+        for (enviado, esperado) in enviados.iter().zip(&esperados) {
+            if esperado.starts_with(':') {
+                dinamicos += 1;
+                saida.push((*enviado).to_string());
+            } else if let Some((prefixo, _)) = esperado.split_once(':') {
+                dinamicos += 1;
+                if !enviado.get(..prefixo.len()).is_some_and(|s| s.eq_ignore_ascii_case(prefixo)) {
+                    corresponde = false;
+                    break;
+                }
+                saida.push(format!("{prefixo}{}", &enviado[prefixo.len()..]));
+            } else if enviado.eq_ignore_ascii_case(esperado) {
+                saida.push((*esperado).to_string());
+            } else {
+                corresponde = false;
+                break;
+            }
+        }
+        if corresponde && melhor.as_ref().is_none_or(|(atual, _)| dinamicos < *atual) {
+            melhor = Some((dinamicos, saida.join("/")));
+        }
+    }
+    if let Some((_, path)) = melhor {
+        return Some(path);
+    }
+    if path.eq_ignore_ascii_case("/web") || path.eq_ignore_ascii_case("/web/") {
+        return Some(path.to_ascii_lowercase());
+    }
+    if path.get(..5).is_some_and(|prefixo| prefixo.eq_ignore_ascii_case("/web/")) {
+        let restante = &path[5..];
+        return Some(format!("/web/{restante}"));
+    }
+    None
 }
 
 /// Cabeçalho com que o painel pede o idioma das mensagens de resposta (`en` ou `pt-BR`).
@@ -200,5 +328,32 @@ async fn idioma_pedido(
     match pedido {
         Some(idioma) => crate::i18n::com_idioma(idioma, next.run(req)).await,
         None => next.run(req).await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::canonicalizar_path;
+
+    #[test]
+    fn canonicalizacao_preserva_parametros_dinamicos_e_query_nao_participa() {
+        assert_eq!(
+            canonicalizar_path("/users/AbCd/ITEMS/latest"),
+            Some("/Users/AbCd/Items/Latest".to_string()),
+        );
+        assert_eq!(
+            canonicalizar_path("/users/AbCd/ITEMS/ef01"),
+            Some("/Users/AbCd/Items/ef01".to_string()),
+        );
+        assert_eq!(
+            canonicalizar_path("/videos/AaBb/STREAM.MKV"),
+            Some("/Videos/AaBb/stream.MKV".to_string()),
+        );
+        assert_eq!(
+            canonicalizar_path("/users/AbCd/favoriteitems/Ef01"),
+            Some("/Users/AbCd/FavoriteItems/Ef01".to_string()),
+        );
+        assert_eq!(canonicalizar_path("/users/ME"), Some("/Users/Me".to_string()));
+        assert_eq!(canonicalizar_path("/items/FILTERS"), Some("/Items/Filters".to_string()));
     }
 }

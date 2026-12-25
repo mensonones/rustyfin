@@ -9,6 +9,8 @@ pub struct AppConfig {
     pub port: u16,
     pub database_url: String,
     pub media_directories: Vec<PathBuf>,
+    /// Pasta opcional com a distribuição estática do jellyfin-web.
+    pub web_dir: Option<PathBuf>,
     /// Cache de miniaturas geradas via ffmpeg.
     pub cache_dir: PathBuf,
     /// Intervalo do scan automático em segundos (0 = só no início e via /Library/Refresh).
@@ -96,6 +98,10 @@ impl AppConfig {
             |_| data_dir.as_ref().map_or_else(|| PathBuf::from("./cache"), |dir| dir.join("cache")),
             PathBuf::from,
         );
+        let web_dir = std::env::var("RUSTYFIN_WEB_DIR")
+            .ok()
+            .map(|dir| PathBuf::from(dir.trim()))
+            .filter(|dir| !dir.as_os_str().is_empty());
 
         let scan_interval_secs = std::env::var("RUSTYFIN_SCAN_INTERVAL_SECS")
             .ok()
@@ -188,6 +194,7 @@ impl AppConfig {
             port,
             database_url,
             media_directories,
+            web_dir,
             cache_dir,
             scan_interval_secs,
             watch_enabled,

@@ -85,6 +85,23 @@ pub async fn empty_query() -> impl IntoResponse {
     })
 }
 
+/// `Artists`, `SyncPlay` e dicas de pesquisa não são modelados pelo Rustyfin.
+pub async fn artistas() -> impl IntoResponse {
+    Json(QueryResult::<serde_json::Value> {
+        items: vec![],
+        total_record_count: 0,
+        start_index: 0,
+    })
+}
+
+pub async fn syncplay_list() -> impl IntoResponse {
+    Json(Vec::<serde_json::Value>::new())
+}
+
+pub async fn search_hints() -> impl IntoResponse {
+    Json(json!({ "SearchHints": [], "TotalRecordCount": 0 }))
+}
+
 pub async fn theme_media() -> impl IntoResponse {
     let empty = json!({ "Items": [], "TotalRecordCount": 0, "StartIndex": 0 });
     Json(json!({
