@@ -10,11 +10,14 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
   As rotas aceitam variações de maiúsculas e minúsculas e preservam IDs e parâmetros.
   `/Artists`, `/SyncPlay/List` e `/Search/Hints` retornam respostas vazias.
   Com `RUSTYFIN_WEB_DIR`, o servidor oferece a interface em `/web/` e redireciona `/` para `/web/index.html`.
+  Nesse caso, anuncia a versão `10.10.0`, mínima aceita pelo `jellyfin-web 10.11.11`. Sem a interface,
+  mantém `10.9.0`. A variável `RUSTYFIN_JELLYFIN_VERSION` permite escolher outra versão.
 - **Limites de codec do aparelho (`CodecProfiles`):** profundidade de cor, level, perfil, HDR e canais passam a contar na
   decisão entre Direct Play, remux e transcode. Na primeira subida, os títulos são inspecionados de novo.
 - **Surround no áudio convertido:** quando o app declara `MaxAudioChannels` maior que 2, o AAC mantém até 5.1.
 
 ### Corrigido
+- O painel mostra a versão instalada do Rustyfin em vez da versão da API anunciada aos apps.
 - **Remux para MPEG-TS:** codecs que o contêiner não leva bem (AV1, VP9, FLAC...) passam a ser convertidos.
 
 ## [0.38.0] - 2026-12-13

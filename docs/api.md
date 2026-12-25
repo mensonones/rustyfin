@@ -11,6 +11,7 @@ de 32 caracteres (UUID sem hifens); os clientes podem enviar com hifens e maiús
 Toda rota exige um token, exceto as [públicas](usuarios-e-seguranca.md#o-que-não-exige-token). Formas aceitas:
 
 - Cabeçalho `Authorization: MediaBrowser Client="...", Device="...", DeviceId="...", Version="...", Token="..."`
+- Cabeçalho `X-Emby-Authorization` com o mesmo formato `MediaBrowser`
 - Cabeçalhos `X-Emby-Token` ou `X-MediaBrowser-Token`
 - Parâmetro de URL `api_key` ou `ApiKey`
 
@@ -25,7 +26,8 @@ padrão). Uma requisição pode pedir outro com o cabeçalho `X-Rustyfin-Lang: e
 
 | Rota | Observação |
 |---|---|
-| `GET /System/Info/Public`, `GET /System/Info`, `GET /System/Ping`, `GET /System/Endpoint` | Informações do servidor; as duas primeiras e o `Ping` são públicas |
+| `GET /System/Info/Public`, `GET /System/Info` | `Version` informa a [versão anunciada aos clientes](configuracao.md#jellyfin-web). Só a primeira rota é pública |
+| `GET /System/Ping`, `GET /System/Endpoint` | O ping é público. As informações de rede exigem token |
 | `GET /Branding/Configuration`, `GET /Branding/Css` | Públicas |
 | `GET /QuickConnect/Enabled` | `true`, ou `false` com `RUSTYFIN_QUICK_CONNECT=0` |
 | `POST /QuickConnect/Initiate`, `GET /QuickConnect/Connect?secret=` | Sem login: o app pede um código (`Code`, `Secret`) e consulta até `Authenticated` ficar verdadeiro. Os pedidos valem 10 minutos; no máximo 5 por endereço (`429`) e 100 no total (`503`) |
@@ -96,7 +98,8 @@ na biblioteca de filmes. A capa e o fundo são os da coleção no TMDB ou, sem e
 | `POST /Sessions/Playing`, `.../Progress`, `.../Stopped`, `.../Ping` | Progresso e fim da reprodução |
 | `POST/DELETE /UserPlayedItems/{id}`, `/Users/{id}/PlayedItems/{id}` | Assistido |
 | `POST/DELETE /UserFavoriteItems/{id}`, `/Users/{id}/FavoriteItems/{id}` | Favorito |
-| `GET /DisplayPreferences/{id}` | Preferências de exibição (padrão) |
+| `GET/POST /DisplayPreferences/{id}` | GET devolve os padrões. POST responde `204` sem salvar alterações |
+| `GET /Artists`, `GET /SyncPlay/List`, `GET /Search/Hints` | Respostas de compatibilidade com `Items` vazio, `[]` e `SearchHints` vazio, respectivamente |
 
 ## API do painel
 
@@ -105,7 +108,7 @@ Usada por `/admin`. O painel abre em Bibliotecas, onde mostra a última varredur
 | Rota | Descrição |
 |---|---|
 | `GET /admin` | Página do painel; `/admin/favicon[-dark].png` e `/admin/logo[-dark].png` são os ícones (claro e escuro) |
-| `GET /admin/api/status` | Contagens, `ffmpeg`, TMDB, descoberta, último scan e `scan.signaturesPending` (arquivos cujo hash ainda é calculado em segundo plano) |
+| `GET /admin/api/status` | Versão instalada do Rustyfin (`version`), contagens, `ffmpeg`, TMDB, descoberta, último scan e `scan.signaturesPending` (arquivos cujo hash ainda é calculado em segundo plano) |
 | `GET /admin/api/acervo?busca=&biblioteca=&problema=&pagina=&porPagina=` | Filmes e episódios, 50 por página por padrão (`porPagina` de 10 a 200), com `selos` por título (metadados, capa, legenda, assinatura, analisado) e um `resumo` com as contagens do acervo inteiro. `busca` procura no título, na série e no caminho; `biblioteca` é o ID; `problema` é `metadados`, `capa`, `legenda`, `assinatura` ou `analise`. A busca, o filtro e a paginação rodam no servidor, nunca sobre dados já baixados. Valores inválidos respondem 400 e biblioteca inexistente, 404 |
 | `GET /admin/api/acervo/{id}/capa` | Capa do título para as miniaturas do painel, sem token: imagem local, do TMDB ou um quadro do vídeo. Aceita `maxWidth`, `maxHeight` e `quality` |
 | `GET /admin/api/preparos` | Lista conversões MP4 sugeridas e estado do preparo |

@@ -626,7 +626,7 @@ async fn status(State(st): State<AdminState>) -> Response {
     let rt = settings::snapshot();
 
     Json(json!({
-        "version": st.config.version,
+        "version": env!("CARGO_PKG_VERSION"),
         "serverName": rt.server_name,
         "serverId": st.config.server_id,
         "port": st.config.port,

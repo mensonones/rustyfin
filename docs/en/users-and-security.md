@@ -48,6 +48,7 @@ For the apps to work, some routes are public:
 | Route | Reason |
 |---|---|
 | `GET /System/Info/Public`, `/System/Ping`, `/Branding/*`, `/QuickConnect/Enabled` | Discovery and the connection screen |
+| `GET /`, `/web/*` | Redirect and public web UI files, only when `RUSTYFIN_WEB_DIR` is set |
 | `POST /QuickConnect/Initiate`, `GET /QuickConnect/Connect`, `POST /Users/AuthenticateWithQuickConnect` | Quick Connect (see below) |
 | `GET /Users/Public`, `POST /Users/AuthenticateByName` | Sign-in screen |
 | User avatars (`/Users/{id}/Images/*`) | Apps load avatars on the sign-in screen |

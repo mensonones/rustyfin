@@ -22,8 +22,32 @@ Para as configurações que existem nos dois lugares, **o valor salvo no painel 
 | `RUSTYFIN_PUBLIC_URL` | IP detectado | Endereço anunciado na descoberta. **Em Docker é necessário** (ex.: `http://192.168.1.10:8096`), porque o container não conhece o IP do PC |
 | `RUSTYFIN_DISCOVERY` | `true` | Responde à descoberta automática dos apps (UDP 7359) |
 | `RUSTYFIN_WEB_DIR` | vazio | Pasta contendo a distribuição do `jellyfin-web`. Quando definida, o servidor serve a interface em `/web/` e redireciona `/` para ela. No Docker, monte a pasta no container e informe o caminho interno |
+| `RUSTYFIN_JELLYFIN_VERSION` | `10.9.0` sem interface web ou `10.10.0` com ela | Versão da API anunciada aos apps em `/System/Info/Public` e `/System/Info` |
 | `RUSTYFIN_LANG` | `en` | Idioma das mensagens do servidor (logs, erros da API, bandeja): `en` ou `pt-BR`. O idioma do sistema não conta. **Para português, defina `RUSTYFIN_LANG=pt-BR`** (no `.env` do Docker ou no `rustyfin.env`) |
 | `RUST_LOG` | `rustyfin=info,tower_http=debug` | Nível dos logs |
+
+### Jellyfin Web
+
+Use uma pasta dedicada à distribuição compilada do `jellyfin-web`, com `index.html` na raiz.
+Os arquivos dessa pasta ficam públicos. Na instalação nativa, defina `RUSTYFIN_WEB_DIR` com o caminho da pasta
+e reinicie o serviço. No Docker, crie ou adapte o `docker-compose.override.yml` ao lado do Compose principal:
+
+```yaml
+services:
+  rustyfin:
+    volumes:
+      - ./jellyfin-web:/opt/jellyfin-web:ro
+```
+
+Defina `RUSTYFIN_WEB_DIR=/opt/jellyfin-web` no `.env`, rode `docker compose up -d` e abra
+`http://localhost:8096/web/` no computador do servidor.
+
+Com a pasta configurada, o Rustyfin anuncia `10.10.0`, o mínimo aceito pelo `jellyfin-web 10.11.11`.
+Se hospedar a interface em outro servidor, defina `RUSTYFIN_JELLYFIN_VERSION=10.10.0` no Rustyfin.
+Para escolher a versão, use três inteiros
+separados por pontos, sem sinais, sufixos ou zeros à esquerda. O primeiro deve ser positivo.
+Se a variável estiver ausente ou vazia, vale o padrão. Um valor inválido gera um aviso e também usa o padrão.
+Essa opção só muda a versão anunciada aos clientes. O painel mostra a versão instalada do Rustyfin.
 
 ### Dados e bibliotecas
 

@@ -46,6 +46,7 @@ Para os apps funcionarem, algumas rotas são públicas:
 | Rota | Motivo |
 |---|---|
 | `GET /System/Info/Public`, `/System/Ping`, `/Branding/*`, `/QuickConnect/Enabled` | Descoberta e tela de conexão |
+| `GET /`, `/web/*` | Redirecionamento e arquivos públicos da interface, apenas com `RUSTYFIN_WEB_DIR` configurado |
 | `POST /QuickConnect/Initiate`, `GET /QuickConnect/Connect`, `POST /Users/AuthenticateWithQuickConnect` | Quick Connect (veja abaixo) |
 | `GET /Users/Public`, `POST /Users/AuthenticateByName` | Tela de login |
 | Avatares de usuários (`/Users/{id}/Images/*`) | Os apps carregam os avatares na tela de login |

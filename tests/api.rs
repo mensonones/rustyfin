@@ -133,12 +133,24 @@ async fn o_painel_recebe_as_mensagens_no_idioma_que_pediu() {
 }
 
 #[tokio::test]
-async fn public_info_is_open_and_names_the_server() {
-    let s = server("info").await;
+async fn versao_anunciada_aos_clientes_e_independente_da_versao_do_painel() {
+    let s = server_com("info", |config| config.version = "10.11.11".into()).await;
     let (st, v) = call(&s.app, Method::GET, "/System/Info/Public", None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(v["ProductName"], "Rustyfin");
     assert!(v["Id"].is_string());
+    assert_eq!(v["Version"], "10.11.11");
+
+    let (st, _) = call(&s.app, Method::GET, "/System/Info", None, None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    let token = login(&s.app, "Admin").await;
+    let (st, info) = call(&s.app, Method::GET, "/System/Info", Some(&token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(info["Version"], v["Version"]);
+
+    let (st, painel) = call(&s.app, Method::GET, "/admin/api/status", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(painel["version"], env!("CARGO_PKG_VERSION"));
 }
 
 #[tokio::test]
@@ -159,6 +171,24 @@ async fn jellyfin_web_rotas_case_insensitivas_e_stubs_sao_compativeis() {
     assert_eq!(st, StatusCode::OK);
     let token = login_result["AccessToken"].as_str().unwrap();
 
+    let id = login_result["User"]["Id"].as_str().unwrap();
+    let origem = "192.168.1.50:40000";
+    let auth = format!(r#"MediaBrowser Client="Jellyfin Web", Token="{token}""#);
+    for rota in [format!("/uSers/{id}?Fields=Id"), format!("/Users/{id}/iTems?Limit=1")] {
+        let st = get_de(&s.app, &rota, origem, &[]).await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED);
+        for (nome, valor) in [
+            ("Authorization", auth.as_str()),
+            ("X-Emby-Authorization", auth.as_str()),
+            ("X-MediaBrowser-Token", token),
+        ] {
+            let st = get_de(&s.app, &rota, origem, &[(nome, valor)]).await;
+            assert_eq!(st, StatusCode::OK, "{nome} em {rota}");
+        }
+        let st = get_de(&s.app, &format!("{rota}&api_key={token}"), origem, &[]).await;
+        assert_eq!(st, StatusCode::OK, "api_key em {rota}");
+    }
+
     let (st, _) = call(&s.app, Method::GET, "/users/me", Some(token), None).await;
     assert_eq!(st, StatusCode::OK);
     let (st, artists) = call(&s.app, Method::GET, "/artists", Some(token), None).await;
@@ -170,6 +200,33 @@ async fn jellyfin_web_rotas_case_insensitivas_e_stubs_sao_compativeis() {
     let (st, hints) = call(&s.app, Method::GET, "/search/hints?SearchTerm=abc", Some(token), None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(hints, json!({ "SearchHints": [], "TotalRecordCount": 0 }));
+}
+
+#[tokio::test]
+async fn jellyfin_web_inicializa_a_interface_apos_login() {
+    let s = server("jellyfin-web-inicio").await;
+    let token = login(&s.app, "Admin").await;
+    let auth = Some(token.as_str());
+    let preferencias = "/displayPreferences/MinhaHome?client=JellyfinWeb";
+    let (st, dados) = call(&s.app, Method::GET, preferencias, auth, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(dados["Id"], "MinhaHome");
+    assert!(dados["CustomPrefs"].is_object());
+    let (st, _) = call(&s.app, Method::POST, preferencias, auth, Some(dados)).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+
+    let capacidades = "/sessions/Capabilities/full";
+    let (st, _) = call(&s.app, Method::POST, capacidades, auth, Some(json!({}))).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (st, rede) = call(&s.app, Method::GET, "/system/Endpoint", auth, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(rede["IsLocal"], true);
+    assert_eq!(rede["IsInNetwork"], true);
+
+    let taxa = "/playback/bitrateTest?Size=1234";
+    let (st, bytes) = corpo(&s.app, Method::GET, taxa, auth, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(bytes.len(), 1234);
 }
 
 #[tokio::test]

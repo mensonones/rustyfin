@@ -2,7 +2,7 @@
 
 > 🇺🇸 [Read in English](en/clients.md)
 
-O Rustyfin implementa a API de clientes Jellyfin 10.9. Qualquer app compatível deve se conectar; esta página registra o
+O Rustyfin implementa parte da API de clientes Jellyfin 10.9. Esta página registra o
 que foi **efetivamente testado** e as particularidades de cada um.
 
 ## Situação
@@ -13,7 +13,9 @@ que foi **efetivamente testado** e as particularidades de cada um.
 | **Moonfin for Tizen 3.1** | Samsung (Tizen 6) | Testado em TV: login, Direct Play e avanço. O avanço em HLS ainda não foi testado na TV |
 | **Swiftfin** | iOS, tvOS | Ainda sem validação em aparelho |
 | **Findroid** | Android | Ainda sem validação em aparelho |
-| Simulador de cliente | `tools/client_probe.py` | 63 rotas do fluxo de um app (descoberta, login, tela inicial, biblioteca, detalhes, reprodução com `Range`, marcar assistido e favorito) |
+| **Jellyfin Web 10.11.11** | Navegador | Testado com Rustyfin em Docker anunciando `10.10.0`. Login, bibliotecas, detalhes, reprodução e pausa de MP4 com H.264 e AAC |
+| **Jellyfin Media Player 1.12.0** | Desktop | Requer a [interface web](configuracao.md#jellyfin-web) em `/web/index.html`. Validação no aplicativo pendente |
+| Simulador de cliente | `tools/client_probe.py` | Descoberta, login, tela inicial, biblioteca, detalhes, reprodução com `Range`, marcar assistido e favorito |
 
 Rotas e recursos que o servidor não implementa (plugins, SyncPlay, DLNA, jogos...) respondem com listas vazias
 ou `404`, que os apps tratam sem erro. `Moonfin/*` e `Plugins/*` retornam `404` de propósito, pois o plugin de servidor
