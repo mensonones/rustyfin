@@ -3,6 +3,15 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.44.0] - 2026-12-25
+
+### Adicionado
+- **Android — Jellyfin Web opcional e compatibilidade:**
+  - Seleção de pasta local do `jellyfin-web` nas Configurações (exporta `RUSTYFIN_WEB_DIR` e exibe atalho **Abrir Jellyfin Web** na aba Início).
+  - Seletor da versão da API Jellyfin anunciada (`RUSTYFIN_JELLYFIN_VERSION`: automática, `10.9.0`, `10.10.0`, `10.10.7`, `10.11.0`) com reinício automático do servidor ao alterar.
+- **Android — diagnóstico de conectividade e clientes (`DiagnosticoRede`):**
+  - Teste em um toque na aba Configurações que verifica API local, acesso via IP da LAN, descoberta UDP (porta `7359`), rotas essenciais de clientes Jellyfin e `/web/index.html` (quando ativo), com opção de copiar o relatório.
+
 ## [0.43.0] - 2026-12-25
 
 ### Adicionado
