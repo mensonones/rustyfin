@@ -95,7 +95,7 @@ pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::
         .route("/Items/:id/PlaybackInfo", get(playback::get_playback_info).post(playback::get_playback_info).with_state(app_state_tuple.clone()))
         .route("/Sessions/Capabilities", post(playback::post_capabilities))
         .route("/Sessions/Capabilities/Full", post(playback::post_capabilities))
-        .route("/Sessions/Playing", post(playback::report_playing))
+        .route("/Sessions/Playing", post(playback::report_playing).with_state(pool.clone()))
         .route("/Sessions/Playing/Ping", post(playback::ping_session))
         .route("/Sessions/Playing/Progress", post(playback::report_progress).with_state(pool.clone()))
         .route("/Sessions/Playing/Stopped", post(playback::report_stopped).with_state(pool.clone()))

@@ -31,6 +31,7 @@ pub(super) struct FonteReproducao {
     height: Option<i32>,
     streams_json: Option<String>,
     subtitle_path: Option<String>,
+    series_id: Option<String>,
     /// O título está numa biblioteca de anime.
     anime: bool,
 }
@@ -46,7 +47,9 @@ impl FonteReproducao {
     pub(super) async fn buscar(pool: &DbPool, item_id: &str) -> Result<Self, StatusCode> {
         sqlx::query_as(
             "SELECT id, name, container, duration_ticks, size_bytes, video_codec, audio_codec, \
-             width, height, streams_json, subtitle_path,              COALESCE((SELECT l.collection_type = 'anime' FROM libraries l WHERE l.id = items.library_id), 0) AS anime              FROM items WHERE id = ?",
+             width, height, streams_json, subtitle_path, series_id, \
+             COALESCE((SELECT l.collection_type = 'anime' FROM libraries l WHERE l.id = items.library_id), 0) AS anime \
+             FROM items WHERE id = ?",
         )
         .bind(normalize_id(item_id))
         .fetch_optional(pool)
@@ -161,12 +164,21 @@ pub(super) async fn get_playback_info(
     }
     let play_session_id = Uuid::new_v4().simple().to_string();
     let bitrate = fonte.bitrate();
+    // Se o cliente informou faixas explícitas num episódio, lembra a escolha para os próximos episódios da série.
+    if req.audio_stream_index.is_some() || req.subtitle_stream_index.is_some() {
+        salvar_escolha_faixas(&pool, &user.id, &fonte, &streams, req.audio_stream_index, req.subtitle_stream_index).await;
+    }
     // Preferências do usuário; sem nenhuma escolha dele, os títulos de anime usam áudio japonês e legenda em português.
     let mut prefs = users::preferencias(&pool, &user.id).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     if fonte.anime && prefs.e_padrao() {
         prefs = crate::preferencias::Preferencias::padrao_de_anime();
     }
-    let (audio_padrao, legenda_padrao) = crate::preferencias::escolher_faixas(&streams, &prefs);
+    let memoria = match fonte.series_id.as_deref() {
+        Some(sid) => buscar_memoria_serie(&pool, &user.id, sid).await.ok().flatten(),
+        None => None,
+    };
+    let (audio_padrao, legenda_padrao) =
+        crate::preferencias::escolher_faixas_com_memoria(&streams, &prefs, memoria.as_ref());
     let mut source = MediaSourceInfo {
         id: fonte.id.clone(),
         path: None,
@@ -224,12 +236,18 @@ pub(super) async fn get_playback_info(
 }
 
 pub(super) async fn report_playing(
+    State(pool): State<DbPool>,
     CurrentUser(user): CurrentUser,
     Extension(preparos): Extension<Preparos>,
     payload: Option<Json<PlaybackProgressReport>>,
 ) -> impl IntoResponse {
     if let Some(Json(p)) = payload {
         preparos.relatar(&user.id, &p, false).await;
+        if let Some(item_id) = p.item_id.as_deref() {
+            if p.audio_stream_index.is_some() || p.subtitle_stream_index.is_some() {
+                registrar_faixas_por_item(&pool, &user.id, item_id, p.audio_stream_index, p.subtitle_stream_index).await;
+            }
+        }
     }
     StatusCode::NO_CONTENT
 }
@@ -250,15 +268,22 @@ pub(super) async fn report_progress(
     Json(payload): Json<PlaybackProgressReport>,
 ) -> impl IntoResponse {
     preparos.relatar(&user.id, &payload, false).await;
-    if let (Some(item_id), Some(position_ticks)) = (payload.item_id, payload.position_ticks) {
+    let audio_idx = payload.audio_stream_index;
+    let sub_idx = payload.subtitle_stream_index;
+    if let Some(item_id) = payload.item_id {
         let item_id = crate::api::shows::normalize_id(&item_id);
-        if let Err(e) = save_position(&pool, &user.id, &item_id, position_ticks, false).await {
-            tracing::warn!("{}", tf!(
-                "Falha ao salvar progresso de {}: {}",
-                "Failed to save progress for {}: {}",
-                item_id,
-                e,
-            ));
+        if audio_idx.is_some() || sub_idx.is_some() {
+            registrar_faixas_por_item(&pool, &user.id, &item_id, audio_idx, sub_idx).await;
+        }
+        if let Some(position_ticks) = payload.position_ticks {
+            if let Err(e) = save_position(&pool, &user.id, &item_id, position_ticks, false).await {
+                tracing::warn!("{}", tf!(
+                    "Falha ao salvar progresso de {}: {}",
+                    "Failed to save progress for {}: {}",
+                    item_id,
+                    e,
+                ));
+            }
         }
     }
     StatusCode::NO_CONTENT
@@ -275,18 +300,143 @@ pub(super) async fn report_stopped(
     if let Some(play_session) = payload.play_session_id.as_deref() {
         crate::transcode::stop_play_session(play_session).await;
     }
-    if let (Some(item_id), Some(position_ticks)) = (payload.item_id, payload.position_ticks) {
+    let audio_idx = payload.audio_stream_index;
+    let sub_idx = payload.subtitle_stream_index;
+    if let Some(item_id) = payload.item_id {
         let item_id = crate::api::shows::normalize_id(&item_id);
-        if let Err(e) = save_position(&pool, &user.id, &item_id, position_ticks, true).await {
-            tracing::warn!("{}", tf!(
-                "Falha ao salvar fim de reprodução de {}: {}",
-                "Failed to save end of playback for {}: {}",
-                item_id,
-                e,
-            ));
+        if audio_idx.is_some() || sub_idx.is_some() {
+            registrar_faixas_por_item(&pool, &user.id, &item_id, audio_idx, sub_idx).await;
+        }
+        if let Some(position_ticks) = payload.position_ticks {
+            if let Err(e) = save_position(&pool, &user.id, &item_id, position_ticks, true).await {
+                tracing::warn!("{}", tf!(
+                    "Falha ao salvar fim de reprodução de {}: {}",
+                    "Failed to save end of playback for {}: {}",
+                    item_id,
+                    e,
+                ));
+            }
         }
     }
     StatusCode::NO_CONTENT
+}
+
+async fn buscar_memoria_serie(
+    pool: &DbPool,
+    user_id: &str,
+    series_id: &str,
+) -> Result<Option<crate::preferencias::MemoriaSerie>, sqlx::Error> {
+    type Row = (Option<String>, bool, Option<String>, bool);
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT audio_language, subtitle_disabled, subtitle_language, subtitle_forced \
+         FROM user_series_tracks WHERE user_id = ? AND series_id = ?",
+    )
+    .bind(user_id)
+    .bind(series_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(idioma_audio, legenda_desligada, idioma_legenda, legenda_forcada)| {
+        crate::preferencias::MemoriaSerie {
+            idioma_audio,
+            legenda_desligada,
+            idioma_legenda,
+            legenda_forcada,
+        }
+    }))
+}
+
+async fn registrar_faixas_por_item(
+    pool: &DbPool,
+    user_id: &str,
+    item_id: &str,
+    audio_idx: Option<i32>,
+    sub_idx: Option<i32>,
+) {
+    let Ok(fonte) = FonteReproducao::buscar(pool, item_id).await else {
+        return;
+    };
+    if fonte.series_id.is_none() {
+        return;
+    }
+    let streams = fonte.faixas();
+    salvar_escolha_faixas(pool, user_id, &fonte, &streams, audio_idx, sub_idx).await;
+}
+
+async fn salvar_escolha_faixas(
+    pool: &DbPool,
+    user_id: &str,
+    fonte: &FonteReproducao,
+    streams: &[MediaStream],
+    audio_idx: Option<i32>,
+    sub_idx: Option<i32>,
+) {
+    let Some(series_id) = fonte.series_id.as_deref() else {
+        return;
+    };
+    let mut mem = buscar_memoria_serie(pool, user_id, series_id)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let mut mudou = false;
+
+    if let Some(idx) = audio_idx {
+        if let Some(faixa) = streams.iter().find(|s| s.index == idx && s.r#type == "Audio") {
+            if let Some(lang) = faixa.language.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+                mem.idioma_audio = Some(lang.to_lowercase());
+                mudou = true;
+            }
+        }
+    }
+
+    if let Some(idx) = sub_idx {
+        if idx < 0 {
+            mem.legenda_desligada = true;
+            mem.idioma_legenda = None;
+            mem.legenda_forcada = false;
+            mudou = true;
+        } else if let Some(faixa) = streams.iter().find(|s| s.index == idx && s.r#type == "Subtitle") {
+            if let Some(lang) = faixa.language.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+                mem.legenda_desligada = false;
+                mem.idioma_legenda = Some(lang.to_lowercase());
+                mem.legenda_forcada = faixa.is_forced;
+                mudou = true;
+            }
+        }
+    }
+
+    if !mudou {
+        return;
+    }
+
+    if let Err(e) = sqlx::query(
+        r"
+        INSERT INTO user_series_tracks (user_id, series_id, audio_language, subtitle_disabled, subtitle_language, subtitle_forced, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(user_id, series_id) DO UPDATE SET
+            audio_language = excluded.audio_language,
+            subtitle_disabled = excluded.subtitle_disabled,
+            subtitle_language = excluded.subtitle_language,
+            subtitle_forced = excluded.subtitle_forced,
+            updated_at = CURRENT_TIMESTAMP
+        ",
+    )
+    .bind(user_id)
+    .bind(series_id)
+    .bind(&mem.idioma_audio)
+    .bind(mem.legenda_desligada)
+    .bind(&mem.idioma_legenda)
+    .bind(mem.legenda_forcada)
+    .execute(pool)
+    .await
+    {
+        tracing::warn!("{}", tf!(
+            "Falha ao salvar memória de faixas da série {}: {}",
+            "Failed to save series track memory for {}: {}",
+            series_id,
+            e,
+        ));
+    }
 }
 
 /// Fração da duração a partir da qual um item é considerado assistido.

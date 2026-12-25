@@ -82,6 +82,17 @@ pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send 
             subtitle_mode TEXT NOT NULL DEFAULT 'Default'
         );
 
+        CREATE TABLE IF NOT EXISTS user_series_tracks (
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            series_id TEXT NOT NULL,
+            audio_language TEXT,
+            subtitle_disabled BOOLEAN NOT NULL DEFAULT 0,
+            subtitle_language TEXT,
+            subtitle_forced BOOLEAN NOT NULL DEFAULT 0,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, series_id)
+        );
+
         CREATE TABLE IF NOT EXISTS versoes_preparadas (
             chave TEXT PRIMARY KEY,
             item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,

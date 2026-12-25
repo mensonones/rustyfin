@@ -216,6 +216,52 @@ pub fn escolher_faixas(faixas: &[MediaStream], prefs: &Preferencias) -> (Option<
     (audio, legenda)
 }
 
+/// Última escolha de faixas lembrada para um usuário numa série específica.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MemoriaSerie {
+    pub idioma_audio: Option<String>,
+    pub legenda_desligada: bool,
+    pub idioma_legenda: Option<String>,
+    pub legenda_forcada: bool,
+}
+
+/// Aplica a memória da série sobre as faixas do episódio atual; quando um idioma lembrado não
+/// existe neste episódio, cai para a escolha das preferências globais do usuário.
+pub fn escolher_faixas_com_memoria(
+    faixas: &[MediaStream],
+    prefs: &Preferencias,
+    memoria: Option<&MemoriaSerie>,
+) -> (Option<i32>, Option<i32>) {
+    let (audio_global, legenda_global) = escolher_faixas(faixas, prefs);
+    let Some(mem) = memoria else {
+        return (audio_global, legenda_global);
+    };
+    let audios: Vec<&MediaStream> = faixas.iter().filter(|f| f.r#type == "Audio").collect();
+    let legendas: Vec<&MediaStream> = faixas.iter().filter(|f| f.r#type == "Subtitle").collect();
+
+    let audio = mem
+        .idioma_audio
+        .as_deref()
+        .and_then(|idioma| audios.iter().find(|f| idioma_da_faixa(f, idioma)).map(|f| f.index))
+        .or(audio_global);
+
+    let legenda = if mem.legenda_desligada {
+        Some(-1)
+    } else if let Some(idioma) = mem.idioma_legenda.as_deref() {
+        legendas
+            .iter()
+            .filter(|f| idioma_da_faixa(f, idioma))
+            .find(|f| f.is_forced == mem.legenda_forcada)
+            .or_else(|| legendas.iter().find(|f| idioma_da_faixa(f, idioma)))
+            .map(|f| f.index)
+            .or(legenda_global)
+    } else {
+        legenda_global
+    };
+
+    (audio, legenda)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,5 +364,40 @@ mod tests {
         assert_eq!(limpo, prefs(None, false, None, ModoLegenda::Smart));
         assert!(aplicar_json(&atual, &json!({ "SubtitleMode": "Sempre" }), chaves).is_err());
         assert!(aplicar_json(&atual, &json!({ "SubtitleLanguagePreference": "portugues" }), chaves).is_err());
+    }
+
+    #[test]
+    fn memoria_da_serie_vence_preferencia_global_e_acompanha_idioma() {
+        let f = arquivo();
+        let globais = prefs(Some("eng"), false, Some("eng"), ModoLegenda::Always);
+
+        // Sem memória: segue a global (áudio eng=1, legenda eng=4).
+        assert_eq!(escolher_faixas_com_memoria(&f, &globais, None), (Some(1), Some(4)));
+
+        // Com memória de série: áudio jpn=3, legenda por normal=6.
+        let mem = MemoriaSerie {
+            idioma_audio: Some("jpn".into()),
+            legenda_desligada: false,
+            idioma_legenda: Some("por".into()),
+            legenda_forcada: false,
+        };
+        assert_eq!(escolher_faixas_com_memoria(&f, &globais, Some(&mem)), (Some(3), Some(6)));
+
+        // Legenda forçada lembrada escolhe a forçada (5).
+        let mem_forcada = MemoriaSerie { legenda_forcada: true, ..mem.clone() };
+        assert_eq!(escolher_faixas_com_memoria(&f, &globais, Some(&mem_forcada)), (Some(3), Some(5)));
+
+        // Legenda desligada na série devolve Some(-1) mesmo com global Always.
+        let mem_sem_legenda = MemoriaSerie { legenda_desligada: true, ..mem };
+        assert_eq!(escolher_faixas_com_memoria(&f, &globais, Some(&mem_sem_legenda)), (Some(3), Some(-1)));
+
+        // Idioma ausente neste episódio cai para a preferência global.
+        let mem_ausente = MemoriaSerie {
+            idioma_audio: Some("kor".into()),
+            legenda_desligada: false,
+            idioma_legenda: Some("kor".into()),
+            legenda_forcada: false,
+        };
+        assert_eq!(escolher_faixas_com_memoria(&f, &globais, Some(&mem_ausente)), (Some(1), Some(4)));
     }
 }

@@ -1380,3 +1380,120 @@ async fn opensubtitles_se_configura_pelo_painel_sem_expor_a_senha() {
     assert_eq!(cfg["opensubtitlesUsername"], Value::Null);
     assert_eq!(cfg["opensubtitlesPasswordSet"], false);
 }
+
+#[tokio::test]
+async fn memoria_de_faixas_por_serie_acompanha_o_proximo_episodio() {
+    use rustyfin::models::MediaStream;
+    let s = server("memoria_faixas_serie").await;
+    let pool = db::init_db(&test_config(&s.dir).database_url).await.unwrap();
+    let (_, login) = call(
+        &s.app,
+        Method::POST,
+        "/Users/AuthenticateByName",
+        None,
+        Some(json!({ "Username": "Admin", "Pw": "" })),
+    )
+    .await;
+    let token = login["AccessToken"].as_str().unwrap();
+
+    let faixa = |tipo: &str, index: i32, idioma: &str, padrao: bool| MediaStream {
+        language: Some(idioma.to_string()),
+        is_default: padrao,
+        ..MediaStream::basic(if tipo == "Subtitle" { "subrip" } else { "aac" }, tipo, index)
+    };
+
+    // Episódio 1: áudio jpn no índice 2, legenda por no índice 4.
+    let ep1_streams = serde_json::to_string(&vec![
+        MediaStream::basic("h264", "Video", 0),
+        faixa("Audio", 1, "eng", true),
+        faixa("Audio", 2, "jpn", false),
+        faixa("Subtitle", 3, "eng", false),
+        faixa("Subtitle", 4, "por", false),
+    ])
+    .unwrap();
+
+    // Episódio 2 (mesma série, índices diferentes!): áudio jpn no índice 1, legenda por no índice 3.
+    let ep2_streams = serde_json::to_string(&vec![
+        MediaStream::basic("h264", "Video", 0),
+        faixa("Audio", 1, "jpn", false),
+        faixa("Audio", 2, "eng", true),
+        faixa("Subtitle", 3, "por", false),
+        faixa("Subtitle", 4, "eng", false),
+    ])
+    .unwrap();
+
+    for (id, path, streams) in [
+        ("ep1", "/m/Show S01E01.mkv", &ep1_streams),
+        ("ep2", "/m/Show S01E02.mkv", &ep2_streams),
+    ] {
+        sqlx::query(
+            "INSERT INTO items (id, name, path, media_type, container, series_id, streams_json) \
+             VALUES (?, ?, ?, 'Episode', 'mkv', 'serie-1', ?)",
+        )
+        .bind(id)
+        .bind(id)
+        .bind(path)
+        .bind(streams)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // Usuário escolhe áudio jpn (2) e legenda por (4) ao assistir o Episódio 1.
+    let (st, _) = call(
+        &s.app,
+        Method::POST,
+        "/Sessions/Playing/Progress",
+        Some(token),
+        Some(json!({
+            "ItemId": "ep1",
+            "PositionTicks": 1000,
+            "AudioStreamIndex": 2,
+            "SubtitleStreamIndex": 4
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+
+    // Ao pedir PlaybackInfo do Episódio 2, o servidor indica os índices correspondentes (jpn=1, por=3).
+    let (st, info) = call(
+        &s.app,
+        Method::POST,
+        "/Items/ep2/PlaybackInfo",
+        Some(token),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let src = &info["MediaSources"][0];
+    assert_eq!(src["DefaultAudioStreamIndex"], 1);
+    assert_eq!(src["DefaultSubtitleStreamIndex"], 3);
+
+    // Se o usuário desligar a legenda (-1) no Episódio 2, o próximo pedido lembra legenda desligada (-1).
+    let (st, _) = call(
+        &s.app,
+        Method::POST,
+        "/Sessions/Playing/Stopped",
+        Some(token),
+        Some(json!({
+            "ItemId": "ep2",
+            "PositionTicks": 2000,
+            "SubtitleStreamIndex": -1
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+
+    let (st, info2) = call(
+        &s.app,
+        Method::POST,
+        "/Items/ep1/PlaybackInfo",
+        Some(token),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let src2 = &info2["MediaSources"][0];
+    assert_eq!(src2["DefaultAudioStreamIndex"], 2);
+    assert_eq!(src2["DefaultSubtitleStreamIndex"], -1);
+}

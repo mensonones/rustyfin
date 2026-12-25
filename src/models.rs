@@ -398,6 +398,8 @@ pub struct PlaybackProgressReport {
     pub position_ticks: Option<i64>,
     pub is_paused: Option<bool>,
     pub play_session_id: Option<String>,
+    pub audio_stream_index: Option<i32>,
+    pub subtitle_stream_index: Option<i32>,
 }
 
 /// Capítulo de um arquivo, como a API do Jellyfin o descreve.
