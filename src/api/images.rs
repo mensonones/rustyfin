@@ -209,17 +209,19 @@ async fn person_photo(config: &AppConfig, pool: &DbPool, id: &str) -> Option<Pat
         .map(PathBuf::from)
 }
 
-/// Redimensiona (se pedido), aplica ETag/304 e devolve o arquivo de imagem.
+/// Redimensiona e/ou converte para WebP (se pedido ou aceito pelo cliente), aplica ETag/304 e devolve a imagem.
 async fn respond_file(
     config: &AppConfig,
     image_path: PathBuf,
     q: &HashMap<String, String>,
     req_headers: &HeaderMap,
 ) -> Result<Response, StatusCode> {
-    // Redimensionamento sob demanda (maxWidth/maxHeight/quality); falha → serve o original.
-    let image_path = match ResizeOpts::from_query(q) {
-        Some(o) => resized_for(config, &image_path, o).await.unwrap_or(image_path),
-        None => image_path,
+    // Redimensionamento e conversão WebP sob demanda (`maxWidth`/`maxHeight`/`quality`/`format` ou `Accept: image/webp`).
+    let image_path = match ResizeOpts::from_request(q, req_headers) {
+        Some(o) if o.precisa_processar(&image_path) => {
+            resized_for(config, &image_path, o).await.unwrap_or(image_path)
+        }
+        _ => image_path,
     };
 
     let file = tokio::fs::File::open(&image_path)
@@ -249,19 +251,40 @@ async fn respond_file(
             .status(StatusCode::NOT_MODIFIED)
             .header(header::ETAG, &etag)
             .header(header::CACHE_CONTROL, CACHE_IMAGEM)
+            .header(header::VARY, "Accept")
             .body(Body::empty())
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR);
     }
 
-    let mime = mime_guess::from_path(&image_path).first_or_octet_stream();
+    let mime = if image_path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("webp")) {
+        "image/webp".to_string()
+    } else {
+        mime_guess::from_path(&image_path).first_or_octet_stream().to_string()
+    };
     Response::builder()
         .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, mime.as_ref())
+        .header(header::CONTENT_TYPE, mime)
         .header(header::CONTENT_LENGTH, len.to_string())
         .header(header::ETAG, &etag)
         .header(header::CACHE_CONTROL, CACHE_IMAGEM)
+        .header(header::VARY, "Accept")
         .body(Body::from_stream(ReaderStream::new(file)))
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum ImageFormat {
+    Jpeg,
+    Webp,
+}
+
+impl ImageFormat {
+    fn ext(self) -> &'static str {
+        match self {
+            Self::Jpeg => "jpg",
+            Self::Webp => "webp",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -269,13 +292,14 @@ struct ResizeOpts {
     max_w: u32,
     max_h: u32,
     quality: u32,
+    format: ImageFormat,
 }
 
 const MAX_DIM: u32 = 4096;
 
 impl ResizeOpts {
-    /// Lê `maxWidth/maxHeight/width/height/quality` (nomes sem diferenciar maiúsculas).
-    fn from_query(q: &HashMap<String, String>) -> Option<Self> {
+    /// Lê `maxWidth/maxHeight/width/height/quality/format` e o cabeçalho `Accept: image/webp`.
+    fn from_request(q: &HashMap<String, String>, headers: &HeaderMap) -> Option<Self> {
         let get = |names: &[&str]| -> Option<u32> {
             q.iter()
                 .find(|(k, _)| names.iter().any(|n| k.eq_ignore_ascii_case(n)))
@@ -284,16 +308,50 @@ impl ResizeOpts {
         };
         let max_w = get(&["maxWidth", "width"]).unwrap_or(0).min(MAX_DIM);
         let max_h = get(&["maxHeight", "height"]).unwrap_or(0).min(MAX_DIM);
-        if max_w == 0 && max_h == 0 {
+        let fmt_param = q
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("format"))
+            .map(|(_, v)| v.trim().to_ascii_lowercase());
+        let aceita_webp = headers
+            .get(header::ACCEPT)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.to_ascii_lowercase().contains("image/webp"));
+        let format = match fmt_param.as_deref() {
+            Some("webp") => ImageFormat::Webp,
+            Some("jpg" | "jpeg" | "png") => ImageFormat::Jpeg,
+            _ if aceita_webp => ImageFormat::Webp,
+            _ => ImageFormat::Jpeg,
+        };
+        if max_w == 0 && max_h == 0 && format != ImageFormat::Webp {
             return None;
         }
-        let quality = get(&["quality"]).unwrap_or(90).clamp(1, 100);
-        Some(Self { max_w, max_h, quality })
+        let quality = get(&["quality"]).unwrap_or(85).clamp(1, 100);
+        Some(Self { max_w, max_h, quality, format })
+    }
+
+    fn precisa_processar(self, src: &FsPath) -> bool {
+        if self.max_w > 0 || self.max_h > 0 {
+            return true;
+        }
+        // Sem redimensionamento, só converte se o destino for WebP e a origem ainda não for `.webp`.
+        self.format == ImageFormat::Webp
+            && !src.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("webp"))
     }
 }
 
-/// Versão reduzida em cache (`<cache>/resized/<hash>.jpg`); `None` se não for possível.
+/// Versão reduzida/WebP em cache (`<cache>/resized/<hash>.{webp,jpg}`); `None` se não for possível.
 async fn resized_for(config: &AppConfig, src: &FsPath, o: ResizeOpts) -> Option<PathBuf> {
+    if let Some(out) = render_cached(config, src, o).await {
+        return Some(out);
+    }
+    // Se o ffmpeg local não tiver `libwebp` e o cliente pediu redimensionamento, cai para JPEG.
+    if o.format == ImageFormat::Webp && (o.max_w > 0 || o.max_h > 0) {
+        return render_cached(config, src, ResizeOpts { format: ImageFormat::Jpeg, ..o }).await;
+    }
+    None
+}
+
+async fn render_cached(config: &AppConfig, src: &FsPath, o: ResizeOpts) -> Option<PathBuf> {
     let meta = tokio::fs::metadata(src).await.ok()?;
     let mtime = meta
         .modified()
@@ -301,10 +359,11 @@ async fn resized_for(config: &AppConfig, src: &FsPath, o: ResizeOpts) -> Option<
         .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_nanos());
     let mut h = DefaultHasher::new();
-    (src.to_string_lossy().as_ref(), meta.len(), mtime, o.max_w, o.max_h, o.quality / 5).hash(&mut h);
+    (src.to_string_lossy().as_ref(), meta.len(), mtime, o.max_w, o.max_h, o.quality / 5, o.format).hash(&mut h);
     let key = h.finish();
     let dir = config.cache_dir.join("resized");
-    let out = dir.join(format!("{key:016x}.jpg"));
+    let ext = o.format.ext();
+    let out = dir.join(format!("{key:016x}.{ext}"));
     if tokio::fs::metadata(&out).await.is_ok() {
         return Some(out);
     }
@@ -314,19 +373,26 @@ async fn resized_for(config: &AppConfig, src: &FsPath, o: ResizeOpts) -> Option<
         return Some(out);
     }
 
-    let w = if o.max_w == 0 { "iw".to_string() } else { format!("min({},iw)", o.max_w) };
-    let hh = if o.max_h == 0 { "ih".to_string() } else { format!("min({},ih)", o.max_h) };
-    let vf = format!("scale='{w}':'{hh}':force_original_aspect_ratio=decrease");
-    // quality 100 -> q 2, quality 1 -> q 31
-    let q = (31 - (o.quality * 29 / 100)).clamp(2, 31);
-    let tmp = dir.join(format!("{key:016x}.tmp.jpg"));
-    let run = Command::new(crate::transcode::ffmpeg_path())
-        .args(["-v", "error", "-y", "-i"])
-        .arg(src)
-        .args(["-frames:v", "1", "-vf", &vf, "-q:v", &q.to_string()])
-        .arg(&tmp)
-        .kill_on_drop(true)
-        .output();
+    let tmp = dir.join(format!("{key:016x}.tmp.{ext}"));
+    let mut cmd = Command::new(crate::transcode::ffmpeg_path());
+    cmd.args(["-v", "error", "-y", "-i"]).arg(src).args(["-frames:v", "1"]);
+    if o.max_w > 0 || o.max_h > 0 {
+        let w = if o.max_w == 0 { "iw".to_string() } else { format!("min({},iw)", o.max_w) };
+        let hh = if o.max_h == 0 { "ih".to_string() } else { format!("min({},ih)", o.max_h) };
+        let vf = format!("scale='{w}':'{hh}':force_original_aspect_ratio=decrease");
+        cmd.args(["-vf", &vf]);
+    }
+    match o.format {
+        ImageFormat::Webp => {
+            cmd.args(["-c:v", "libwebp", "-quality", &o.quality.to_string(), "-compression_level", "4"]);
+        }
+        ImageFormat::Jpeg => {
+            // quality 100 -> q 2, quality 1 -> q 31
+            let q = (31 - (o.quality * 29 / 100)).clamp(2, 31);
+            cmd.args(["-q:v", &q.to_string()]);
+        }
+    }
+    let run = cmd.arg(&tmp).kill_on_drop(true).output();
     match tokio::time::timeout(FFMPEG_TIMEOUT, run).await {
         Ok(Ok(out)) if out.status.success() => {}
         _ => {
@@ -504,13 +570,29 @@ mod tests {
         let q = |kv: &[(&str, &str)]| {
             kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<HashMap<_, _>>()
         };
-        assert_eq!(ResizeOpts::from_query(&q(&[])), None);
-        assert_eq!(ResizeOpts::from_query(&q(&[("quality", "90")])), None);
-        let o = ResizeOpts::from_query(&q(&[("maxwidth", "300"), ("Quality", "80")])).unwrap();
-        assert_eq!((o.max_w, o.max_h, o.quality), (300, 0, 80));
-        let o = ResizeOpts::from_query(&q(&[("maxHeight", "99999")])).unwrap();
+        let sem_headers = HeaderMap::new();
+        let mut com_webp = HeaderMap::new();
+        com_webp.insert(header::ACCEPT, "image/avif,image/webp,image/*,*/*;q=0.8".parse().unwrap());
+
+        assert_eq!(ResizeOpts::from_request(&q(&[]), &sem_headers), None);
+        assert_eq!(ResizeOpts::from_request(&q(&[("quality", "90")]), &sem_headers), None);
+        let o = ResizeOpts::from_request(&q(&[("maxwidth", "300"), ("Quality", "80")]), &sem_headers).unwrap();
+        assert_eq!((o.max_w, o.max_h, o.quality, o.format), (300, 0, 80, ImageFormat::Jpeg));
+        let o = ResizeOpts::from_request(&q(&[("maxHeight", "99999")]), &sem_headers).unwrap();
         assert_eq!(o.max_h, MAX_DIM);
-        assert_eq!(ResizeOpts::from_query(&q(&[("maxWidth", "0")])), None);
+        assert_eq!(ResizeOpts::from_request(&q(&[("maxWidth", "0")]), &sem_headers), None);
+
+        // Negociação WebP via Accept e via ?format=webp, e override explícito ?format=jpg.
+        let w = ResizeOpts::from_request(&q(&[]), &com_webp).unwrap();
+        assert_eq!((w.max_w, w.max_h, w.format), (0, 0, ImageFormat::Webp));
+        assert!(w.precisa_processar(FsPath::new("/a/poster.jpg")));
+        assert!(!w.precisa_processar(FsPath::new("/a/poster.webp")));
+
+        let w2 = ResizeOpts::from_request(&q(&[("maxWidth", "400"), ("format", "WebP")]), &sem_headers).unwrap();
+        assert_eq!((w2.max_w, w2.format), (400, ImageFormat::Webp));
+
+        let j = ResizeOpts::from_request(&q(&[("maxWidth", "400"), ("format", "jpg")]), &com_webp).unwrap();
+        assert_eq!((j.max_w, j.format), (400, ImageFormat::Jpeg));
     }
 
     #[test]
