@@ -122,6 +122,23 @@ class MainActivity : TelaServidor() {
         }
     }
 
+    private val pickWebDirLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val path = treeUriToPath(uri)
+        if (path == null) {
+            toast(getString(R.string.folder_path_unresolved))
+            return@registerForActivityResult
+        }
+        if (!java.io.File(path, "index.html").isFile) {
+            toast(getString(R.string.jellyfin_web_invalid))
+            return@registerForActivityResult
+        }
+        RustyfinService.salvarWebDir(this, path)
+        aplicarCompatibilidadeEReiniciar(getString(R.string.jellyfin_web_set))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -133,7 +150,8 @@ class MainActivity : TelaServidor() {
         abaInicio = AbaInicio(
             tela = this,
             aoAlternarServidor = ::alternarServidor,
-            aoAbrirAdmin = ::abrirAdmin
+            aoAbrirAdmin = ::abrirAdmin,
+            aoAbrirWeb = ::abrirJellyfinWeb
         )
         abaBibliotecas = AbaBibliotecas(
             tela = this,
@@ -153,6 +171,16 @@ class MainActivity : TelaServidor() {
         abaConfiguracoes = AbaConfiguracoes(
             tela = this,
             aoSelecionarModo = ::selecionarModoEnergia,
+            aoEscolherPastaWeb = { pickWebDirLauncher.launch(null) },
+            aoLimparPastaWeb = {
+                RustyfinService.salvarWebDir(this, "")
+                aplicarCompatibilidadeEReiniciar(getString(R.string.jellyfin_web_cleared))
+            },
+            aoEscolherVersaoCompat = { versao ->
+                RustyfinService.salvarVersaoJellyfin(this, versao)
+                aplicarCompatibilidadeEReiniciar(getString(R.string.compat_saved))
+            },
+            aoTestarDiagnostico = ::executarDiagnostico,
             aoSalvarConfig = ::salvarConfiguracoes,
             aoAbrirAdmin = ::abrirAdmin
         )
@@ -279,6 +307,34 @@ class MainActivity : TelaServidor() {
             "${PainelLocal.LOCAL}/admin"
         }
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+
+    private fun abrirJellyfinWeb() {
+        val url = "${RustyfinService.currentUrl}/web/"
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+
+    private fun aplicarCompatibilidadeEReiniciar(mensagemParado: String) {
+        if (RustyfinService.estado != RustyfinService.Estado.PARADO) {
+            toast(getString(R.string.compat_saved_restart))
+            val intent = Intent(this, RustyfinService::class.java).apply {
+                action = RustyfinService.ACTION_RESTART
+            }
+            ContextCompat.startForegroundService(this, intent)
+        } else {
+            toast(mensagemParado)
+        }
+        refreshUi()
+    }
+
+    private fun executarDiagnostico() {
+        abaConfiguracoes.mostrarDiagnosticoExecutando()
+        val ipLan = RustyfinService.currentIp
+        val temWeb = RustyfinService.temJellyfinWeb(this)
+        Thread {
+            val resultados = DiagnosticoRede.executar(ipLan, RustyfinService.PORTA, temWeb)
+            runOnUiThread { abaConfiguracoes.mostrarResultadosDiagnostico(resultados) }
+        }.start()
     }
 
     private fun aplicarPasta(alvo: Biblioteca, path: String, substituir: Boolean) {

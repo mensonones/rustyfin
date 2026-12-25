@@ -5,15 +5,22 @@ import android.graphics.Typeface
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.Spinner
 import android.widget.TextView
 import org.json.JSONObject
 
-/** Aba Configurações: servidor/desempenho, metadados, usuários, diagnóstico de rede e logs. */
+/** Aba Configurações: energia, compatibilidade/Jellyfin Web, servidor, metadados, usuários e diagnóstico. */
 internal class AbaConfiguracoes(
     private val tela: TelaServidor,
     private val aoSelecionarModo: (ModoEnergia) -> Unit,
+    private val aoEscolherPastaWeb: () -> Unit,
+    private val aoLimparPastaWeb: () -> Unit,
+    private val aoEscolherVersaoCompat: (String) -> Unit,
+    private val aoTestarDiagnostico: () -> Unit,
     private val aoSalvarConfig: (JSONObject) -> Unit,
     private val aoAbrirAdmin: () -> Unit,
 ) {
@@ -25,6 +32,9 @@ internal class AbaConfiguracoes(
     private lateinit var modoDescricao: TextView
     private lateinit var locksStatus: TextView
     private lateinit var thermalStatus: TextView
+    private lateinit var webDirText: TextView
+    private lateinit var limparWebBtn: TextView
+    private lateinit var versaoCompatSpinner: Spinner
     private lateinit var nomeServidorInput: EditText
     private lateinit var intervaloScanInput: EditText
     private lateinit var maxTranscodesInput: EditText
@@ -33,11 +43,18 @@ internal class AbaConfiguracoes(
     private lateinit var opensubtitlesStatus: TextView
     private lateinit var usersList: LinearLayout
     private lateinit var diagnosticsText: TextView
+    private lateinit var diagRunButton: TextView
+    private lateinit var diagCopyButton: TextView
+    private lateinit var diagResultsList: LinearLayout
 
+    private val versoesCompat = listOf("", "10.9.0", "10.10.0", "10.10.7", "10.11.0")
+    private var sincronizandoSpinner = false
+    private var ultimoRelatorioDiag = ""
     private var configCarregada = false
 
     init {
         val cartaoEnergia = montarCartaoEnergia()
+        val cartaoCompat = montarCartaoCompatibilidade()
         val cartaoServidor = montarCartaoServidor()
         val cartaoMetadados = montarCartaoMetadados()
         val cartaoUsuarios = montarCartaoUsuarios()
@@ -46,12 +63,71 @@ internal class AbaConfiguracoes(
 
         with(tela) {
             root.bloco(cartaoEnergia)
+            root.bloco(cartaoCompat)
             root.bloco(cartaoServidor)
             root.bloco(cartaoMetadados)
             root.bloco(cartaoUsuarios)
             root.bloco(cartaoDiagnostico)
             root.bloco(cartaoLogs)
         }
+    }
+
+    private fun montarCartaoCompatibilidade(): View = with(tela) {
+        val c = cartao()
+        c.addView(tituloDeCartao(getString(R.string.compat_title)).apply {
+            setPadding(0, 0, 0, dp(10))
+        })
+
+        c.addView(rotuloPequeno(getString(R.string.jellyfin_web_label)))
+        webDirText = TextView(this).apply {
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor(TelaServidor.TEXTO_SUAVE))
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        c.addView(webDirText)
+
+        val escolherWeb = botao(getString(R.string.choose_web_folder), TelaServidor.Estilo.TONAL, compacto = true) {
+            aoEscolherPastaWeb()
+        }
+        limparWebBtn = botao(getString(R.string.clear_web_folder), TelaServidor.Estilo.CONTORNO, compacto = true) {
+            aoLimparPastaWeb()
+        }
+        c.addView(linha(escolherWeb, limparWebBtn).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+        })
+
+        c.addView(rotuloPequeno(getString(R.string.compat_version_label)))
+        val rotulos = listOf(
+            getString(R.string.compat_version_auto),
+            "10.9.0",
+            "10.10.0",
+            "10.10.7",
+            "10.11.0"
+        )
+        versaoCompatSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@with, android.R.layout.simple_spinner_dropdown_item, rotulos)
+            background = superficie(
+                Color.parseColor(TelaServidor.SUPERFICIE_2),
+                dp(12).toFloat(),
+                Color.parseColor(TelaServidor.BORDA)
+            )
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                    if (sincronizandoSpinner) return
+                    val escolhida = versoesCompat[pos]
+                    if (escolhida != RustyfinService.lerVersaoJellyfin(this@with)) {
+                        aoEscolherVersaoCompat(escolhida)
+                    }
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+        }
+        c.addView(versaoCompatSpinner, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            topMargin = dp(6)
+        })
+        c
     }
 
     private fun montarCartaoEnergia(): View = with(tela) {
@@ -179,7 +255,86 @@ internal class AbaConfiguracoes(
         })
         diagnosticsText = texto("—")
         c.addView(diagnosticsText)
+
+        diagRunButton = botao(getString(R.string.run_diagnostics), TelaServidor.Estilo.TONAL, compacto = true) {
+            aoTestarDiagnostico()
+        }
+        diagCopyButton = botao(getString(R.string.copy_diagnostics), TelaServidor.Estilo.CONTORNO, compacto = true) {
+            if (ultimoRelatorioDiag.isNotBlank()) {
+                copiar(getString(R.string.diagnostics_title), ultimoRelatorioDiag)
+                toast(getString(R.string.diagnostics_copied))
+            }
+        }.apply { visibility = View.GONE }
+
+        c.addView(linha(diagRunButton, diagCopyButton).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        })
+
+        diagResultsList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        c.addView(diagResultsList)
         c
+    }
+
+    fun mostrarDiagnosticoExecutando() = with(tela) {
+        diagRunButton.habilitar(false)
+        diagRunButton.text = getString(R.string.diagnostics_running)
+        diagResultsList.removeAllViews()
+        diagResultsList.addView(rotuloPequeno(getString(R.string.diagnostics_running)))
+    }
+
+    fun mostrarResultadosDiagnostico(itens: List<ItemDiagnostico>) = with(tela) {
+        diagRunButton.habilitar(RustyfinService.isRunning)
+        diagRunButton.text = getString(R.string.run_diagnostics)
+        diagResultsList.removeAllViews()
+        ultimoRelatorioDiag = itens.joinToString("\n") {
+            val marca = if (it.ok) "[OK]" else "[FALHA]"
+            "$marca ${it.titulo}: ${it.detalhe}"
+        }
+        diagCopyButton.visibility = if (itens.isNotEmpty()) View.VISIBLE else View.GONE
+
+        itens.forEachIndexed { i, item ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = superficie(
+                    Color.parseColor(TelaServidor.SUPERFICIE_2),
+                    dp(12).toFloat(),
+                    Color.parseColor(TelaServidor.BORDA)
+                )
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            val icone = TextView(this).apply {
+                text = if (item.ok) "✓" else "✗"
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (item.ok) TelaServidor.VERDE else TelaServidor.VERMELHO))
+                setPadding(0, 0, dp(10), 0)
+            }
+            val textos = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            textos.addView(TextView(this).apply {
+                text = item.titulo
+                textSize = 12f
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+                setTextColor(Color.parseColor(TelaServidor.TEXTO))
+            })
+            textos.addView(TextView(this).apply {
+                text = item.detalhe
+                textSize = 11f
+                typeface = Typeface.MONOSPACE
+                setTextColor(Color.parseColor(TelaServidor.TEXTO_SUAVE))
+            })
+            row.addView(icone)
+            row.addView(textos, LinearLayout.LayoutParams(0, -2, 1f))
+            diagResultsList.addView(
+                row,
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    if (i < itens.size - 1) bottomMargin = dp(6)
+                }
+            )
+        }
     }
 
     private fun campoTexto(dica: String, tipo: Int): EditText = with(tela) {
@@ -237,6 +392,19 @@ internal class AbaConfiguracoes(
             )
         )
 
+        val webDir = RustyfinService.lerWebDir(this)
+        webDirText.text = webDir.ifBlank { getString(R.string.jellyfin_web_none) }
+        limparWebBtn.habilitar(webDir.isNotBlank())
+
+        val versaoAtual = RustyfinService.lerVersaoJellyfin(this)
+        val idx = versoesCompat.indexOf(versaoAtual).coerceAtLeast(0)
+        if (versaoCompatSpinner.selectedItemPosition != idx) {
+            sincronizandoSpinner = true
+            versaoCompatSpinner.setSelection(idx, false)
+            sincronizandoSpinner = false
+        }
+
+        diagRunButton.habilitar(ativo)
         salvarButton.habilitar(ativo)
         nomeServidorInput.isEnabled = ativo
         intervaloScanInput.isEnabled = ativo

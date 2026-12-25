@@ -124,6 +124,25 @@
     <string name="log_locks_acquired">Bloqueios CPU/Wi-Fi ativados (%1$d sessão(ões) ativa(s))</string>
     <string name="log_locks_released">Bloqueios CPU/Wi-Fi liberados (servidor ocioso)</string>
 
+    <!-- Jellyfin Web, compatibilidade e diagnóstico (0.44.0) -->
+    <string name="open_jellyfin_web">Abrir Jellyfin Web</string>
+    <string name="compat_title">Jellyfin Web e compatibilidade</string>
+    <string name="jellyfin_web_label">Pasta do Jellyfin Web (opcional)</string>
+    <string name="jellyfin_web_none">Desativado (nenhuma pasta selecionada)</string>
+    <string name="jellyfin_web_invalid">A pasta escolhida não contém index.html.</string>
+    <string name="jellyfin_web_set">Pasta do Jellyfin Web definida</string>
+    <string name="jellyfin_web_cleared">Jellyfin Web desativado</string>
+    <string name="choose_web_folder">Escolher pasta</string>
+    <string name="clear_web_folder">Desativar</string>
+    <string name="compat_version_label">Versão da API Jellyfin anunciada</string>
+    <string name="compat_version_auto">Automática (10.9.0 / 10.10.0 com Web)</string>
+    <string name="compat_saved_restart">Compatibilidade atualizada. Reiniciando servidor…</string>
+    <string name="compat_saved">Configuração de compatibilidade salva</string>
+    <string name="run_diagnostics">Testar conectividade e clientes</string>
+    <string name="diagnostics_running">Executando testes…</string>
+    <string name="copy_diagnostics">Copiar relatório</string>
+    <string name="diagnostics_copied">Relatório de diagnóstico copiado</string>
+
     <!-- Serviço e notificação -->
     <string name="running_at">Rodando em %1$s</string>
     <string name="channel_name">Rustyfin Media Server</string>

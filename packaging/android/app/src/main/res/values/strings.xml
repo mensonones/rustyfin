@@ -126,6 +126,25 @@
     <string name="log_locks_acquired">CPU/Wi-Fi locks acquired (%1$d active session(s))</string>
     <string name="log_locks_released">CPU/Wi-Fi locks released (server idle)</string>
 
+    <!-- Jellyfin Web, compatibilidade e diagnóstico (0.44.0) -->
+    <string name="open_jellyfin_web">Open Jellyfin Web</string>
+    <string name="compat_title">Jellyfin Web &amp; compatibility</string>
+    <string name="jellyfin_web_label">Jellyfin Web folder (optional)</string>
+    <string name="jellyfin_web_none">Disabled (no folder selected)</string>
+    <string name="jellyfin_web_invalid">Selected folder does not contain index.html.</string>
+    <string name="jellyfin_web_set">Jellyfin Web folder set</string>
+    <string name="jellyfin_web_cleared">Jellyfin Web disabled</string>
+    <string name="choose_web_folder">Select folder</string>
+    <string name="clear_web_folder">Disable</string>
+    <string name="compat_version_label">Announced Jellyfin API version</string>
+    <string name="compat_version_auto">Automatic (10.9.0 / 10.10.0 with Web)</string>
+    <string name="compat_saved_restart">Compatibility updated. Restarting server…</string>
+    <string name="compat_saved">Compatibility setting saved</string>
+    <string name="run_diagnostics">Test connectivity &amp; clients</string>
+    <string name="diagnostics_running">Running checks…</string>
+    <string name="copy_diagnostics">Copy report</string>
+    <string name="diagnostics_copied">Diagnostics report copied</string>
+
     <!-- Serviço e notificação -->
     <string name="running_at">Running at %1$s</string>
     <string name="channel_name">Rustyfin Media Server</string>

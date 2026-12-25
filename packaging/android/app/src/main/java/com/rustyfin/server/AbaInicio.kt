@@ -19,6 +19,7 @@ internal class AbaInicio(
     private val tela: TelaServidor,
     private val aoAlternarServidor: () -> Unit,
     private val aoAbrirAdmin: () -> Unit,
+    private val aoAbrirWeb: () -> Unit,
 ) {
     val root: LinearLayout = tela.pagina()
 
@@ -26,6 +27,7 @@ internal class AbaInicio(
     private lateinit var toggleButton: TextView
     private lateinit var adminButton: TextView
     private lateinit var shareButton: TextView
+    private lateinit var webButton: TextView
     private lateinit var permButton: TextView
     private lateinit var qrImage: ImageView
     private lateinit var qrCard: LinearLayout
@@ -101,6 +103,13 @@ internal class AbaInicio(
             LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(10) }
         )
         cartao.addView(linha(adminButton, shareButton))
+        webButton = botao(getString(R.string.open_jellyfin_web), TelaServidor.Estilo.TONAL) {
+            aoAbrirWeb()
+        }.apply { visibility = View.GONE }
+        cartao.addView(
+            webButton,
+            LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) }
+        )
         cartao
     }
 
@@ -235,6 +244,9 @@ internal class AbaInicio(
         val ativo = estado == RustyfinService.Estado.ATIVO
         adminButton.habilitar(ativo)
         shareButton.habilitar(ativo || estado == RustyfinService.Estado.INICIANDO)
+        val temWeb = RustyfinService.temJellyfinWeb(this)
+        webButton.visibility = if (temWeb) View.VISIBLE else View.GONE
+        webButton.habilitar(ativo && temWeb)
 
         qrCard.visibility = if (ativo) View.VISIBLE else View.GONE
         if (ativo && ultimaUrlQr != urlAtual) {

@@ -58,6 +58,8 @@ class RustyfinService : Service() {
         const val PREFS_NAME = "rustyfin_prefs"
         const val KEY_MEDIA_DIRS = "media_dirs"
         const val KEY_MODO_ENERGIA = "modo_energia"
+        const val KEY_WEB_DIR = "web_dir"
+        const val KEY_JELLYFIN_VERSION = "jellyfin_version"
         const val DEFAULT_MEDIA_DIRS = "/sdcard/Movies,/sdcard/Download"
         private const val INTERVALO_ENERGIA_MS = 30_000L
         // Timeout de segurança recomendado pelo Android para nunca vazar WakeLock indefinidamente.
@@ -124,6 +126,33 @@ class RustyfinService : Service() {
             contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_MODO_ENERGIA, modo.id)
+                .apply()
+        }
+
+        fun lerWebDir(contexto: Context): String =
+            contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_WEB_DIR, "")?.trim().orEmpty()
+
+        fun salvarWebDir(contexto: Context, caminho: String) {
+            contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_WEB_DIR, caminho.trim())
+                .apply()
+        }
+
+        fun temJellyfinWeb(contexto: Context): Boolean {
+            val dir = lerWebDir(contexto)
+            return dir.isNotEmpty() && File(dir, "index.html").isFile
+        }
+
+        fun lerVersaoJellyfin(contexto: Context): String =
+            contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_JELLYFIN_VERSION, "")?.trim().orEmpty()
+
+        fun salvarVersaoJellyfin(contexto: Context, versao: String) {
+            contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_JELLYFIN_VERSION, versao.trim())
                 .apply()
         }
 
@@ -316,6 +345,14 @@ class RustyfinService : Service() {
                 env["RUSTYFIN_MAX_TRANSCODES"] = modo.maxTranscodes.toString()
                 env["RUSTYFIN_SCAN_INTERVAL_SECS"] = modo.scanIntervalSecs.toString()
                 env["RUSTYFIN_PUBLIC_URL"] = "http://$ip:$PORTA"
+                val webDir = lerWebDir(this)
+                if (webDir.isNotEmpty() && File(webDir, "index.html").isFile) {
+                    env["RUSTYFIN_WEB_DIR"] = webDir
+                }
+                val versaoJellyfin = lerVersaoJellyfin(this)
+                if (versaoJellyfin.isNotEmpty()) {
+                    env["RUSTYFIN_JELLYFIN_VERSION"] = versaoJellyfin
+                }
                 env["LD_LIBRARY_PATH"] = applicationInfo.nativeLibraryDir
                 if (ffmpegBin.exists()) {
                     env["RUSTYFIN_FFMPEG"] = ffmpegBin.absolutePath
