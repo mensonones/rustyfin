@@ -3,6 +3,18 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.42.0] - 2026-12-25
+
+### Adicionado
+- **Nova interface Android em Material Design 3 com 4 abas:**
+  - **Início:** controle de iniciar/parar, endereço copiável, botão **Compartilhar**, **QR Code** automático para conectar outros dispositivos, resumo do acervo (filmes, séries, episódios, usuários) e leitura de bateria, temperatura e encoder.
+  - **Bibliotecas:** botão **Varrer agora**, criação de novas bibliotecas no app e gestão de múltiplas pastas (**Adicionar**, **Substituir** e **Remover**).
+  - **Sessões:** dispositivos conectados com último uso, resumo de transcodificações e revogação individual ou total.
+  - **Configurações:** edição direta de nome do servidor, intervalo de varredura e limite de transcodificações; status de TMDB e OpenSubtitles; lista de usuários; diagnóstico de rede e logs rotacionados.
+
+### Alterado
+- **CI/Release:** atualizadas as GitHub Actions do workflow de release para versões nativas em Node.js 24 (`actions/upload-artifact@v7`, `actions/download-artifact@v8`, `actions/setup-java@v5` e `gradle/actions/setup-gradle@v6`).
+
 ## [0.41.0] - 2026-12-25
 
 ### Adicionado
