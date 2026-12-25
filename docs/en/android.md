@@ -16,19 +16,26 @@ To run with native performance and without being killed by Android 15/16 power m
    - Packaging the Rust executable as `app/src/main/jniLibs/arm64-v8a/librustyfin.so` with
      `packaging.jniLibs.useLegacyPackaging = true` and `android:extractNativeLibs="true"` makes the system extract the
      binary to `applicationInfo.nativeLibraryDir` with execute permission.
-2. **Foreground Service (`mediaPlayback`) + locks**:
+2. **Foreground Service (`mediaPlayback`), states, network and logs**:
    - `RustyfinService` uses `foregroundServiceType="mediaPlayback"` (which is not subject to the 6-hour limit imposed on
      the `dataSync` type on Android 15/16).
    - It holds `PowerManager.PARTIAL_WAKE_LOCK` and `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` to avoid losing network/CPU
      with the screen off.
+   - It explicitly tracks service states (`PARADO`, `INICIANDO`, `ATIVO`, `PARANDO`): it only marks the server as
+     **RUNNING** after an HTTP 200 response from `/System/Ping`, and safely supports stopping/canceling during startup.
+   - It watches Wi-Fi/Ethernet network changes (`AmbienteServidor` with `ConnectivityManager.NetworkCallback`) to update
+     the displayed address and notification automatically.
+   - It rotates the on-disk log file (`RegistroServidor`: `rustyfin.log` → `rustyfin.log.1`, 512 KB limit) while keeping
+     the last 120 lines in memory.
 3. **Direct storage access and independent libraries**:
    - With `MANAGE_EXTERNAL_STORAGE`, the Rust binary reads `/sdcard/...` directly through `std::fs`, `walkdir` and
      `inotify` without going through slow SAF wrappers.
    - The SQLite database (`/admin`) is the source of truth for libraries. In the UI (`MainActivity`), the libraries card
      lists **all** the server's libraries, including those created in `/admin` (refreshed every 5 s while the app is
-     open). With none, it offers **Movies** and **Shows**. Each library's **Choose** button uses `ActivityResultContracts.OpenDocumentTree()`, convert the URI
-     (`primary:Folder` → `/sdcard/Folder`, external volumes → `/storage/<id>/Folder`) and update only the matching
-     library through `/admin/api/folders/paths`. The app's screens follow the phone's language (English or Portuguese); the server itself speaks English.
+     open). With none, it offers **Movies** and **Shows**. Each library supports multiple folders (**Add folder**) or
+     atomic replacement (**Replace**, via `PUT /admin/api/folders/paths` with a confirmation dialog and concurrent edit
+     detection). The folder picker uses `ActivityResultContracts.OpenDocumentTree()` and converts the URI
+     (`primary:Folder` → `/sdcard/Folder`, external volumes → `/storage/<id>/Folder`). The app's screens follow the phone's language (English or Portuguese); the server itself speaks English.
 
 > **About GPU / TPU / NPU on a smartphone**: the phone's TPU/NPU is meant for AI inference and plays no part in the HTTP
 > server or in video encoding. For the best performance and the least heat and battery drain, favor **Direct Play** and
@@ -149,10 +156,9 @@ The server starts automatically on port **`8097`** with the variables recommende
 
 On the app screen:
 
-- **Server address:** tap it to copy it (handy for typing into the TV app).
-- **Libraries:** every library in `/admin`, with each one's type and folder, and a **Choose** button to change the
-  folder.
-- **Server logs:** the **Copy last 100 lines** button copies the end of the log to paste into a chat or a bug report.
+- **Server address:** updates automatically when switching Wi-Fi/Ethernet; tap it to copy it (handy for typing into the TV app).
+- **Libraries:** every library in `/admin`, with each one's type and folders, supporting **Add folder** for multiple folders or **Replace** with confirmation.
+- **Server logs:** rotated on disk (up to 512 KB); the **Copy last 100 lines** button copies the end of the log to paste into a chat or a bug report.
 
 ---
 

@@ -7,6 +7,14 @@ plugins {
 // de debug da máquina, que muda de um computador para outro: o Android não atualiza um APK assinado por outra chave.
 val chaveDoApk: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 
+// Lê a versão direto do Cargo.toml para que o APK nunca fique desalinhado do servidor.
+val versaoRustyfin: String = rootProject.projectDir.parentFile.parentFile
+    .resolve("Cargo.toml")
+    .takeIf { it.isFile }
+    ?.readLines()
+    ?.firstNotNullOfOrNull { Regex("""^version\s*=\s*"([^"]+)"""").find(it.trim())?.groupValues?.get(1) }
+    ?: "0.41.0"
+
 android {
     namespace = "com.rustyfin.server"
     compileSdk = 36
@@ -26,8 +34,8 @@ android {
         applicationId = "com.rustyfin.server"
         minSdk = 28
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.38.0"
+        versionCode = 9
+        versionName = versaoRustyfin
 
         ndk {
             abiFilters += "arm64-v8a"

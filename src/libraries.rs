@@ -105,8 +105,7 @@ pub fn normalize_type(raw: &str) -> Option<&'static str> {
     }
 }
 
-/// Caminho absoluto, existente e que seja pasta. Devolve a forma normalizada (sem `/` final).
-pub fn validate_path(raw: &str) -> Result<String, LibError> {
+fn caminho_absoluto(raw: &str) -> Result<&Path, LibError> {
     let raw = raw.trim();
     if raw.is_empty() {
         return Err(LibError::InvalidPath(t!(
@@ -121,6 +120,12 @@ pub fn validate_path(raw: &str) -> Result<String, LibError> {
             "The path must be absolute: {raw}",
         )));
     }
+    Ok(p)
+}
+
+/// Caminho absoluto, existente e que seja pasta. Devolve a forma normalizada (sem `/` final).
+pub fn validate_path(raw: &str) -> Result<String, LibError> {
+    let p = caminho_absoluto(raw)?;
     if !p.exists() {
         return Err(LibError::InvalidPath(tf!(
             "A pasta não existe: {raw}",
@@ -243,6 +248,53 @@ pub async fn add_path(pool: &DbPool, name: &str, path: &str) -> Result<(), LibEr
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// Substitui todas as pastas da biblioteca. Só pede nova varredura se houve mudança.
+pub async fn substituir_pastas(
+    pool: &DbPool,
+    nome: &str,
+    caminho: &str,
+) -> Result<bool, LibError> {
+    let nome = nome.trim();
+    if nome.is_empty() {
+        return Err(LibError::EmptyName);
+    }
+    let pasta: PathBuf = caminho_absoluto(caminho)?.components().collect();
+    // A pasta pode existir sem que o servidor consiga listar o conteúdo.
+    let _ = tokio::fs::read_dir(&pasta).await.map_err(|_| {
+        LibError::InvalidPath(tf!(
+            "Não foi possível abrir a pasta: {caminho}",
+            "Could not open folder: {caminho}",
+        ))
+    })?;
+    let pasta = pasta.to_string_lossy();
+
+    // Adquire a escrita antes de consultar o nome, para que renomear ou excluir não
+    // possa mudar a biblioteca entre a consulta e a troca.
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let id: String = sqlx::query_scalar("SELECT id FROM libraries WHERE name = ?")
+        .bind(nome)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(LibError::NotFound)?;
+    let inseridas = sqlx::query(
+        "INSERT INTO library_paths (library_id, path) VALUES (?, ?)
+         ON CONFLICT(library_id, path) DO NOTHING",
+    )
+    .bind(&id)
+    .bind(pasta.as_ref())
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    let removidas = sqlx::query("DELETE FROM library_paths WHERE library_id = ? AND path <> ?")
+        .bind(&id)
+        .bind(pasta.as_ref())
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    tx.commit().await?;
+    Ok(inseridas > 0 || removidas > 0)
 }
 
 /// Não valida existência: a pasta pode já ter sido apagada/desmontada.

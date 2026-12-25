@@ -4,15 +4,25 @@
     <string name="library_movies">Filmes</string>
     <string name="library_shows">Séries</string>
     <string name="choose">Escolher</string>
+    <string name="add_folder">Adicionar</string>
+    <string name="replace_folder">Substituir</string>
+    <string name="confirm_replace_title">Substituir pastas?</string>
+    <string name="confirm_replace_message">A biblioteca "%1$s" tem %2$d pasta(s). Deseja substituir todas por "%3$s"?</string>
+    <string name="library_conflict">A biblioteca "%1$s" foi alterada em outro lugar. Lista atualizada; tente novamente.</string>
     <string name="loading">Carregando…</string>
     <string name="no_folder">Sem pasta</string>
     <string name="server_stopped_paren">(servidor parado)</string>
+    <string name="server_starting_paren">(iniciando servidor…)</string>
     <string name="start_server">Iniciar servidor</string>
     <string name="stop_server">Parar servidor</string>
+    <string name="starting_server">Iniciando…</string>
+    <string name="stopping_server">Parando…</string>
     <string name="open_admin">Abrir /admin</string>
     <string name="allow_file_access">Permitir acesso aos arquivos</string>
     <string name="server_logs">Logs do servidor</string>
     <string name="status_running">ATIVO</string>
+    <string name="status_starting">INICIANDO</string>
+    <string name="status_stopping">PARANDO</string>
     <string name="status_stopped">PARADO</string>
     <string name="url_stopped">http://%1$s:8097 (parado)</string>
     <string name="waiting_startup">Aguardando inicialização…</string>
@@ -37,6 +47,8 @@
     <string name="stop">Parar</string>
     <string name="log_binary_missing">ERRO: binário não encontrado em %1$s</string>
     <string name="log_starting">Iniciando Rustyfin (%1$s) | ffmpeg=%2$s %3$s</string>
+    <string name="log_ready">Rustyfin pronto em %1$s</string>
+    <string name="log_ip_changed">Endereço de rede atualizado: %1$s</string>
     <string name="log_exited">Rustyfin encerrado (código %1$d).</string>
     <string name="log_error">ERRO: %1$s</string>
     <string name="log_restarting">Reiniciando Rustyfin…</string>

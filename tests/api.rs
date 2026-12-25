@@ -795,6 +795,48 @@ async fn desligar_so_aceita_o_proprio_computador() {
 }
 
 #[tokio::test]
+async fn painel_substitui_pastas_sem_perder_as_anteriores_em_caso_de_falha() {
+    let s = server("substituir-pastas").await;
+    let a = s.dir.join("a");
+    let b = s.dir.join("b");
+    let nova = s.dir.join("nova, com espacos");
+    for pasta in [&a, &b, &nova] {
+        tokio::fs::create_dir(pasta).await.unwrap();
+    }
+    let pastas = "/admin/api/folders";
+    let rota = "/admin/api/folders/paths";
+    let criar = json!({ "LibraryOptions": { "PathInfos": [{"Path": a}, {"Path": b}] } });
+    let uri = "/admin/api/folders?name=Filmes&collectionType=movies";
+    let (st, _) = call(&s.app, Method::POST, uri, None, Some(criar)).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+    let (_, antes) = call(&s.app, Method::GET, pastas, None, None).await;
+    assert_eq!(antes[0]["Locations"], json!([a, b]));
+
+    let trocar = |nome: &str, pasta: &std::path::Path| {
+        let dados = json!({ "name": nome, "path": pasta });
+        call(&s.app, Method::PUT, rota, None, Some(dados))
+    };
+    let arquivo = s.dir.join("video.mp4");
+    tokio::fs::write(&arquivo, b"teste").await.unwrap();
+    assert_eq!(trocar("Filmes", &arquivo).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(trocar("Filmes", &s.dir.join("ausente")).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(trocar("Inexistente", &nova).await.0, StatusCode::NOT_FOUND);
+    let (_, depois) = call(&s.app, Method::GET, pastas, None, None).await;
+    assert_eq!(depois, antes);
+
+    for destino in [&b, &nova, &nova] {
+        assert_eq!(trocar("filmes", destino).await.0, StatusCode::NO_CONTENT);
+        let (_, lista) = call(&s.app, Method::GET, pastas, None, None).await;
+        assert_eq!(lista[0]["Id"], antes[0]["Id"]);
+        assert_eq!(lista[0]["Locations"], json!([destino]));
+    }
+    let fechado = server_com("pastas-senha", |c| c.admin_password = Some("senha".into())).await;
+    let dados = json!({ "name": "Filmes", "path": nova });
+    let (st, _) = call(&fechado.app, Method::PUT, rota, None, Some(dados)).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn biblioteca_de_anime_aparece_como_serie_para_os_apps() {
     let s = server("anime").await;
     let pasta = s.dir.join("animes");

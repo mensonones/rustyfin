@@ -10,25 +10,31 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.NetworkInterface
-import java.util.concurrent.CopyOnWriteArrayList
+import java.net.URL
 import java.util.concurrent.TimeUnit
 
 class RustyfinService : Service() {
 
+    enum class Estado { PARADO, INICIANDO, ATIVO, PARANDO }
+
+    private val cicloLock = Any()
+    private val principal = Handler(Looper.getMainLooper())
     private var process: Process? = null
+    private var geracao: Long = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
-
-    @Volatile
-    private var stopping = false
+    private var ambiente: AmbienteServidor? = null
 
     companion object {
         const val ACTION_START = "com.rustyfin.server.START"
@@ -36,42 +42,54 @@ class RustyfinService : Service() {
         const val ACTION_RESTART = "com.rustyfin.server.RESTART"
         const val CHANNEL_ID = "rustyfin_server_channel"
         const val NOTIFICATION_ID = 8097
+        const val PORTA = 8097
         const val PREFS_NAME = "rustyfin_prefs"
         const val KEY_MEDIA_DIRS = "media_dirs"
         const val DEFAULT_MEDIA_DIRS = "/sdcard/Movies,/sdcard/Download"
 
         @Volatile
-        var isRunning: Boolean = false
+        var estado: Estado = Estado.PARADO
+            private set
+
+        val isRunning: Boolean
+            get() = estado == Estado.ATIVO
+
+        @Volatile
+        var currentIp: String = "127.0.0.1"
             private set
 
         @Volatile
-        var currentUrl: String = "http://localhost:8097"
+        var currentUrl: String = "http://127.0.0.1:$PORTA"
             private set
 
-        private val logLines = CopyOnWriteArrayList<String>()
+        @Volatile
+        var nivelBateria: Int = -1
+            private set
+
+        @Volatile
+        var temperatura: Float? = null
+            private set
+
+        @Volatile
+        var carregando: Boolean = false
+            private set
+
+        @Volatile
+        var superaquecido: Boolean = false
+            private set
+
         var onStateChanged: (() -> Unit)? = null
-        @Volatile
-        private var logFile: File? = null
 
-        fun getLogs(): String = logLines.joinToString("\n")
-
-        private fun appendLog(line: String) {
-            logLines.add(line)
-            while (logLines.size > 120) {
-                logLines.removeAt(0)
-            }
-            try {
-                logFile?.appendText(line + "\n")
-            } catch (_: Exception) {}
-            onStateChanged?.invoke()
-        }
+        fun getLogs(): String = RegistroServidor.ler()
 
         fun detectLanIp(): String {
             return try {
                 NetworkInterface.getNetworkInterfaces()?.toList()
                     ?.filter { it.isUp && !it.isLoopback }
                     ?.flatMap { it.inetAddresses.toList() }
-                    ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
+                    ?.firstOrNull {
+                        it is Inet4Address && !it.isLoopbackAddress && !it.isLinkLocalAddress
+                    }
                     ?.hostAddress ?: "127.0.0.1"
             } catch (_: Exception) {
                 "127.0.0.1"
@@ -84,34 +102,76 @@ class RustyfinService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        val ipInicial = detectLanIp()
+        currentIp = ipInicial
+        currentUrl = "http://$ipInicial:$PORTA"
+        ambiente = AmbienteServidor(
+            contexto = this,
+            endereco = ::aoMudarIp,
+            energia = { nivel, temp, plugado, quente ->
+                nivelBateria = nivel
+                temperatura = temp
+                carregando = plugado
+                superaquecido = quente
+                notificarEstado()
+            }
+        ).also { it.iniciar() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopServer()
-                stopSelf()
+                pararServidor(encerrarServico = true)
                 return START_NOT_STICKY
             }
             ACTION_RESTART -> {
-                val ip = detectLanIp()
-                currentUrl = "http://$ip:8097"
-                startForegroundCompat(buildNotification(getString(R.string.running_at, currentUrl)))
+                val ip = currentIp.ifBlank { detectLanIp() }
+                currentUrl = "http://$ip:$PORTA"
+                startForegroundCompat(buildNotification(getString(R.string.starting_server)))
                 Thread {
-                    stopServerSync()
-                    startServer(ip)
+                    pararSincrono()
+                    iniciarServidor(ip)
                 }.start()
                 return START_STICKY
             }
         }
 
-        if (!isRunning) {
-            val ip = detectLanIp()
-            currentUrl = "http://$ip:8097"
-            startForegroundCompat(buildNotification(getString(R.string.running_at, currentUrl)))
-            startServer(ip)
+        val deveIniciar = synchronized(cicloLock) {
+            estado == Estado.PARADO || estado == Estado.PARANDO
+        }
+        if (deveIniciar) {
+            val ip = currentIp.ifBlank { detectLanIp() }
+            currentUrl = "http://$ip:$PORTA"
+            startForegroundCompat(buildNotification(getString(R.string.starting_server)))
+            iniciarServidor(ip)
         }
         return START_STICKY
+    }
+
+    private fun aoMudarIp(novoIp: String) {
+        val ipEfetivo = novoIp.ifBlank { detectLanIp() }
+        val novaUrl = "http://$ipEfetivo:$PORTA"
+        if (novaUrl == currentUrl && ipEfetivo == currentIp) return
+        currentIp = ipEfetivo
+        currentUrl = novaUrl
+        registrarLog(getString(R.string.log_ip_changed, novaUrl))
+        if (estado == Estado.ATIVO) {
+            atualizarNotificacao(getString(R.string.running_at, novaUrl))
+        }
+        notificarEstado()
+    }
+
+    private fun registrarLog(mensagem: String) {
+        RegistroServidor.gravar(filesDir, mensagem)
+    }
+
+    private fun notificarEstado() {
+        principal.post { onStateChanged?.invoke() }
+    }
+
+    private fun atualizarNotificacao(texto: String) {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.notify(NOTIFICATION_ID, buildNotification(texto))
     }
 
     private fun startForegroundCompat(notification: Notification) {
@@ -126,29 +186,39 @@ class RustyfinService : Service() {
         }
     }
 
-    private fun startServer(ip: String) {
-        stopping = false
+    private fun iniciarServidor(ip: String) {
+        val minhaGeracao: Long
+        synchronized(cicloLock) {
+            if (estado == Estado.INICIANDO || estado == Estado.ATIVO) return
+            geracao++
+            minhaGeracao = geracao
+            estado = Estado.INICIANDO
+        }
+        notificarEstado()
         acquireLocks()
 
         val binary = File(applicationInfo.nativeLibraryDir, "librustyfin.so")
         if (!binary.exists()) {
-            appendLog(getString(R.string.log_binary_missing, binary.absolutePath))
-            stopSelf()
+            registrarLog(getString(R.string.log_binary_missing, binary.absolutePath))
+            finalizarGeracao(minhaGeracao, encerrarServico = true)
             return
         }
 
         val dataDir = File(filesDir, "data").apply { mkdirs() }
-        logFile = File(filesDir, "rustyfin.log").apply { writeText("") }
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val mediaDirs = prefs.getString(KEY_MEDIA_DIRS, DEFAULT_MEDIA_DIRS) ?: DEFAULT_MEDIA_DIRS
 
         Thread {
+            var proc: Process? = null
             try {
+                if (!geracaoAtiva(minhaGeracao)) return@Thread
+
                 val ffmpegBin = File(applicationInfo.nativeLibraryDir, "libffmpeg.so")
                 var ffmpegTest = "missing"
                 if (ffmpegBin.exists()) {
                     ffmpegTest = try {
-                        val tpb = ProcessBuilder(ffmpegBin.absolutePath, "-version").redirectErrorStream(true)
+                        val tpb = ProcessBuilder(ffmpegBin.absolutePath, "-version")
+                            .redirectErrorStream(true)
                         tpb.environment()["LD_LIBRARY_PATH"] = applicationInfo.nativeLibraryDir
                         val tp = tpb.start()
                         val out = tp.inputStream.bufferedReader().readLine() ?: ""
@@ -158,7 +228,12 @@ class RustyfinService : Service() {
                         "err=${e.message}"
                     }
                 }
-                appendLog(getString(R.string.log_starting, currentUrl, ffmpegBin.absolutePath, ffmpegTest))
+
+                if (!geracaoAtiva(minhaGeracao)) return@Thread
+
+                registrarLog(
+                    getString(R.string.log_starting, currentUrl, ffmpegBin.absolutePath, ffmpegTest)
+                )
                 val pb = ProcessBuilder(binary.absolutePath)
                 pb.directory(filesDir)
                 pb.redirectErrorStream(true)
@@ -166,10 +241,10 @@ class RustyfinService : Service() {
                 env["RUSTYFIN_DATA_DIR"] = dataDir.absolutePath
                 env["RUSTYFIN_MEDIA_DIRS"] = mediaDirs
                 env["RUSTYFIN_HOST"] = "0.0.0.0"
-                env["RUSTYFIN_PORT"] = "8097"
+                env["RUSTYFIN_PORT"] = PORTA.toString()
                 env["RUSTYFIN_TRICKPLAY"] = "0"
                 env["RUSTYFIN_MAX_TRANSCODES"] = "1"
-                env["RUSTYFIN_PUBLIC_URL"] = "http://$ip:8097"
+                env["RUSTYFIN_PUBLIC_URL"] = "http://$ip:$PORTA"
                 env["LD_LIBRARY_PATH"] = applicationInfo.nativeLibraryDir
                 if (ffmpegBin.exists()) {
                     env["RUSTYFIN_FFMPEG"] = ffmpegBin.absolutePath
@@ -179,39 +254,169 @@ class RustyfinService : Service() {
                     env["RUSTYFIN_FFPROBE"] = ffprobeBin.absolutePath
                 }
 
-                val proc = pb.start()
-                process = proc
-                isRunning = true
-                onStateChanged?.invoke()
+                val iniciado = pb.start()
+                val abortado = synchronized(cicloLock) {
+                    if (geracao != minhaGeracao) {
+                        true
+                    } else {
+                        process = iniciado
+                        false
+                    }
+                }
+                if (abortado) {
+                    encerrarProcesso(iniciado)
+                    return@Thread
+                }
+                proc = iniciado
 
-                BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
+                // Aguarda resposta real da API antes de anunciar o servidor como ATIVO.
+                Thread { aguardarProntidao(iniciado, minhaGeracao) }.start()
+
+                BufferedReader(InputStreamReader(iniciado.inputStream)).use { reader ->
                     var line: String?
                     while (reader.readLine().also { line = it } != null) {
-                        line?.let { appendLog(it) }
+                        line?.let { registrarLog(it) }
                     }
                 }
 
-                val code = proc.waitFor()
-                appendLog(getString(R.string.log_exited, code))
+                val code = iniciado.waitFor()
+                registrarLog(getString(R.string.log_exited, code))
             } catch (e: Exception) {
-                appendLog(getString(R.string.log_error, e.message ?: e.toString()))
+                registrarLog(getString(R.string.log_error, e.message ?: e.toString()))
             } finally {
-                process = null
-                isRunning = false
-                releaseLocks()
-                onStateChanged?.invoke()
-                if (!stopping) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                if (proc != null) {
+                    synchronized(cicloLock) {
+                        if (process === proc) process = null
+                    }
                 }
+                finalizarGeracao(minhaGeracao, encerrarServico = true)
             }
         }.start()
     }
 
-    private fun stopServerSync() {
-        stopping = true
-        val proc = process ?: return
-        appendLog(getString(R.string.log_restarting))
+    private fun aguardarProntidao(proc: Process, minhaGeracao: Long) {
+        val pingUrl = URL("${PainelLocal.LOCAL}/System/Ping")
+        for (tentativa in 0 until 60) {
+            if (!geracaoAtiva(minhaGeracao) || !proc.isAlive) return
+            val respondeu = try {
+                val conn = (pingUrl.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 800
+                    readTimeout = 800
+                }
+                try {
+                    conn.responseCode in 200..299
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (_: Exception) {
+                false
+            }
+            if (respondeu) {
+                val ativou = synchronized(cicloLock) {
+                    if (geracao == minhaGeracao && estado == Estado.INICIANDO) {
+                        estado = Estado.ATIVO
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (ativou) {
+                    registrarLog(getString(R.string.log_ready, currentUrl))
+                    atualizarNotificacao(getString(R.string.running_at, currentUrl))
+                    notificarEstado()
+                }
+                return
+            }
+            try {
+                Thread.sleep(250)
+            } catch (_: InterruptedException) {
+                return
+            }
+        }
+    }
+
+    private fun geracaoAtiva(minhaGeracao: Long): Boolean = synchronized(cicloLock) {
+        geracao == minhaGeracao && estado != Estado.PARANDO && estado != Estado.PARADO
+    }
+
+    private fun finalizarGeracao(minhaGeracao: Long, encerrarServico: Boolean) {
+        val mudou = synchronized(cicloLock) {
+            if (geracao != minhaGeracao) {
+                false
+            } else {
+                estado = Estado.PARADO
+                true
+            }
+        }
+        if (mudou) {
+            releaseLocks()
+            notificarEstado()
+            if (encerrarServico) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    private fun pararSincrono() {
+        val proc: Process?
+        synchronized(cicloLock) {
+            geracao++
+            proc = process
+            process = null
+            if (estado != Estado.PARADO) {
+                estado = Estado.PARANDO
+            }
+        }
+        notificarEstado()
+        if (proc != null) {
+            registrarLog(getString(R.string.log_restarting))
+            encerrarProcesso(proc)
+        }
+        synchronized(cicloLock) {
+            estado = Estado.PARADO
+        }
+        releaseLocks()
+        notificarEstado()
+    }
+
+    private fun pararServidor(encerrarServico: Boolean) {
+        val proc: Process?
+        val tinhaAtividade: Boolean
+        synchronized(cicloLock) {
+            geracao++
+            proc = process
+            process = null
+            tinhaAtividade = estado != Estado.PARADO
+            if (tinhaAtividade) {
+                estado = Estado.PARANDO
+            }
+        }
+        if (tinhaAtividade) {
+            registrarLog(getString(R.string.log_stopping))
+            atualizarNotificacao(getString(R.string.stopping_server))
+            notificarEstado()
+        }
+        Thread {
+            if (proc != null) {
+                encerrarProcesso(proc)
+            }
+            synchronized(cicloLock) {
+                if (estado == Estado.PARANDO) {
+                    estado = Estado.PARADO
+                }
+            }
+            releaseLocks()
+            notificarEstado()
+            if (encerrarServico) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }.start()
+    }
+
+    private fun encerrarProcesso(proc: Process) {
         proc.destroy()
         try {
             if (!proc.waitFor(2, TimeUnit.SECONDS)) {
@@ -223,39 +428,28 @@ class RustyfinService : Service() {
         }
     }
 
-    private fun stopServer() {
-        stopping = true
-        val proc = process ?: return
-        appendLog(getString(R.string.log_stopping))
-        proc.destroy()
-        Thread {
-            try {
-                if (!proc.waitFor(2, TimeUnit.SECONDS)) {
-                    proc.destroyForcibly()
-                }
-            } catch (_: Exception) {
-                proc.destroyForcibly()
-            }
-        }.start()
-    }
-
     private fun acquireLocks() {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Rustyfin::ServerWakeLock").apply {
-            setReferenceCounted(false)
-            acquire()
+        if (wakeLock?.isHeld != true) {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Rustyfin::ServerWakeLock")
+                .apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
         }
 
-        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val lockMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-        } else {
-            @Suppress("DEPRECATION")
-            WifiManager.WIFI_MODE_FULL_HIGH_PERF
-        }
-        wifiLock = wm.createWifiLock(lockMode, "Rustyfin::WifiLock").apply {
-            setReferenceCounted(false)
-            acquire()
+        if (wifiLock?.isHeld != true) {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val lockMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wifiLock = wm.createWifiLock(lockMode, "Rustyfin::WifiLock").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
         }
     }
 
@@ -307,8 +501,18 @@ class RustyfinService : Service() {
     }
 
     override fun onDestroy() {
-        stopServer()
+        ambiente?.encerrar()
+        ambiente = null
+        val proc = synchronized(cicloLock) {
+            geracao++
+            estado = Estado.PARADO
+            process.also { process = null }
+        }
+        if (proc != null) {
+            Thread { encerrarProcesso(proc) }.start()
+        }
         releaseLocks()
+        notificarEstado()
         super.onDestroy()
     }
 }

@@ -77,7 +77,10 @@ pub fn router(config: Arc<AppConfig>, pool: DbPool, scan: ScanTrigger) -> Router
             "/admin/api/folders",
             get(list_folders).post(create_folder).delete(delete_folder),
         )
-        .route("/admin/api/folders/paths", post(add_path).delete(remove_path))
+        .route(
+            "/admin/api/folders/paths",
+            post(add_path).put(substituir_pastas).delete(remove_path),
+        )
         .route("/admin/api/folders/name", post(rename_folder))
         // Usuários
         .route("/admin/api/sessions", get(sessions_list).delete(sessions_revoke_all))
@@ -344,6 +347,20 @@ async fn add_path(
     match libraries::add_path(&st.pool, name, path).await {
         Ok(()) => {
             library::request_scan_now(&st.scan);
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(e) => err_response(e),
+    }
+}
+
+async fn substituir_pastas(State(st): State<AdminState>, Json(body): Json<Value>) -> Response {
+    let nome = body["name"].as_str().unwrap_or_default();
+    let caminho = body["path"].as_str().unwrap_or_default();
+    match libraries::substituir_pastas(&st.pool, nome, caminho).await {
+        Ok(mudou) => {
+            if mudou {
+                library::request_scan_now(&st.scan);
+            }
             StatusCode::NO_CONTENT.into_response()
         }
         Err(e) => err_response(e),
