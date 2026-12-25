@@ -95,7 +95,7 @@
 ### Fase 5: Capas & Imagens (Artwork) (Implementada)
 - [x] Suporte a posters/backdrops locais: `<nome>.jpg`, `<nome>-poster.jpg`, `<nome>-fanart.jpg` e, se o vídeo está sozinho na pasta, `poster/cover/folder` e `fanart/backdrop`.
 - [x] Extração de thumbnail sob demanda via ffmpeg (cache em `RUSTYFIN_CACHE_DIR`, máx. 2 processos simultâneos, timeout 30s)  do arquivo de vídeo caso não haja imagem local.
-- [x] Rotas de imagens (sem redimensionamento: `maxWidth` e afins são ignorados):
+- [x] Rotas de imagens com redimensionamento sob demanda (`maxWidth`, `maxHeight`, `quality`), conversão e negociação **WebP** (`format=webp` e `Accept: image/webp` com `Vary: Accept` e fallback para JPEG) e cache em disco:
   - `GET /Items/{id}/Images/Primary`
   - `GET /Items/{id}/Images/Backdrop`
 
@@ -174,7 +174,7 @@ quem só quer assistir. Cada item é uma versão própria, com testes, documenta
   aplicados em `DefaultAudioStreamIndex` e `DefaultSubtitleStreamIndex`. Editável no painel e pelos apps
   (`POST /Users/Configuration`). O padrão de anime (áudio japonês e legenda em português) é o modo inteligente, para quem
   não escolheu nada.
-- [ ] Lembrar a última escolha de faixa por série.
+- [x] Lembrar a última escolha de faixa por série (`user_series_tracks`, por idioma e flag de legenda forçada/desligada, sobrevivendo a mudanças de índice entre episódios).
 
 ### 3. Quick Connect
 - [x] Entrar na TV por um código de seis dígitos autorizado por um aparelho já logado

@@ -3,6 +3,12 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.46.0] - 2026-12-25
+
+### Adicionado
+- **Memória de faixas por série (`user_series_tracks`):** o servidor lembra automaticamente o último idioma de áudio e de legenda (incluindo legenda forçada ou desligada `-1`) escolhido pelo usuário em cada série ao reportar reprodução (`PlaybackInfo`, `Sessions/Playing`, `Progress`, `Stopped`) e aplica nos próximos episódios — mesmo quando os índices das faixas variam de um episódio para outro.
+- **Capas em WebP com redimensionamento e cache:** `/Items/{id}/Images/{Primary,Backdrop}` agora suporta `?format=webp` e negociação automática via `Accept: image/webp` (com `Vary: Accept`, redimensionamento por `maxWidth`/`maxHeight`/`quality`, cache em `<cache>/resized/` e fallback automático para JPEG se o FFmpeg não tiver `libwebp`).
+
 ## [0.45.1] - 2026-12-25
 
 ### Adicionado
