@@ -3,9 +3,14 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
-## [Não lançado]
+## [0.41.0] - 2026-12-25
 
 ### Adicionado
+- **Android — estabilidade, rede e bibliotecas seguras:**
+  - Rota `PUT /admin/api/folders/paths` para substituição atômica de pastas no servidor sem perder as anteriores em caso de falha.
+  - Gerenciamento de bibliotecas no app com suporte a múltiplas pastas (**Adicionar**) e substituição segura (**Substituir** com diálogo de confirmação e proteção contra edição concorrente).
+  - Detecção automática de mudanças de rede Wi-Fi/Ethernet (`AmbienteServidor`) atualizando endereço e notificação.
+  - Rotação de logs em disco (`RegistroServidor`, limite de 512 KB com arquivo `.1`) e sincronização automática de `versionName` do APK com o `Cargo.toml`.
 - **Compatibilidade com [Jellyfin Media Player e jellyfin-web](https://github.com/mensonones/rustyfin/issues/3).**
   As rotas aceitam variações de maiúsculas e minúsculas e preservam IDs e parâmetros.
   `/Artists`, `/SyncPlay/List` e `/Search/Hints` retornam respostas vazias.
@@ -17,6 +22,7 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 - **Surround no áudio convertido:** quando o app declara `MaxAudioChannels` maior que 2, o AAC mantém até 5.1.
 
 ### Corrigido
+- **Android — estados do serviço:** `RustyfinService` agora controla `PARADO`, `INICIANDO`, `ATIVO` e `PARANDO`, só marca como ativo após resposta de `/System/Ping` e permite parar com segurança durante a inicialização.
 - O painel mostra a versão instalada do Rustyfin em vez da versão da API anunciada aos apps.
 - **Remux para MPEG-TS:** codecs que o contêiner não leva bem (AV1, VP9, FLAC...) passam a ser convertidos.
 
