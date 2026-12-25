@@ -263,7 +263,23 @@ internal class AbaInicio(
         } else "—"
         val temp = RustyfinService.temperatura?.let { String.format("%.1f°C", it) } ?: "—"
         val encoder = status?.encoder?.ifBlank { "—" } ?: "—"
-        deviceStatusText.text = getString(R.string.device_status_format, bateria, temp, encoder)
-        thermalBanner.visibility = if (RustyfinService.superaquecido) View.VISIBLE else View.GONE
+        val modoNome = getString(
+            when (RustyfinService.modoEnergia) {
+                ModoEnergia.ECONOMICO -> R.string.mode_eco
+                ModoEnergia.EQUILIBRADO -> R.string.mode_balanced
+                ModoEnergia.DESEMPENHO -> R.string.mode_performance
+            }
+        )
+        val locksInfo = getString(
+            if (RustyfinService.locksAtivos) R.string.locks_active else R.string.locks_idle
+        )
+        deviceStatusText.text =
+            getString(R.string.device_status_format, bateria, temp, encoder) +
+                "\n" + getString(R.string.mode_applied, modoNome) + " • " + locksInfo
+        thermalBanner.text = getString(
+            if (RustyfinService.pausaTermicaAtiva) R.string.thermal_paused else R.string.thermal_warning
+        )
+        thermalBanner.visibility =
+            if (RustyfinService.superaquecido || RustyfinService.pausaTermicaAtiva) View.VISIBLE else View.GONE
     }
 }

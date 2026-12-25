@@ -13,11 +13,18 @@ import org.json.JSONObject
 /** Aba Configurações: servidor/desempenho, metadados, usuários, diagnóstico de rede e logs. */
 internal class AbaConfiguracoes(
     private val tela: TelaServidor,
+    private val aoSelecionarModo: (ModoEnergia) -> Unit,
     private val aoSalvarConfig: (JSONObject) -> Unit,
     private val aoAbrirAdmin: () -> Unit,
 ) {
     val root: LinearLayout = tela.pagina()
 
+    private lateinit var btnEco: TextView
+    private lateinit var btnEquilibrado: TextView
+    private lateinit var btnDesempenho: TextView
+    private lateinit var modoDescricao: TextView
+    private lateinit var locksStatus: TextView
+    private lateinit var thermalStatus: TextView
     private lateinit var nomeServidorInput: EditText
     private lateinit var intervaloScanInput: EditText
     private lateinit var maxTranscodesInput: EditText
@@ -30,6 +37,7 @@ internal class AbaConfiguracoes(
     private var configCarregada = false
 
     init {
+        val cartaoEnergia = montarCartaoEnergia()
         val cartaoServidor = montarCartaoServidor()
         val cartaoMetadados = montarCartaoMetadados()
         val cartaoUsuarios = montarCartaoUsuarios()
@@ -37,12 +45,47 @@ internal class AbaConfiguracoes(
         val cartaoLogs = tela.montarCartaoLogs()
 
         with(tela) {
+            root.bloco(cartaoEnergia)
             root.bloco(cartaoServidor)
             root.bloco(cartaoMetadados)
             root.bloco(cartaoUsuarios)
             root.bloco(cartaoDiagnostico)
             root.bloco(cartaoLogs)
         }
+    }
+
+    private fun montarCartaoEnergia(): View = with(tela) {
+        val c = cartao()
+        c.addView(tituloDeCartao(getString(R.string.power_profile_title)).apply {
+            setPadding(0, 0, 0, dp(10))
+        })
+
+        btnEco = botao(getString(R.string.mode_eco), TelaServidor.Estilo.TONAL, compacto = true) {
+            aoSelecionarModo(ModoEnergia.ECONOMICO)
+        }
+        btnEquilibrado = botao(getString(R.string.mode_balanced), TelaServidor.Estilo.TONAL, compacto = true) {
+            aoSelecionarModo(ModoEnergia.EQUILIBRADO)
+        }
+        btnDesempenho = botao(getString(R.string.mode_performance), TelaServidor.Estilo.TONAL, compacto = true) {
+            aoSelecionarModo(ModoEnergia.DESEMPENHO)
+        }
+        c.addView(linha(btnEco, btnEquilibrado, btnDesempenho).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+        })
+
+        modoDescricao = rotuloPequeno("").apply {
+            textSize = 12f
+            setPadding(0, 0, 0, dp(8))
+        }
+        locksStatus = rotuloPequeno("").apply { textSize = 12f }
+        thermalStatus = rotuloPequeno("").apply {
+            textSize = 12f
+            setPadding(0, dp(3), 0, 0)
+        }
+        c.addView(modoDescricao)
+        c.addView(locksStatus)
+        c.addView(thermalStatus)
+        c
     }
 
     private fun montarCartaoServidor(): View = with(tela) {
@@ -162,6 +205,38 @@ internal class AbaConfiguracoes(
         usuarios: List<UsuarioResumo>?,
         status: StatusServidor?
     ) = with(tela) {
+        val modo = RustyfinService.modoEnergia
+        aplicarEstilo(btnEco, if (modo == ModoEnergia.ECONOMICO) TelaServidor.Estilo.PRIMARIO else TelaServidor.Estilo.TONAL)
+        aplicarEstilo(btnEquilibrado, if (modo == ModoEnergia.EQUILIBRADO) TelaServidor.Estilo.PRIMARIO else TelaServidor.Estilo.TONAL)
+        aplicarEstilo(btnDesempenho, if (modo == ModoEnergia.DESEMPENHO) TelaServidor.Estilo.PRIMARIO else TelaServidor.Estilo.TONAL)
+
+        modoDescricao.text = getString(
+            when (modo) {
+                ModoEnergia.ECONOMICO -> R.string.mode_eco_desc
+                ModoEnergia.EQUILIBRADO -> R.string.mode_balanced_desc
+                ModoEnergia.DESEMPENHO -> R.string.mode_performance_desc
+            }
+        )
+        locksStatus.text = getString(
+            if (RustyfinService.locksAtivos) R.string.locks_active else R.string.locks_idle
+        )
+        thermalStatus.text = getString(
+            if (RustyfinService.pausaTermicaAtiva || RustyfinService.superaquecido) {
+                R.string.thermal_paused
+            } else {
+                R.string.thermal_normal
+            }
+        )
+        thermalStatus.setTextColor(
+            Color.parseColor(
+                if (RustyfinService.pausaTermicaAtiva || RustyfinService.superaquecido) {
+                    TelaServidor.AMBAR
+                } else {
+                    TelaServidor.TEXTO_SUAVE
+                }
+            )
+        )
+
         salvarButton.habilitar(ativo)
         nomeServidorInput.isEnabled = ativo
         intervaloScanInput.isEnabled = ativo

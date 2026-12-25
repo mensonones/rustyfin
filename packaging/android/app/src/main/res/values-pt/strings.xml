@@ -105,6 +105,25 @@
     <string name="enabled">Ativo</string>
     <string name="disabled">Desativado</string>
 
+    <!-- Energia e desempenho (0.43.0) -->
+    <string name="power_profile_title">Bateria e desempenho</string>
+    <string name="mode_eco">Econômico</string>
+    <string name="mode_balanced">Equilibrado</string>
+    <string name="mode_performance">Desempenho</string>
+    <string name="mode_eco_desc">Atividade mínima em segundo plano, locks sob demanda e prioridade a Direct Play.</string>
+    <string name="mode_balanced_desc">Varredura a cada 15 min, limite de 1 transcodificação e locks sob demanda.</string>
+    <string name="mode_performance_desc">Para aparelho no carregador: varredura a cada 5 min, até 2 transcodificações e locks mantidos.</string>
+    <string name="locks_active">Bloqueios CPU/Wi-Fi: Ativos</string>
+    <string name="locks_idle">Bloqueios CPU/Wi-Fi: Em repouso (economia)</string>
+    <string name="thermal_normal">Proteção térmica: Normal</string>
+    <string name="thermal_paused">Pausa térmica ativa (tarefas pesadas reduzidas)</string>
+    <string name="mode_applied">Perfil de energia: %1$s</string>
+    <string name="log_mode_applied">Perfil de energia aplicado: %1$s (scan=%2$ds, transcodes=%3$d)</string>
+    <string name="log_thermal_pause">Proteção térmica ativada: reduzindo tarefas em segundo plano</string>
+    <string name="log_thermal_resume">Temperatura normalizada: restaurando perfil de energia</string>
+    <string name="log_locks_acquired">Bloqueios CPU/Wi-Fi ativados (%1$d sessão(ões) ativa(s))</string>
+    <string name="log_locks_released">Bloqueios CPU/Wi-Fi liberados (servidor ocioso)</string>
+
     <!-- Serviço e notificação -->
     <string name="running_at">Rodando em %1$s</string>
     <string name="channel_name">Rustyfin Media Server</string>

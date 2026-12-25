@@ -125,6 +125,7 @@ class MainActivity : TelaServidor() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        RustyfinService.salvarModo(this, RustyfinService.lerModoSalvo(this))
         abaAtual = savedInstanceState?.getInt(CHAVE_ABA, R.id.nav_home) ?: R.id.nav_home
 
         val cabecalho = montarCabecalho()
@@ -151,6 +152,7 @@ class MainActivity : TelaServidor() {
         )
         abaConfiguracoes = AbaConfiguracoes(
             tela = this,
+            aoSelecionarModo = ::selecionarModoEnergia,
             aoSalvarConfig = ::salvarConfiguracoes,
             aoAbrirAdmin = ::abrirAdmin
         )
@@ -374,6 +376,26 @@ class MainActivity : TelaServidor() {
             } catch (_: Exception) {
             }
         }
+    }
+
+    private fun selecionarModoEnergia(modo: ModoEnergia) {
+        RustyfinService.salvarModo(this, modo)
+        if (RustyfinService.estado != RustyfinService.Estado.PARADO) {
+            val intent = Intent(this, RustyfinService::class.java).apply {
+                action = RustyfinService.ACTION_APLICAR_MODO
+                putExtra(RustyfinService.EXTRA_MODO, modo.id)
+            }
+            startService(intent)
+        }
+        val nome = getString(
+            when (modo) {
+                ModoEnergia.ECONOMICO -> R.string.mode_eco
+                ModoEnergia.EQUILIBRADO -> R.string.mode_balanced
+                ModoEnergia.DESEMPENHO -> R.string.mode_performance
+            }
+        )
+        toast(getString(R.string.mode_applied, nome))
+        refreshUi()
     }
 
     private fun salvarConfiguracoes(payload: JSONObject) {

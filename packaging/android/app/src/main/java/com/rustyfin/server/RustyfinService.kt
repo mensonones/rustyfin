@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -36,16 +37,31 @@ class RustyfinService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var ambiente: AmbienteServidor? = null
 
+    private val monitorEnergia = object : Runnable {
+        override fun run() {
+            if (estado == Estado.ATIVO) {
+                Thread { avaliarEnergiaELocks() }.start()
+                principal.postDelayed(this, INTERVALO_ENERGIA_MS)
+            }
+        }
+    }
+
     companion object {
         const val ACTION_START = "com.rustyfin.server.START"
         const val ACTION_STOP = "com.rustyfin.server.STOP"
         const val ACTION_RESTART = "com.rustyfin.server.RESTART"
+        const val ACTION_APLICAR_MODO = "com.rustyfin.server.APLICAR_MODO"
+        const val EXTRA_MODO = "modo_energia"
         const val CHANNEL_ID = "rustyfin_server_channel"
         const val NOTIFICATION_ID = 8097
         const val PORTA = 8097
         const val PREFS_NAME = "rustyfin_prefs"
         const val KEY_MEDIA_DIRS = "media_dirs"
+        const val KEY_MODO_ENERGIA = "modo_energia"
         const val DEFAULT_MEDIA_DIRS = "/sdcard/Movies,/sdcard/Download"
+        private const val INTERVALO_ENERGIA_MS = 30_000L
+        // Timeout de segurança recomendado pelo Android para nunca vazar WakeLock indefinidamente.
+        private const val WAKELOCK_TIMEOUT_MS = 15 * 60 * 1000L
 
         @Volatile
         var estado: Estado = Estado.PARADO
@@ -78,9 +94,38 @@ class RustyfinService : Service() {
         var superaquecido: Boolean = false
             private set
 
+        @Volatile
+        var modoEnergia: ModoEnergia = ModoEnergia.EQUILIBRADO
+            private set
+
+        @Volatile
+        var pausaTermicaAtiva: Boolean = false
+            private set
+
+        @Volatile
+        var locksAtivos: Boolean = false
+            private set
+
+        @Volatile
+        var sessoesRecentes: Int = 0
+            private set
+
         var onStateChanged: (() -> Unit)? = null
 
         fun getLogs(): String = RegistroServidor.ler()
+
+        fun lerModoSalvo(contexto: Context): ModoEnergia {
+            val prefs = contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return ModoEnergia.deId(prefs.getString(KEY_MODO_ENERGIA, ModoEnergia.EQUILIBRADO.id))
+        }
+
+        fun salvarModo(contexto: Context, modo: ModoEnergia) {
+            modoEnergia = modo
+            contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_MODO_ENERGIA, modo.id)
+                .apply()
+        }
 
         fun detectLanIp(): String {
             return try {
@@ -102,6 +147,7 @@ class RustyfinService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        modoEnergia = lerModoSalvo(this)
         val ipInicial = detectLanIp()
         currentIp = ipInicial
         currentUrl = "http://$ipInicial:$PORTA"
@@ -112,7 +158,11 @@ class RustyfinService : Service() {
                 nivelBateria = nivel
                 temperatura = temp
                 carregando = plugado
+                val mudouQuente = superaquecido != quente
                 superaquecido = quente
+                if (mudouQuente && estado == Estado.ATIVO) {
+                    Thread { avaliarEnergiaELocks() }.start()
+                }
                 notificarEstado()
             }
         ).also { it.iniciar() }
@@ -123,6 +173,18 @@ class RustyfinService : Service() {
             ACTION_STOP -> {
                 pararServidor(encerrarServico = true)
                 return START_NOT_STICKY
+            }
+            ACTION_APLICAR_MODO -> {
+                val novo = ModoEnergia.deId(intent.getStringExtra(EXTRA_MODO))
+                salvarModo(this, novo)
+                if (estado == Estado.ATIVO) {
+                    Thread {
+                        aplicarConfiguracaoNoServidor(novo, forcarTermico = superaquecido)
+                        avaliarEnergiaELocks()
+                    }.start()
+                }
+                notificarEstado()
+                return if (estado == Estado.PARADO) START_NOT_STICKY else START_STICKY
             }
             ACTION_RESTART -> {
                 val ip = currentIp.ifBlank { detectLanIp() }
@@ -156,9 +218,15 @@ class RustyfinService : Service() {
         currentUrl = novaUrl
         registrarLog(getString(R.string.log_ip_changed, novaUrl))
         if (estado == Estado.ATIVO) {
-            atualizarNotificacao(getString(R.string.running_at, novaUrl))
+            atualizarNotificacao(textoNotificacaoAtiva())
         }
         notificarEstado()
+    }
+
+    private fun textoNotificacaoAtiva(): String = if (pausaTermicaAtiva) {
+        "${getString(R.string.running_at, currentUrl)} • ${getString(R.string.thermal_paused)}"
+    } else {
+        getString(R.string.running_at, currentUrl)
     }
 
     private fun registrarLog(mensagem: String) {
@@ -195,7 +263,8 @@ class RustyfinService : Service() {
             estado = Estado.INICIANDO
         }
         notificarEstado()
-        acquireLocks()
+        // Durante a inicialização, mantém locks temporariamente para garantir subida rápida.
+        acquireLocks(registrar = false)
 
         val binary = File(applicationInfo.nativeLibraryDir, "librustyfin.so")
         if (!binary.exists()) {
@@ -207,6 +276,7 @@ class RustyfinService : Service() {
         val dataDir = File(filesDir, "data").apply { mkdirs() }
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val mediaDirs = prefs.getString(KEY_MEDIA_DIRS, DEFAULT_MEDIA_DIRS) ?: DEFAULT_MEDIA_DIRS
+        val modo = modoEnergia
 
         Thread {
             var proc: Process? = null
@@ -243,7 +313,8 @@ class RustyfinService : Service() {
                 env["RUSTYFIN_HOST"] = "0.0.0.0"
                 env["RUSTYFIN_PORT"] = PORTA.toString()
                 env["RUSTYFIN_TRICKPLAY"] = "0"
-                env["RUSTYFIN_MAX_TRANSCODES"] = "1"
+                env["RUSTYFIN_MAX_TRANSCODES"] = modo.maxTranscodes.toString()
+                env["RUSTYFIN_SCAN_INTERVAL_SECS"] = modo.scanIntervalSecs.toString()
                 env["RUSTYFIN_PUBLIC_URL"] = "http://$ip:$PORTA"
                 env["LD_LIBRARY_PATH"] = applicationInfo.nativeLibraryDir
                 if (ffmpegBin.exists()) {
@@ -323,7 +394,11 @@ class RustyfinService : Service() {
                 }
                 if (ativou) {
                     registrarLog(getString(R.string.log_ready, currentUrl))
-                    atualizarNotificacao(getString(R.string.running_at, currentUrl))
+                    aplicarConfiguracaoNoServidor(modoEnergia, forcarTermico = superaquecido)
+                    avaliarEnergiaELocks()
+                    atualizarNotificacao(textoNotificacaoAtiva())
+                    principal.removeCallbacks(monitorEnergia)
+                    principal.postDelayed(monitorEnergia, INTERVALO_ENERGIA_MS)
                     notificarEstado()
                 }
                 return
@@ -334,6 +409,78 @@ class RustyfinService : Service() {
                 return
             }
         }
+    }
+
+    /** Aplica limites do perfil ativo (ou pausa térmica) diretamente na API local sem reiniciar o servidor. */
+    private fun aplicarConfiguracaoNoServidor(modo: ModoEnergia, forcarTermico: Boolean) {
+        val scanSecs = if (forcarTermico) 0L else modo.scanIntervalSecs
+        val maxTx = if (forcarTermico) 1 else modo.maxTranscodes
+        try {
+            PainelLocal.salvarConfiguracoes(
+                JSONObject()
+                    .put("scanIntervalSecs", scanSecs)
+                    .put("maxTranscodes", maxTx)
+            )
+            if (!forcarTermico) {
+                registrarLog(getString(R.string.log_mode_applied, modo.id, scanSecs, maxTx))
+            }
+        } catch (_: Exception) {
+            // Se o painel exigir login ou ainda estiver ocupado, tenta novamente no próximo ciclo.
+        }
+    }
+
+    /** Avalia proteção térmica e gerencia WakeLock/WifiLock sob demanda conforme o modo de energia. */
+    private fun avaliarEnergiaELocks() {
+        if (estado != Estado.ATIVO) return
+
+        // 1. Proteção térmica automática
+        val quenteAgora = superaquecido
+        if (quenteAgora && !pausaTermicaAtiva) {
+            pausaTermicaAtiva = true
+            registrarLog(getString(R.string.log_thermal_pause))
+            aplicarConfiguracaoNoServidor(modoEnergia, forcarTermico = true)
+            atualizarNotificacao(textoNotificacaoAtiva())
+        } else if (!quenteAgora && pausaTermicaAtiva) {
+            pausaTermicaAtiva = false
+            registrarLog(getString(R.string.log_thermal_resume))
+            aplicarConfiguracaoNoServidor(modoEnergia, forcarTermico = false)
+            atualizarNotificacao(textoNotificacaoAtiva())
+        }
+
+        // 2. Perfil efetivo (Desempenho fora do carregador com bateria < 20% recua para Equilibrado)
+        val modoEfetivo = if (
+            modoEnergia == ModoEnergia.DESEMPENHO &&
+            !carregando &&
+            nivelBateria in 0..19
+        ) {
+            ModoEnergia.EQUILIBRADO
+        } else {
+            modoEnergia
+        }
+
+        // 3. Contagem de sessões ativas recentes
+        val agoraSegs = System.currentTimeMillis() / 1000L
+        val janela = if (pausaTermicaAtiva) 120L else modoEfetivo.janelaInatividadeSegs
+        val recentes = try {
+            PainelLocal.sessoes().count { it.lastUsed > 0L && (agoraSegs - it.lastUsed) <= janela }
+        } catch (_: Exception) {
+            sessoesRecentes
+        }
+        sessoesRecentes = recentes
+
+        // 4. Gestão inteligente de WakeLock e WifiLock
+        val manterLocks = when {
+            pausaTermicaAtiva -> recentes > 0
+            modoEfetivo.locksSempreAtivos -> true
+            else -> recentes > 0
+        }
+
+        if (manterLocks) {
+            acquireLocks(registrar = !locksAtivos)
+        } else {
+            releaseLocks(registrar = locksAtivos)
+        }
+        notificarEstado()
     }
 
     private fun geracaoAtiva(minhaGeracao: Long): Boolean = synchronized(cicloLock) {
@@ -350,7 +497,10 @@ class RustyfinService : Service() {
             }
         }
         if (mudou) {
-            releaseLocks()
+            principal.removeCallbacks(monitorEnergia)
+            pausaTermicaAtiva = false
+            sessoesRecentes = 0
+            releaseLocks(registrar = false)
             notificarEstado()
             if (encerrarServico) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -360,6 +510,7 @@ class RustyfinService : Service() {
     }
 
     private fun pararSincrono() {
+        principal.removeCallbacks(monitorEnergia)
         val proc: Process?
         synchronized(cicloLock) {
             geracao++
@@ -377,11 +528,14 @@ class RustyfinService : Service() {
         synchronized(cicloLock) {
             estado = Estado.PARADO
         }
-        releaseLocks()
+        pausaTermicaAtiva = false
+        sessoesRecentes = 0
+        releaseLocks(registrar = false)
         notificarEstado()
     }
 
     private fun pararServidor(encerrarServico: Boolean) {
+        principal.removeCallbacks(monitorEnergia)
         val proc: Process?
         val tinhaAtividade: Boolean
         synchronized(cicloLock) {
@@ -407,7 +561,9 @@ class RustyfinService : Service() {
                     estado = Estado.PARADO
                 }
             }
-            releaseLocks()
+            pausaTermicaAtiva = false
+            sessoesRecentes = 0
+            releaseLocks(registrar = false)
             notificarEstado()
             if (encerrarServico) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -428,15 +584,15 @@ class RustyfinService : Service() {
         }
     }
 
-    private fun acquireLocks() {
-        if (wakeLock?.isHeld != true) {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+    @Synchronized
+    private fun acquireLocks(registrar: Boolean) {
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (wakeLock == null) {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Rustyfin::ServerWakeLock")
-                .apply {
-                    setReferenceCounted(false)
-                    acquire()
-                }
+                .apply { setReferenceCounted(false) }
         }
+        // Renova o timeout de segurança para seguir as boas práticas do Android.
+        wakeLock?.acquire(WAKELOCK_TIMEOUT_MS)
 
         if (wifiLock?.isHeld != true) {
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -451,9 +607,15 @@ class RustyfinService : Service() {
                 acquire()
             }
         }
+        val jaEstava = locksAtivos
+        locksAtivos = true
+        if (registrar && !jaEstava) {
+            registrarLog(getString(R.string.log_locks_acquired, sessoesRecentes))
+        }
     }
 
-    private fun releaseLocks() {
+    @Synchronized
+    private fun releaseLocks(registrar: Boolean) {
         try {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         } catch (_: Exception) {}
@@ -462,6 +624,11 @@ class RustyfinService : Service() {
         } catch (_: Exception) {}
         wakeLock = null
         wifiLock = null
+        val estavaAtivo = locksAtivos
+        locksAtivos = false
+        if (registrar && estavaAtivo) {
+            registrarLog(getString(R.string.log_locks_released))
+        }
     }
 
     private fun createNotificationChannel() {
@@ -501,6 +668,7 @@ class RustyfinService : Service() {
     }
 
     override fun onDestroy() {
+        principal.removeCallbacks(monitorEnergia)
         ambiente?.encerrar()
         ambiente = null
         val proc = synchronized(cicloLock) {
@@ -511,7 +679,9 @@ class RustyfinService : Service() {
         if (proc != null) {
             Thread { encerrarProcesso(proc) }.start()
         }
-        releaseLocks()
+        pausaTermicaAtiva = false
+        sessoesRecentes = 0
+        releaseLocks(registrar = false)
         notificarEstado()
         super.onDestroy()
     }

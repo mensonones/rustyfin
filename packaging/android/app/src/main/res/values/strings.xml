@@ -107,6 +107,25 @@
     <string name="enabled">On</string>
     <string name="disabled">Off</string>
 
+    <!-- Energia e desempenho (0.43.0) -->
+    <string name="power_profile_title">Battery &amp; performance</string>
+    <string name="mode_eco">Eco</string>
+    <string name="mode_balanced">Balanced</string>
+    <string name="mode_performance">Performance</string>
+    <string name="mode_eco_desc">Minimal background activity, on-demand CPU/Wi-Fi locks, favors Direct Play.</string>
+    <string name="mode_balanced_desc">15 min background scan, 1 transcode limit, on-demand CPU/Wi-Fi locks.</string>
+    <string name="mode_performance_desc">For plugged-in devices: 5 min scan, up to 2 transcodes, locks kept active.</string>
+    <string name="locks_active">CPU/Wi-Fi locks: Active</string>
+    <string name="locks_idle">CPU/Wi-Fi locks: Idle (power saving)</string>
+    <string name="thermal_normal">Thermal protection: Normal</string>
+    <string name="thermal_paused">Thermal pause active (heavy tasks throttled)</string>
+    <string name="mode_applied">Power profile: %1$s</string>
+    <string name="log_mode_applied">Power profile applied: %1$s (scan=%2$ds, transcodes=%3$d)</string>
+    <string name="log_thermal_pause">Thermal protection triggered: throttling background tasks</string>
+    <string name="log_thermal_resume">Temperature normalized: restoring power profile</string>
+    <string name="log_locks_acquired">CPU/Wi-Fi locks acquired (%1$d active session(s))</string>
+    <string name="log_locks_released">CPU/Wi-Fi locks released (server idle)</string>
+
     <!-- Serviço e notificação -->
     <string name="running_at">Running at %1$s</string>
     <string name="channel_name">Rustyfin Media Server</string>

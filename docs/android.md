@@ -15,7 +15,7 @@ Para rodar com desempenho nativo e sem ser encerrado pelo gerenciamento de energ
    - Empacotar o executável Rust como `app/src/main/jniLibs/arm64-v8a/librustyfin.so` com `packaging.jniLibs.useLegacyPackaging = true` e `android:extractNativeLibs="true"` faz o sistema extrair o binário para `applicationInfo.nativeLibraryDir` com permissão de execução.
 2. **Foreground Service (`mediaPlayback`), estados, rede e logs**:
    - O `RustyfinService` usa `foregroundServiceType="mediaPlayback"` (que não sofre o limite de 6 horas imposto ao tipo `dataSync` no Android 15/16).
-   - Mantém `PowerManager.PARTIAL_WAKE_LOCK` e `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` para evitar queda de rede/CPU com a tela desligada.
+   - Gerencia `PowerManager.PARTIAL_WAKE_LOCK` (sempre com timeout de segurança de 15 min) e `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` sob demanda conforme o perfil de energia (**Econômico**, **Equilibrado** ou **Desempenho**), liberando os bloqueios quando o servidor está ocioso e ativando pausa térmica automática em caso de superaquecimento (`>= 45 °C` ou `THERMAL_STATUS_SEVERE`).
    - Controla explicitamente os estados (`PARADO`, `INICIANDO`, `ATIVO`, `PARANDO`): só marca como **ATIVO** após resposta HTTP 200 em `/System/Ping` e permite parar/cancelar com segurança durante a inicialização.
    - Monitora mudanças de rede Wi-Fi/Ethernet (`AmbienteServidor` com `ConnectivityManager.NetworkCallback`) para atualizar automaticamente o endereço exibido e a notificação sem precisar reiniciar o app.
    - Rotaciona o arquivo de log em disco (`RegistroServidor`: `rustyfin.log` → `rustyfin.log.1`, limite de 512 KB) e mantém as últimas 120 linhas em memória.
@@ -34,7 +34,7 @@ Para rodar com desempenho nativo e sem ser encerrado pelo gerenciamento de energ
   rustup target add aarch64-linux-android
   ```
 - **Android SDK** (`platforms/android-36` ou superior) e **Android NDK** (testado com NDK `27.1.12297006`).
-- **Java 17 ou 21** e **Gradle 8.11.1** (ou wrapper).
+- **Java 17 ou 21** e **Gradle 8.14.9** (ou wrapper).
 - **ADB** conectado ao aparelho (`adb devices -l`).
 
 ---

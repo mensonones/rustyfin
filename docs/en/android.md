@@ -19,8 +19,7 @@ To run with native performance and without being killed by Android 15/16 power m
 2. **Foreground Service (`mediaPlayback`), states, network and logs**:
    - `RustyfinService` uses `foregroundServiceType="mediaPlayback"` (which is not subject to the 6-hour limit imposed on
      the `dataSync` type on Android 15/16).
-   - It holds `PowerManager.PARTIAL_WAKE_LOCK` and `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` to avoid losing network/CPU
-     with the screen off.
+   - Manages `PowerManager.PARTIAL_WAKE_LOCK` (always with a 15-minute safety timeout) and `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` on demand according to the selected power profile (**Eco**, **Balanced**, or **Performance**), releasing locks when idle and triggering automatic thermal throttling on overheating (`>= 45 °C` or `THERMAL_STATUS_SEVERE`).
    - It explicitly tracks service states (`PARADO`, `INICIANDO`, `ATIVO`, `PARANDO`): it only marks the server as
      **RUNNING** after an HTTP 200 response from `/System/Ping`, and safely supports stopping/canceling during startup.
    - It watches Wi-Fi/Ethernet network changes (`AmbienteServidor` with `ConnectivityManager.NetworkCallback`) to update
@@ -50,7 +49,7 @@ To run with native performance and without being killed by Android 15/16 power m
   rustup target add aarch64-linux-android
   ```
 - **Android SDK** (`platforms/android-36` or newer) and **Android NDK** (tested with NDK `27.1.12297006`).
-- **Java 17 or 21** and **Gradle 8.11.1** (or the wrapper).
+- **Java 17 or 21** and **Gradle 8.14.9** (or the wrapper).
 - **ADB** connected to the device (`adb devices -l`).
 
 ---
