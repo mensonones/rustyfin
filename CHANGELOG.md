@@ -3,6 +3,11 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.45.1] - 2026-12-25
+
+### Adicionado
+- **Android — ícones oficiais do Rustyfin:** adicionado ícone adaptativo do lançador (`mipmap-anydpi-v26` com camada `monochrome` para Themed Icons do Android 13+ e mipmaps `mdpi`–`xxxhdpi`) e ícone monocromático de notificação (`ic_stat_rustyfin`) com destaque laranja `#F97316`.
+
 ## [0.45.0] - 2026-12-25
 
 ### Adicionado
