@@ -1,14 +1,13 @@
 package com.rustyfin.server
 
 import android.Manifest
-import android.animation.LayoutTransition
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -17,30 +16,32 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
-import android.provider.Settings
-import android.text.TextUtils
-import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.navigation.NavigationBarView
+import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : TelaServidor() {
 
-    private lateinit var urlText: TextView
-    private lateinit var libsList: LinearLayout
-    private lateinit var toggleButton: TextView
-    private lateinit var adminButton: TextView
-    private lateinit var permButton: TextView
+    private lateinit var abaInicio: AbaInicio
+    private lateinit var abaBibliotecas: AbaBibliotecas
+    private lateinit var abaSessoes: AbaSessoes
+    private lateinit var abaConfiguracoes: AbaConfiguracoes
+    private lateinit var scrollConteudo: ScrollView
+    private lateinit var barraNavegacao: BottomNavigationView
+
+    private var abaAtual: Int = R.id.nav_home
 
     /** Pedido pendente ao abrir o seletor de pastas do Android. */
     private data class PedidoPasta(val biblioteca: Biblioteca, val substituir: Boolean)
@@ -52,10 +53,16 @@ class MainActivity : TelaServidor() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val buscando = AtomicBoolean(false)
+
+    @Volatile private var ultimoStatus: StatusServidor? = null
     @Volatile private var ultimasBibliotecas: List<Biblioteca>? = null
-    private val atualizarBibliotecas = object : Runnable {
+    @Volatile private var ultimasSessoes: List<SessaoCliente>? = null
+    @Volatile private var ultimaConfig: ConfigServidor? = null
+    @Volatile private var ultimosUsuarios: List<UsuarioResumo>? = null
+
+    private val atualizarDados = object : Runnable {
         override fun run() {
-            fetchLibrariesFromServer()
+            carregarDadosAbaAtiva()
             handler.postDelayed(this, INTERVALO_MS)
         }
     }
@@ -67,6 +74,7 @@ class MainActivity : TelaServidor() {
 
     private companion object {
         const val INTERVALO_MS = 5_000L
+        const val CHAVE_ABA = "aba_atual"
     }
 
     /** Sem nenhuma biblioteca no servidor: as duas que o app oferece criar. */
@@ -114,88 +122,106 @@ class MainActivity : TelaServidor() {
         }
     }
 
-    private fun aplicarPasta(alvo: Biblioteca, path: String, substituir: Boolean) {
-        executorPainel.execute {
-            try {
-                PainelLocal.salvar(alvo, path, substituir)
-                runOnUiThread {
-                    toast(getString(R.string.library_path_set, alvo.nome, path))
-                    ultimasBibliotecas = null
-                    fetchLibrariesFromServer()
-                }
-            } catch (e: PainelLocal.Falha) {
-                runOnUiThread {
-                    if (e.codigo == 409) {
-                        toast(getString(R.string.library_conflict, alvo.nome))
-                    } else {
-                        toast(getString(R.string.library_update_failed, alvo.nome))
-                    }
-                    ultimasBibliotecas = null
-                    fetchLibrariesFromServer()
-                }
-            } catch (_: Exception) {
-                runOnUiThread {
-                    toast(getString(R.string.library_update_failed, alvo.nome))
-                }
-            }
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.TRANSPARENT
-
-        val conteudo = pagina().apply {
-            layoutTransition = LayoutTransition()
-        }
+        abaAtual = savedInstanceState?.getInt(CHAVE_ABA, R.id.nav_home) ?: R.id.nav_home
 
         val cabecalho = montarCabecalho()
-        val cartaoServidor = montarCartaoServidor()
 
-        permButton = botao(getString(R.string.allow_file_access), Estilo.AVISO) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-                startActivity(intent)
+        abaInicio = AbaInicio(
+            tela = this,
+            aoAlternarServidor = ::alternarServidor,
+            aoAbrirAdmin = ::abrirAdmin
+        )
+        abaBibliotecas = AbaBibliotecas(
+            tela = this,
+            aoEscolherPasta = { lib, substituir ->
+                pedidoPendente = PedidoPasta(lib, substituir)
+                pickFolderLauncher.launch(null)
+            },
+            aoRemoverPasta = ::removerPasta,
+            aoCriarBiblioteca = ::criarBiblioteca,
+            aoVarrerAgora = ::varrerAgora
+        )
+        abaSessoes = AbaSessoes(
+            tela = this,
+            aoRevogarSessao = ::revogarSessao,
+            aoRevogarTodas = ::revogarTodasSessoes
+        )
+        abaConfiguracoes = AbaConfiguracoes(
+            tela = this,
+            aoSalvarConfig = ::salvarConfiguracoes,
+            aoAbrirAdmin = ::abrirAdmin
+        )
+
+        val containerAbas = FrameLayout(this).apply {
+            addView(abaInicio.root)
+            addView(abaBibliotecas.root)
+            addView(abaSessoes.root)
+            addView(abaConfiguracoes.root)
+        }
+
+        scrollConteudo = ScrollView(this).apply {
+            isFillViewport = true
+            addView(containerAbas)
+        }
+
+        barraNavegacao = BottomNavigationView(this).apply {
+            inflateMenu(R.menu.bottom_nav)
+            labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
+            setBackgroundColor(Color.parseColor(SUPERFICIE))
+            val estados = arrayOf(
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf(-android.R.attr.state_checked)
+            )
+            val cores = intArrayOf(Color.parseColor(LARANJA), Color.parseColor(TEXTO_SUAVE))
+            itemIconTintList = ColorStateList(estados, cores)
+            itemTextColor = ColorStateList(estados, cores)
+            itemActiveIndicatorColor = ColorStateList.valueOf(Color.parseColor("#2A1A10"))
+            setOnItemSelectedListener { item ->
+                selecionarAba(item.itemId)
+                true
             }
         }
 
-        val cartaoBibliotecas = montarCartaoBibliotecas()
-        val cartaoLogs = montarCartaoLogs()
-
-        conteudo.bloco(cabecalho)
-        conteudo.bloco(cartaoServidor)
-        conteudo.addView(permButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            bottomMargin = dp(14)
-        })
-        conteudo.bloco(cartaoBibliotecas)
-        conteudo.bloco(cartaoLogs)
-
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor(FUNDO))
-            isFillViewport = true
-            addView(conteudo)
+        val cabecalhoContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(cabecalho)
         }
 
-        ViewCompat.setOnApplyWindowInsetsListener(conteudo) { view, windowInsets ->
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(FUNDO))
+            addView(cabecalhoContainer, LinearLayout.LayoutParams(-1, -2))
+            addView(scrollConteudo, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(barraNavegacao, LinearLayout.LayoutParams(-1, -2))
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
             val insets = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
             )
-            view.setPadding(
+            cabecalhoContainer.setPadding(
                 dp(18) + insets.left,
                 dp(14) + insets.top,
                 dp(18) + insets.right,
-                dp(18) + insets.bottom
+                dp(10)
             )
+            containerAbas.setPadding(
+                dp(18) + insets.left,
+                dp(4),
+                dp(18) + insets.right,
+                dp(18)
+            )
+            barraNavegacao.setPadding(insets.left, 0, insets.right, insets.bottom)
             WindowInsetsCompat.CONSUMED
         }
 
-        setContentView(scroll)
-        animarEntrada(listOf(cabecalho, cartaoServidor, cartaoBibliotecas, cartaoLogs))
+        setContentView(root)
+        barraNavegacao.selectedItemId = abaAtual
+        selecionarAba(abaAtual)
+        animarEntrada(listOf(cabecalho, scrollConteudo))
         requestNotificationPermissionIfNeeded()
 
         if (temAcessoAosArquivos() && RustyfinService.estado == RustyfinService.Estado.PARADO) {
@@ -206,227 +232,229 @@ class MainActivity : TelaServidor() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(CHAVE_ABA, abaAtual)
+    }
+
     override fun onDestroy() {
         executorPainel.shutdownNow()
         super.onDestroy()
     }
 
-    // ---- Cartões específicos da tela
+    private fun selecionarAba(id: Int) {
+        abaAtual = id
+        abaInicio.root.visibility = if (id == R.id.nav_home) View.VISIBLE else View.GONE
+        abaBibliotecas.root.visibility = if (id == R.id.nav_libraries) View.VISIBLE else View.GONE
+        abaSessoes.root.visibility = if (id == R.id.nav_sessions) View.VISIBLE else View.GONE
+        abaConfiguracoes.root.visibility = if (id == R.id.nav_settings) View.VISIBLE else View.GONE
+        scrollConteudo.scrollTo(0, 0)
+        refreshUi()
+        carregarDadosAbaAtiva()
+    }
 
-    private fun montarCartaoServidor(): View {
-        val cartao = cartao(destaque = true)
-        cartao.addView(rotuloPequeno(getString(R.string.address_label)))
-        urlText = TextView(this).apply {
-            textSize = 19f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(TEXTO))
-            setPadding(0, dp(4), 0, dp(14))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setOnClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                copiar(getString(R.string.address_label), text.toString())
-                toast(getString(R.string.url_copied))
+    // ---- Ações de controle
+
+    private fun alternarServidor() {
+        val intent = Intent(this, RustyfinService::class.java)
+        when (RustyfinService.estado) {
+            RustyfinService.Estado.ATIVO, RustyfinService.Estado.INICIANDO -> {
+                intent.action = RustyfinService.ACTION_STOP
+                startService(intent)
             }
-        }
-        cartao.addView(urlText)
-
-        toggleButton = botao(getString(R.string.start_server), Estilo.PRIMARIO) {
-            val intent = Intent(this@MainActivity, RustyfinService::class.java)
-            when (RustyfinService.estado) {
-                RustyfinService.Estado.ATIVO, RustyfinService.Estado.INICIANDO -> {
-                    intent.action = RustyfinService.ACTION_STOP
-                    startService(intent)
-                }
-                RustyfinService.Estado.PARADO -> {
-                    intent.action = RustyfinService.ACTION_START
-                    ContextCompat.startForegroundService(this@MainActivity, intent)
-                }
-                RustyfinService.Estado.PARANDO -> Unit
+            RustyfinService.Estado.PARADO -> {
+                intent.action = RustyfinService.ACTION_START
+                ContextCompat.startForegroundService(this, intent)
             }
-        }
-        adminButton = botao(getString(R.string.open_admin), Estilo.TONAL) {
-            val url = if (RustyfinService.isRunning) {
-                "${RustyfinService.currentUrl}/admin"
-            } else {
-                "${PainelLocal.LOCAL}/admin"
-            }
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        }
-
-        val botoes = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(toggleButton, LinearLayout.LayoutParams(0, dp(48), 1.2f).apply {
-                marginEnd = dp(10)
-            })
-            addView(adminButton, LinearLayout.LayoutParams(0, dp(48), 1f))
-        }
-        cartao.addView(botoes)
-        return cartao
-    }
-
-    private fun montarCartaoBibliotecas(): View {
-        val cartao = cartao()
-        val topo = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(12))
-        }
-        topo.addView(
-            tituloDeCartao(getString(R.string.libraries_title)),
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        topo.addView(rotuloPequeno(getString(R.string.libraries_hint)))
-        cartao.addView(topo)
-
-        libsList = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutTransition = LayoutTransition().apply {
-                enableTransitionType(LayoutTransition.CHANGING)
-            }
-        }
-        cartao.addView(libsList)
-        mostrarAviso(getString(R.string.loading))
-        return cartao
-    }
-
-    // ---- Bibliotecas
-
-    private fun mostrarAviso(texto: String) {
-        libsList.removeAllViews()
-        libsList.addView(TextView(this).apply {
-            text = texto
-            textSize = 12f
-            setTextColor(Color.parseColor(TEXTO_SUAVE))
-            setPadding(dp(2), dp(4), 0, dp(4))
-        })
-    }
-
-    private fun rotuloDoTipo(tipo: String): String = when (tipo) {
-        "movies" -> getString(R.string.type_movies)
-        "tvshows" -> getString(R.string.type_tvshows)
-        "anime" -> getString(R.string.type_anime)
-        else -> tipo
-    }
-
-    private fun mostrarBibliotecas(bibliotecas: List<Biblioteca>) {
-        libsList.removeAllViews()
-        val semPasta = getString(R.string.no_folder)
-        bibliotecas.forEachIndexed { i, b ->
-            val linha = libraryRow(b, semPasta)
-            libsList.addView(
-                linha,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { if (i < bibliotecas.size - 1) bottomMargin = dp(8) }
-            )
+            RustyfinService.Estado.PARANDO -> Unit
         }
     }
 
-    private fun libraryRow(b: Biblioteca, semPasta: String): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = superficie(Color.parseColor(SUPERFICIE_2), dp(16).toFloat(), Color.parseColor(BORDA))
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-        }
-
-        val nomeLinha = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        nomeLinha.addView(TextView(this).apply {
-            text = b.nome
-            textSize = 14f
-            setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
-            setTextColor(Color.parseColor(TEXTO))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        })
-        nomeLinha.addView(
-            TextView(this).apply {
-                text = rotuloDoTipo(b.tipo)
-                textSize = 10f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor(LARANJA))
-                background = superficie(Color.parseColor("#2A1A10"), dp(8).toFloat())
-                setPadding(dp(7), dp(2), dp(7), dp(2))
-            },
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(8) }
-        )
-
-        val pathView = TextView(this).apply {
-            text = if (b.pastas.isEmpty()) semPasta else b.pastas.joinToString("\n")
-            textSize = 11f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(TEXTO_SUAVE))
-            setPadding(0, dp(4), 0, dp(10))
-            maxLines = 4
-            ellipsize = TextUtils.TruncateAt.MIDDLE
-        }
-
-        val acoes = if (b.pastas.isEmpty()) {
-            linha(
-                botao(getString(R.string.choose), Estilo.TONAL, compacto = true) {
-                    pedidoPendente = PedidoPasta(b, substituir = false)
-                    pickFolderLauncher.launch(null)
-                }
-            )
+    private fun abrirAdmin() {
+        val url = if (RustyfinService.isRunning) {
+            "${RustyfinService.currentUrl}/admin"
         } else {
-            linha(
-                botao(getString(R.string.add_folder), Estilo.TONAL, compacto = true) {
-                    pedidoPendente = PedidoPasta(b, substituir = false)
-                    pickFolderLauncher.launch(null)
-                },
-                botao(getString(R.string.replace_folder), Estilo.CONTORNO, compacto = true) {
-                    pedidoPendente = PedidoPasta(b, substituir = true)
-                    pickFolderLauncher.launch(null)
-                }
-            )
+            "${PainelLocal.LOCAL}/admin"
         }
-
-        row.addView(nomeLinha)
-        row.addView(pathView)
-        row.addView(acoes)
-        return row
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 
-    /** Busca as bibliotecas e redesenha a lista só quando algo mudou. Não sobrepõe buscas. */
-    private fun fetchLibrariesFromServer() {
+    private fun aplicarPasta(alvo: Biblioteca, path: String, substituir: Boolean) {
+        executorPainel.execute {
+            try {
+                PainelLocal.salvar(alvo, path, substituir)
+                runOnUiThread {
+                    toast(getString(R.string.library_path_set, alvo.nome, path))
+                    ultimasBibliotecas = null
+                    carregarDadosAbaAtiva()
+                }
+            } catch (e: PainelLocal.Falha) {
+                runOnUiThread {
+                    if (e.codigo == 409) {
+                        toast(getString(R.string.library_conflict, alvo.nome))
+                    } else {
+                        toast(getString(R.string.library_update_failed, alvo.nome))
+                    }
+                    ultimasBibliotecas = null
+                    carregarDadosAbaAtiva()
+                }
+            } catch (_: Exception) {
+                runOnUiThread { toast(getString(R.string.library_update_failed, alvo.nome)) }
+            }
+        }
+    }
+
+    private fun removerPasta(alvo: Biblioteca, caminho: String) {
+        executorPainel.execute {
+            try {
+                PainelLocal.removerPasta(alvo.nome, caminho)
+                runOnUiThread {
+                    toast(getString(R.string.folder_removed))
+                    ultimasBibliotecas = null
+                    carregarDadosAbaAtiva()
+                }
+            } catch (_: Exception) {
+                runOnUiThread { toast(getString(R.string.library_update_failed, alvo.nome)) }
+            }
+        }
+    }
+
+    private fun criarBiblioteca(nome: String, tipo: String) {
+        executorPainel.execute {
+            try {
+                PainelLocal.criarBiblioteca(nome, tipo)
+                runOnUiThread {
+                    toast(getString(R.string.library_created, nome))
+                    ultimasBibliotecas = null
+                    carregarDadosAbaAtiva()
+                }
+            } catch (_: Exception) {
+                runOnUiThread { toast(getString(R.string.library_create_failed)) }
+            }
+        }
+    }
+
+    private fun varrerAgora() {
+        executorPainel.execute {
+            try {
+                PainelLocal.varrerAgora()
+                runOnUiThread {
+                    toast(getString(R.string.scan_started))
+                    carregarDadosAbaAtiva()
+                }
+            } catch (_: Exception) {
+                runOnUiThread { toast(getString(R.string.library_update_failed, getString(R.string.libraries_title))) }
+            }
+        }
+    }
+
+    private fun revogarSessao(id: Long) {
+        executorPainel.execute {
+            try {
+                PainelLocal.revogarSessao(id)
+                runOnUiThread {
+                    toast(getString(R.string.session_revoked))
+                    ultimasSessoes = null
+                    carregarDadosAbaAtiva()
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun revogarTodasSessoes() {
+        executorPainel.execute {
+            try {
+                PainelLocal.revogarTodasSessoes()
+                runOnUiThread {
+                    toast(getString(R.string.sessions_all_revoked))
+                    ultimasSessoes = null
+                    carregarDadosAbaAtiva()
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun salvarConfiguracoes(payload: JSONObject) {
+        executorPainel.execute {
+            try {
+                PainelLocal.salvarConfiguracoes(payload)
+                runOnUiThread {
+                    toast(getString(R.string.settings_saved))
+                    ultimaConfig = null
+                    carregarDadosAbaAtiva()
+                }
+            } catch (_: Exception) {
+                runOnUiThread { toast(getString(R.string.settings_save_failed)) }
+            }
+        }
+    }
+
+    // ---- Carga de dados por aba
+
+    private fun carregarDadosAbaAtiva() {
         when (RustyfinService.estado) {
             RustyfinService.Estado.PARADO, RustyfinService.Estado.PARANDO -> {
-                ultimasBibliotecas = null
-                mostrarAviso(getString(R.string.server_stopped_paren))
+                limparCache()
+                val msg = getString(R.string.server_stopped_paren)
+                abaBibliotecas.mostrarAviso(msg)
+                abaSessoes.mostrarAviso(msg)
+                refreshUi()
                 return
             }
             RustyfinService.Estado.INICIANDO -> {
-                ultimasBibliotecas = null
-                mostrarAviso(getString(R.string.server_starting_paren))
+                limparCache()
+                val msg = getString(R.string.server_starting_paren)
+                abaBibliotecas.mostrarAviso(msg)
+                abaSessoes.mostrarAviso(msg)
+                refreshUi()
                 return
             }
             RustyfinService.Estado.ATIVO -> Unit
         }
 
         if (!buscando.compareAndSet(false, true)) return
+        val aba = abaAtual
         executorPainel.execute {
             try {
-                val bibliotecas = PainelLocal.bibliotecas().ifEmpty { bibliotecasPadrao() }
-                if (bibliotecas != ultimasBibliotecas) {
-                    runOnUiThread {
-                        ultimasBibliotecas = bibliotecas
-                        mostrarBibliotecas(bibliotecas)
+                val status = runCatching { PainelLocal.status() }.getOrNull()
+                if (status != null) ultimoStatus = status
+
+                when (aba) {
+                    R.id.nav_libraries -> {
+                        val libs = PainelLocal.bibliotecas().ifEmpty { bibliotecasPadrao() }
+                        if (libs != ultimasBibliotecas) {
+                            ultimasBibliotecas = libs
+                            runOnUiThread { abaBibliotecas.mostrarBibliotecas(libs) }
+                        }
+                    }
+                    R.id.nav_sessions -> {
+                        val sessoes = PainelLocal.sessoes()
+                        if (sessoes != ultimasSessoes) {
+                            ultimasSessoes = sessoes
+                            runOnUiThread { abaSessoes.mostrarSessoes(sessoes) }
+                        }
+                    }
+                    R.id.nav_settings -> {
+                        ultimaConfig = runCatching { PainelLocal.configuracoes() }.getOrNull()
+                        ultimosUsuarios = runCatching { PainelLocal.usuarios() }.getOrNull()
                     }
                 }
+                runOnUiThread { refreshUi() }
             } catch (_: Exception) {
-                // Servidor pode estar reiniciando ou temporariamente ocupado; tenta no próximo ciclo.
             } finally {
                 buscando.set(false)
             }
         }
+    }
+
+    private fun limparCache() {
+        ultimoStatus = null
+        ultimasBibliotecas = null
+        ultimasSessoes = null
+        ultimaConfig = null
+        ultimosUsuarios = null
     }
 
     private fun treeUriToPath(uri: Uri): String? {
@@ -452,20 +480,20 @@ class MainActivity : TelaServidor() {
                 val agora = RustyfinService.estado
                 refreshUi()
                 if (agora != ultimoEstado) {
-                    ultimasBibliotecas = null
-                    fetchLibrariesFromServer()
+                    limparCache()
+                    carregarDadosAbaAtiva()
                 }
                 ultimoEstado = agora
             }
         }
         refreshUi()
-        handler.removeCallbacks(atualizarBibliotecas)
-        handler.post(atualizarBibliotecas)
+        handler.removeCallbacks(atualizarDados)
+        handler.post(atualizarDados)
     }
 
     override fun onPause() {
         RustyfinService.onStateChanged = null
-        handler.removeCallbacks(atualizarBibliotecas)
+        handler.removeCallbacks(atualizarDados)
         pulso?.cancel()
         pulso = null
         estadoNaTela = null
@@ -478,21 +506,17 @@ class MainActivity : TelaServidor() {
     private fun refreshUi() {
         val estado = RustyfinService.estado
         if (estadoNaTela != estado) {
-            mostrarEstado(estado, animar = estadoNaTela != null)
+            mostrarEstadoCabecalho(estado, animar = estadoNaTela != null)
             estadoNaTela = estado
         }
 
-        val ip = if (estado == RustyfinService.Estado.PARADO) {
-            RustyfinService.detectLanIp()
-        } else {
-            RustyfinService.currentIp
-        }
-        urlText.text = when (estado) {
-            RustyfinService.Estado.ATIVO, RustyfinService.Estado.INICIANDO -> RustyfinService.currentUrl
-            RustyfinService.Estado.PARADO, RustyfinService.Estado.PARANDO ->
-                getString(R.string.url_stopped, ip)
-        }
-        permButton.visibility = if (temAcessoAosArquivos()) View.GONE else View.VISIBLE
+        val ativo = estado == RustyfinService.Estado.ATIVO
+        val status = ultimoStatus
+
+        abaInicio.atualizarEstado(estado, temAcessoAosArquivos(), status)
+        abaBibliotecas.atualizarControles(ativo, status?.scanAtivo == true)
+        abaSessoes.atualizarResumo(status)
+        abaConfiguracoes.atualizar(ativo, ultimaConfig, ultimosUsuarios, status)
 
         val log = RustyfinService.getLogs().ifEmpty { getString(R.string.waiting_startup) }
         if (log != ultimoLog) {
@@ -503,8 +527,8 @@ class MainActivity : TelaServidor() {
         }
     }
 
-    /** Selo de status, botão principal e pulso do ponto, refletindo os 4 estados do serviço. */
-    private fun mostrarEstado(estado: RustyfinService.Estado, animar: Boolean) {
+    /** Selo de status no cabeçalho e pulso do ponto, refletindo os 4 estados do serviço. */
+    private fun mostrarEstadoCabecalho(estado: RustyfinService.Estado, animar: Boolean) {
         val (corHex, fundoHex, rotuloRes, pulsar) = when (estado) {
             RustyfinService.Estado.ATIVO -> Quad(VERDE, "#0F2A1B", R.string.status_running, true)
             RustyfinService.Estado.INICIANDO -> Quad(AMBAR, "#2A1E0A", R.string.status_starting, true)
@@ -543,26 +567,6 @@ class MainActivity : TelaServidor() {
         } else {
             null
         }
-
-        when (estado) {
-            RustyfinService.Estado.PARADO -> {
-                toggleButton.text = getString(R.string.start_server)
-                aplicarEstilo(toggleButton, Estilo.PRIMARIO)
-                toggleButton.habilitar(true)
-            }
-            RustyfinService.Estado.INICIANDO, RustyfinService.Estado.ATIVO -> {
-                toggleButton.text = getString(R.string.stop_server)
-                aplicarEstilo(toggleButton, Estilo.PRIMARIO, corPrimaria = Color.parseColor("#B91C1C"))
-                toggleButton.habilitar(true)
-            }
-            RustyfinService.Estado.PARANDO -> {
-                toggleButton.text = getString(R.string.stopping_server)
-                aplicarEstilo(toggleButton, Estilo.TONAL)
-                toggleButton.habilitar(false)
-            }
-        }
-
-        adminButton.habilitar(estado == RustyfinService.Estado.ATIVO)
     }
 
     private data class Quad(val cor: String, val fundo: String, val rotulo: Int, val pulsar: Boolean)

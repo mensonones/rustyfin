@@ -128,11 +128,12 @@ O servidor iniciará automaticamente na porta **`8097`** com as variáveis recom
 > chave diferente a cada release, e o Android recusa atualizar). Desinstalar apaga o banco do app (bibliotecas,
 > usuários e progresso); as pastas de mídia não são tocadas.
 
-Na tela do app:
+Na tela do app (interface Material Design 3 com 4 abas):
 
-- **Endereço do servidor:** atualizado automaticamente ao trocar de Wi-Fi/Ethernet; toque nele para copiar (útil para digitar no app da TV).
-- **Bibliotecas:** todas as do `/admin`, com o tipo e as pastas de cada uma, permitindo **Adicionar** múltiplas pastas ou **Substituir** com confirmação.
-- **Logs do servidor:** rotacionados em disco (até 512 KB); o botão **Copiar últimas 100 linhas** copia o fim do log para colar numa conversa ou num relato de problema.
+- **Início:** controle de iniciar/parar, endereço atualizado automaticamente ao trocar de Wi-Fi/Ethernet (toque para copiar ou use **Compartilhar**), **QR Code** para conectar outros aparelhos, resumo do acervo (filmes, séries, episódios, usuários) e leitura de bateria, temperatura e encoder.
+- **Bibliotecas:** todas as do `/admin`, com botão **Varrer agora**, criação de **Nova biblioteca** e gestão de múltiplas pastas (**Adicionar**, **Substituir** com confirmação e **Remover**).
+- **Sessões:** dispositivos conectados, resumo de transcodificações e opção para **Encerrar** individualmente ou todas as sessões.
+- **Configurações:** edição direta de nome do servidor, intervalo de varredura e limite de transcodificações; status de TMDB e OpenSubtitles; lista de usuários; diagnóstico de rede e **Logs do servidor** rotacionados em disco (até 512 KB) com **Copiar últimas 100 linhas**.
 
 ---
 

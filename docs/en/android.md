@@ -154,11 +154,12 @@ The server starts automatically on port **`8097`** with the variables recommende
 > in each release, and Android refuses to update). Uninstalling erases the app's database (libraries, users and
 > progress); media folders are not touched.
 
-On the app screen:
+On the app screen (Material Design 3 interface with 4 tabs):
 
-- **Server address:** updates automatically when switching Wi-Fi/Ethernet; tap it to copy it (handy for typing into the TV app).
-- **Libraries:** every library in `/admin`, with each one's type and folders, supporting **Add folder** for multiple folders or **Replace** with confirmation.
-- **Server logs:** rotated on disk (up to 512 KB); the **Copy last 100 lines** button copies the end of the log to paste into a chat or a bug report.
+- **Home:** start/stop controls, server address updated automatically when switching Wi-Fi/Ethernet (tap to copy or use **Share**), **QR Code** to connect other devices, library overview (movies, shows, episodes, users), and battery/temperature/encoder status.
+- **Libraries:** every library in `/admin`, with **Scan now**, **New library** creation, and multi-folder management (**Add folder**, **Replace** with confirmation, and **Remove**).
+- **Sessions:** connected devices, transcoding summary, and **Disconnect** / **Disconnect all** controls.
+- **Settings:** inline editing for server name, scan interval, and max simultaneous transcodes; TMDB and OpenSubtitles status; users list; network diagnostics and disk-rotated **Server logs** (up to 512 KB) with **Copy last 100 lines**.
 
 ---
 

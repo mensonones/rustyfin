@@ -40,6 +40,71 @@
     <string name="logs_copied">Últimas %1$d linhas do log copiadas</string>
     <string name="logs_empty">Ainda não há logs</string>
 
+    <!-- Abas M3 -->
+    <string name="tab_home">Início</string>
+    <string name="tab_libraries">Bibliotecas</string>
+    <string name="tab_sessions">Sessões</string>
+    <string name="tab_settings">Configurações</string>
+
+    <!-- Início -->
+    <string name="share_address">Compartilhar</string>
+    <string name="qr_hint">Aponte a câmera para conectar outro aparelho</string>
+    <string name="overview_title">Resumo</string>
+    <string name="stat_movies">Filmes</string>
+    <string name="stat_shows">Séries</string>
+    <string name="stat_episodes">Episódios</string>
+    <string name="stat_users">Usuários</string>
+    <string name="device_status_format">Bateria: %1$s • Temp: %2$s • Encoder: %3$s</string>
+    <string name="battery_charging">carregando</string>
+    <string name="thermal_warning">Temperatura elevada detectada</string>
+
+    <!-- Bibliotecas -->
+    <string name="scan_now">Varrer agora</string>
+    <string name="scan_started">Varredura iniciada</string>
+    <string name="scan_running">Varrendo…</string>
+    <string name="new_library">Nova biblioteca</string>
+    <string name="library_name_hint">Nome da biblioteca</string>
+    <string name="library_created">Biblioteca "%1$s" criada</string>
+    <string name="library_create_failed">Não foi possível criar a biblioteca</string>
+    <string name="remove_folder">Remover</string>
+    <string name="confirm_remove_folder_title">Remover pasta?</string>
+    <string name="confirm_remove_folder_message">Remover "%1$s" de "%2$s"?</string>
+    <string name="folder_removed">Pasta removida</string>
+
+    <!-- Sessões -->
+    <string name="sessions_title">Dispositivos conectados</string>
+    <string name="sessions_empty">Nenhuma sessão ativa</string>
+    <string name="revoke_session">Encerrar</string>
+    <string name="revoke_all_sessions">Encerrar todas</string>
+    <string name="confirm_revoke_all_title">Encerrar todas as sessões?</string>
+    <string name="confirm_revoke_all_message">Todos os dispositivos conectados serão desconectados.</string>
+    <string name="session_revoked">Sessão encerrada</string>
+    <string name="sessions_all_revoked">Todas as sessões foram encerradas</string>
+    <string name="last_used_label">Último uso: %1$s</string>
+    <string name="transcode_summary">Transcodificação: %1$s (limite: %2$d)</string>
+
+    <!-- Configurações -->
+    <string name="settings_server_title">Servidor e desempenho</string>
+    <string name="server_name_label">Nome do servidor</string>
+    <string name="scan_interval_label">Intervalo da varredura (segundos)</string>
+    <string name="max_transcodes_label">Máximo de transcodificações simultâneas</string>
+    <string name="save_settings">Salvar</string>
+    <string name="settings_saved">Configurações salvas</string>
+    <string name="settings_save_failed">Não foi possível salvar</string>
+    <string name="settings_metadata_title">Metadados e legendas</string>
+    <string name="tmdb_status_label">TMDB: %1$s (%2$s)</string>
+    <string name="opensubtitles_status_label">OpenSubtitles: %1$s</string>
+    <string name="configured">Configurado</string>
+    <string name="not_configured">Não configurado</string>
+    <string name="users_title">Usuários</string>
+    <string name="user_admin_badge">ADMIN</string>
+    <string name="user_password_badge">SENHA</string>
+    <string name="manage_in_admin">Gerenciar no /admin</string>
+    <string name="diagnostics_title">Rede e diagnóstico</string>
+    <string name="diagnostics_summary">Endereço: %1$s • Descoberta UDP: %2$s • FFmpeg: %3$s</string>
+    <string name="enabled">Ativo</string>
+    <string name="disabled">Desativado</string>
+
     <!-- Serviço e notificação -->
     <string name="running_at">Rodando em %1$s</string>
     <string name="channel_name">Rustyfin Media Server</string>

@@ -29,7 +29,7 @@ abstract class TelaServidor : AppCompatActivity() {
     protected lateinit var logText: TextView
     protected lateinit var logScroll: ScrollView
 
-    protected companion object {
+    internal companion object {
         const val LINHAS_PARA_COPIAR = 100
         // Paleta escura do app.
         const val FUNDO = "#0A0C10"
@@ -46,21 +46,21 @@ abstract class TelaServidor : AppCompatActivity() {
     }
 
 
-    protected fun pagina() = LinearLayout(this).apply {
+    internal fun pagina() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
     }
 
-    protected fun LinearLayout.bloco(view: View) {
+    internal fun LinearLayout.bloco(view: View) {
         addView(view, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
     }
 
-    protected fun texto(conteudo: String = "") = rotuloPequeno(conteudo).apply {
+    internal fun texto(conteudo: String = "") = rotuloPequeno(conteudo).apply {
         textSize = 14f
         setLineSpacing(0f, 1.12f)
         setPadding(0, dp(6), 0, dp(6))
     }
 
-    protected fun linha(vararg vistas: View) = LinearLayout(this).apply {
+    internal fun linha(vararg vistas: View) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         vistas.forEachIndexed { i, vista ->
             addView(vista, LinearLayout.LayoutParams(0, -2, 1f).apply {
@@ -69,7 +69,7 @@ abstract class TelaServidor : AppCompatActivity() {
         }
     }
 
-    protected fun confirmar(titulo: Int, mensagem: String, acao: Int, executar: () -> Unit) {
+    internal fun confirmar(titulo: Int, mensagem: String, acao: Int, executar: () -> Unit) {
         MaterialAlertDialogBuilder(this)
             .setTitle(titulo)
             .setMessage(mensagem)
@@ -78,7 +78,7 @@ abstract class TelaServidor : AppCompatActivity() {
             .show()
     }
 
-    protected fun View.habilitar(ativo: Boolean) {
+    internal fun View.habilitar(ativo: Boolean) {
         isEnabled = ativo
         alpha = if (ativo) 1f else 0.45f
     }
@@ -126,7 +126,7 @@ abstract class TelaServidor : AppCompatActivity() {
         return linha
     }
 
-    protected fun montarCartaoLogs(): View {
+    internal fun montarCartaoLogs(): View {
         val cartao = cartao()
         val topo = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -166,11 +166,11 @@ abstract class TelaServidor : AppCompatActivity() {
 
     // ---- Componentes visuais
 
-    protected enum class Estilo { PRIMARIO, TONAL, CONTORNO, AVISO }
+    internal enum class Estilo { PRIMARIO, TONAL, CONTORNO, AVISO }
 
-    protected fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    internal fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-    protected fun superficie(cor: Int, raio: Float, borda: Int? = null): GradientDrawable =
+    internal fun superficie(cor: Int, raio: Float, borda: Int? = null): GradientDrawable =
         GradientDrawable().apply {
             setColor(cor)
             cornerRadius = raio
@@ -178,12 +178,12 @@ abstract class TelaServidor : AppCompatActivity() {
         }
 
     /** Fundo com o efeito de toque (ripple) do sistema, recortado pelos cantos arredondados. */
-    protected fun comToque(fundo: Drawable, raio: Float): RippleDrawable {
+    internal fun comToque(fundo: Drawable, raio: Float): RippleDrawable {
         val mascara = superficie(Color.WHITE, raio)
         return RippleDrawable(ColorStateList.valueOf(Color.argb(56, 255, 255, 255)), fundo, mascara)
     }
 
-    protected fun cartao(destaque: Boolean = false): LinearLayout = LinearLayout(this).apply {
+    internal fun cartao(destaque: Boolean = false): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(16), dp(18), dp(16))
         val raio = dp(22).toFloat()
@@ -201,14 +201,14 @@ abstract class TelaServidor : AppCompatActivity() {
         elevation = dp(2).toFloat()
     }
 
-    protected fun tituloDeCartao(texto: String): TextView = TextView(this).apply {
+    internal fun tituloDeCartao(texto: String): TextView = TextView(this).apply {
         text = texto
         textSize = 15f
         setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
         setTextColor(Color.parseColor(TEXTO))
     }
 
-    protected fun rotuloPequeno(texto: String): TextView = TextView(this).apply {
+    internal fun rotuloPequeno(texto: String): TextView = TextView(this).apply {
         text = texto
         textSize = 11f
         letterSpacing = 0.03f
@@ -216,7 +216,7 @@ abstract class TelaServidor : AppCompatActivity() {
     }
 
     /** Botão leve (sem o estilo do tema), com ripple, leve encolhida ao tocar e vibração curta. */
-    protected fun botao(
+    internal fun botao(
         texto: String,
         estilo: Estilo,
         compacto: Boolean = false,
@@ -249,7 +249,7 @@ abstract class TelaServidor : AppCompatActivity() {
         }
     }
 
-    protected fun aplicarEstilo(view: TextView, estilo: Estilo, corPrimaria: Int? = null) {
+    internal fun aplicarEstilo(view: TextView, estilo: Estilo, corPrimaria: Int? = null) {
         val raio = dp(14).toFloat()
         val fundo: Drawable = when (estilo) {
             Estilo.PRIMARIO -> if (corPrimaria != null) {
@@ -289,11 +289,11 @@ abstract class TelaServidor : AppCompatActivity() {
         }
     }
 
-    protected fun toast(texto: String) {
+    internal fun toast(texto: String) {
         Toast.makeText(this, texto, Toast.LENGTH_SHORT).show()
     }
 
-    protected fun copiar(rotulo: String, texto: String) {
+    internal fun copiar(rotulo: String, texto: String) {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(rotulo, texto))
     }

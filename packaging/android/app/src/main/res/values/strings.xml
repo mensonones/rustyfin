@@ -42,6 +42,71 @@
     <string name="logs_copied">Last %1$d log lines copied</string>
     <string name="logs_empty">No logs yet</string>
 
+    <!-- Abas M3 -->
+    <string name="tab_home">Home</string>
+    <string name="tab_libraries">Libraries</string>
+    <string name="tab_sessions">Sessions</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Início -->
+    <string name="share_address">Share</string>
+    <string name="qr_hint">Scan to connect another device</string>
+    <string name="overview_title">Overview</string>
+    <string name="stat_movies">Movies</string>
+    <string name="stat_shows">Shows</string>
+    <string name="stat_episodes">Episodes</string>
+    <string name="stat_users">Users</string>
+    <string name="device_status_format">Battery: %1$s • Temp: %2$s • Encoder: %3$s</string>
+    <string name="battery_charging">charging</string>
+    <string name="thermal_warning">High temperature detected</string>
+
+    <!-- Bibliotecas -->
+    <string name="scan_now">Scan now</string>
+    <string name="scan_started">Library scan started</string>
+    <string name="scan_running">Scanning…</string>
+    <string name="new_library">New library</string>
+    <string name="library_name_hint">Library name</string>
+    <string name="library_created">Library "%1$s" created</string>
+    <string name="library_create_failed">Could not create library</string>
+    <string name="remove_folder">Remove</string>
+    <string name="confirm_remove_folder_title">Remove folder?</string>
+    <string name="confirm_remove_folder_message">Remove "%1$s" from "%2$s"?</string>
+    <string name="folder_removed">Folder removed</string>
+
+    <!-- Sessões -->
+    <string name="sessions_title">Connected devices</string>
+    <string name="sessions_empty">No active sessions</string>
+    <string name="revoke_session">Disconnect</string>
+    <string name="revoke_all_sessions">Disconnect all</string>
+    <string name="confirm_revoke_all_title">Disconnect all devices?</string>
+    <string name="confirm_revoke_all_message">All active client sessions will be signed out.</string>
+    <string name="session_revoked">Session disconnected</string>
+    <string name="sessions_all_revoked">All sessions disconnected</string>
+    <string name="last_used_label">Last active: %1$s</string>
+    <string name="transcode_summary">Transcoding: %1$s (limit: %2$d)</string>
+
+    <!-- Configurações -->
+    <string name="settings_server_title">Server &amp; performance</string>
+    <string name="server_name_label">Server name</string>
+    <string name="scan_interval_label">Scan interval (seconds)</string>
+    <string name="max_transcodes_label">Max simultaneous transcodes</string>
+    <string name="save_settings">Save</string>
+    <string name="settings_saved">Settings saved</string>
+    <string name="settings_save_failed">Could not save settings</string>
+    <string name="settings_metadata_title">Metadata &amp; subtitles</string>
+    <string name="tmdb_status_label">TMDB: %1$s (%2$s)</string>
+    <string name="opensubtitles_status_label">OpenSubtitles: %1$s</string>
+    <string name="configured">Configured</string>
+    <string name="not_configured">Not configured</string>
+    <string name="users_title">Users</string>
+    <string name="user_admin_badge">ADMIN</string>
+    <string name="user_password_badge">PASSWORD</string>
+    <string name="manage_in_admin">Manage in /admin</string>
+    <string name="diagnostics_title">Network &amp; diagnostics</string>
+    <string name="diagnostics_summary">Address: %1$s • UDP discovery: %2$s • FFmpeg: %3$s</string>
+    <string name="enabled">On</string>
+    <string name="disabled">Off</string>
+
     <!-- Serviço e notificação -->
     <string name="running_at">Running at %1$s</string>
     <string name="channel_name">Rustyfin Media Server</string>
