@@ -1,8 +1,8 @@
 name: Release
 
 # Disparado manualmente (Actions → Release → Run workflow).
-# Sempre usa a última tag `vX.Y.Z` do repositório (ou a tag informada no campo opcional) e aborta sem gerar nada caso
-# a release correspondente já exista no GitHub.
+# Sempre usa a última tag `vX.Y.Z` do repositório (ou a tag informada no campo opcional), permite escolher quais
+# plataformas compilar e aborta sem gerar nada caso a release correspondente já exista no GitHub.
 on:
   workflow_dispatch:
     inputs:
@@ -10,6 +10,30 @@ on:
         description: "Tag vX.Y.Z opcional (vazio = última tag v*)"
         required: false
         default: ""
+      android_arm64:
+        description: "Android (arm64 APK)"
+        type: boolean
+        default: true
+      linux_x86_64:
+        description: "Linux (x86_64)"
+        type: boolean
+        default: true
+      linux_aarch64:
+        description: "Linux (aarch64)"
+        type: boolean
+        default: true
+      windows_x86_64:
+        description: "Windows (x86_64 + Setup)"
+        type: boolean
+        default: true
+      macos_arm64:
+        description: "macOS (arm64)"
+        type: boolean
+        default: true
+      macos_x86_64:
+        description: "macOS (x86_64)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -25,6 +49,9 @@ jobs:
     outputs:
       rodar: ${{ steps.decide.outputs.rodar }}
       tag: ${{ steps.decide.outputs.tag }}
+      rodar_build: ${{ steps.decide.outputs.rodar_build }}
+      rodar_android: ${{ steps.decide.outputs.rodar_android }}
+      plataformas: ${{ steps.decide.outputs.plataformas }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,6 +62,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag }}
+          IN_ANDROID: ${{ inputs.android_arm64 }}
+          IN_LINUX_X64: ${{ inputs.linux_x86_64 }}
+          IN_LINUX_ARM64: ${{ inputs.linux_aarch64 }}
+          IN_WINDOWS: ${{ inputs.windows_x86_64 }}
+          IN_MACOS_ARM64: ${{ inputs.macos_arm64 }}
+          IN_MACOS_X64: ${{ inputs.macos_x86_64 }}
         run: |
           if [ -n "$INPUT_TAG" ]; then
             TAG="$INPUT_TAG"
@@ -50,19 +83,48 @@ jobs:
             fi
           fi
 
+          PLATAFORMAS="$(jq -nc \
+            --argjson linux_x64 "$IN_LINUX_X64" \
+            --argjson linux_arm64 "$IN_LINUX_ARM64" \
+            --argjson macos_arm64 "$IN_MACOS_ARM64" \
+            --argjson macos_x64 "$IN_MACOS_X64" \
+            --argjson windows "$IN_WINDOWS" '
+            [
+              if $linux_x64 then { nome: "linux-x86_64", os: "ubuntu-latest", target: "x86_64-unknown-linux-gnu", exe: "rustyfin", formato: "tar.gz" } else empty end,
+              if $linux_arm64 then { nome: "linux-aarch64", os: "ubuntu-24.04-arm", target: "aarch64-unknown-linux-gnu", exe: "rustyfin", formato: "tar.gz" } else empty end,
+              if $macos_arm64 then { nome: "macos-arm64", os: "macos-latest", target: "aarch64-apple-darwin", exe: "rustyfin", formato: "tar.gz" } else empty end,
+              if $macos_x64 then { nome: "macos-x86_64", os: "macos-latest", target: "x86_64-apple-darwin", exe: "rustyfin", formato: "tar.gz" } else empty end,
+              if $windows then { nome: "windows-x86_64", os: "windows-latest", target: "x86_64-pc-windows-msvc", exe: "rustyfin.exe", formato: "zip" } else empty end
+            ]')"
+
+          QTD_DESKTOP="$(printf '%s' "$PLATAFORMAS" | jq 'length')"
+          if [ "$QTD_DESKTOP" -eq 0 ] && [ "$IN_ANDROID" != "true" ]; then
+            echo "::error::Selecione pelo menos uma plataforma alvo."
+            exit 1
+          fi
+
+          if [ "$QTD_DESKTOP" -gt 0 ]; then
+            RODAR_BUILD="true"
+          else
+            RODAR_BUILD="false"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "rodar_build=$RODAR_BUILD" >> "$GITHUB_OUTPUT"
+          echo "rodar_android=$IN_ANDROID" >> "$GITHUB_OUTPUT"
+          echo "plataformas=$PLATAFORMAS" >> "$GITHUB_OUTPUT"
+
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "::notice::A release $TAG já existe no GitHub; nenhuma nova release será gerada."
             echo "rodar=false" >> "$GITHUB_OUTPUT"
-            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           else
-            echo "Preparando release para a tag $TAG."
+            echo "Preparando release para a tag $TAG (desktop=$QTD_DESKTOP, android=$IN_ANDROID)."
             echo "rodar=true" >> "$GITHUB_OUTPUT"
-            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           fi
 
   build:
     needs: verificar
-    if: needs.verificar.outputs.rodar == 'true'
+    if: needs.verificar.outputs.rodar == 'true' && needs.verificar.outputs.rodar_build == 'true'
     name: ${{ matrix.nome }}
     runs-on: ${{ matrix.os }}
     env:
@@ -70,12 +132,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { nome: linux-x86_64, os: ubuntu-latest, target: x86_64-unknown-linux-gnu, exe: rustyfin, formato: tar.gz }
-          - { nome: linux-aarch64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, exe: rustyfin, formato: tar.gz }
-          - { nome: macos-arm64, os: macos-latest, target: aarch64-apple-darwin, exe: rustyfin, formato: tar.gz }
-          - { nome: macos-x86_64, os: macos-latest, target: x86_64-apple-darwin, exe: rustyfin, formato: tar.gz }
-          - { nome: windows-x86_64, os: windows-latest, target: x86_64-pc-windows-msvc, exe: rustyfin.exe, formato: zip }
+        include: ${{ fromJson(needs.verificar.outputs.plataformas) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -145,7 +202,7 @@ jobs:
 
   android:
     needs: verificar
-    if: needs.verificar.outputs.rodar == 'true'
+    if: needs.verificar.outputs.rodar == 'true' && needs.verificar.outputs.rodar_android == 'true'
     name: android-arm64
     runs-on: ubuntu-latest
     env:
@@ -182,7 +239,7 @@ jobs:
           curl -fsSL -o "$JNI/libffprobe.so" "https://raw.githubusercontent.com/hzw1199/Android-FFmpeg-Prebuilt/main/ffmpeg-9.0/bin/ffprobe"
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: 8.11.1
+          gradle-version: 8.14.9
       # Sem a chave fixa, cada execução assinaria o APK com uma chave de debug nova, e o Android recusaria
       # atualizar a instalação anterior. Por isso a release falha sem os secrets.
       - name: Prepara a chave de assinatura do APK
@@ -218,7 +275,11 @@ jobs:
 
   publicar:
     needs: [verificar, build, android]
-    if: needs.verificar.outputs.rodar == 'true'
+    if: >-
+      always() &&
+      needs.verificar.outputs.rodar == 'true' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped') &&
+      (needs.android.result == 'success' || needs.android.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write

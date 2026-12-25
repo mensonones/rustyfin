@@ -106,10 +106,10 @@ migration tool. Derived values (such as TMDB data for old items) are filled in t
 - The version commit uses `chore(release): prepara a versão X.Y.Z`.
 - **Publishing a release:** after pushing the tag (`git push origin vX.Y.Z`), trigger
   [`release.yml`](../../.github/workflows/release.yml) manually under **Actions → Release → Run workflow**. It
-  automatically picks the latest `v*` tag (or an optional tag input), skips cleanly if a release for that tag already
-  exists, builds packages for Windows, Linux (x86_64 and aarch64), macOS (arm64 and x86_64), and Android (arm64) with
-  `.sha256` checksums, and creates the GitHub release with the notes from the matching CHANGELOG section. Check the
-  `[X.Y.Z]` section before pushing the tag.
+  automatically picks the latest `v*` tag (or an optional tag input), lets you select which target platforms to build
+  (Android, Linux, Windows, and macOS), skips cleanly if a release for that tag already exists, and creates the GitHub
+  release with `.sha256` checksums and the notes from the matching CHANGELOG section. Check the `[X.Y.Z]` section
+  before pushing the tag.
 
 ## Project images
 
