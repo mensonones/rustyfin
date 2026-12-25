@@ -89,6 +89,13 @@ RUSTYFIN_OPENSUBTITLES_PASSWORD=senha
   [Corrigir uma faixa SRT](#corrigir-uma-faixa-srt).
 - **Privacidade:** só os IDs do TMDB, a temporada, o episódio e o hash do arquivo são enviados.
 
+### Busca manual pelos apps
+
+Com a mesma chave, administradores podem procurar e escolher a legenda no próprio app (no Moonfin, **Legendas →
+Download**), em qualquer idioma. Cada escolha vira uma faixa externa a mais, guardada em `cache/legendas/manuais/`:
+nada é alterado nas pastas de mídia. Sem resultado pelo ID do TMDB e pelo hash, o título é procurado pelo nome. A busca
+envia o idioma e os mesmos dados do download automático; nesse segundo caso, também o nome do título.
+
 ### Corrigir uma faixa SRT
 
 Em **Diagnóstico → Ajustar legenda SRT**, busque o título e selecione uma faixa SRT externa ou

@@ -4,6 +4,7 @@ pub mod avatars;
 pub mod colecoes;
 pub mod compat;
 mod acervo_admin;
+mod busca_legendas;
 mod preparos;
 mod quick_connect;
 mod segmentos;
@@ -91,6 +92,12 @@ pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::
         .route("/Items/:id/Images/Primary/:index", get(images::get_primary_image_indexed).with_state(app_state_tuple.clone()))
         .route("/Items/:id/Images/Backdrop", get(images::get_backdrop_image).with_state(app_state_tuple.clone()))
         .route("/Items/:id/Images/Backdrop/:index", get(images::get_backdrop_image_indexed).with_state(app_state_tuple.clone()))
+        .route(
+            "/Items/:id/RemoteSearch/Subtitles/:legenda",
+            get(busca_legendas::buscar)
+                .post(busca_legendas::baixar)
+                .with_state(app_state_tuple.clone()),
+        )
         // 5. Playback Handshake & Scrobbling
         .route("/Items/:id/PlaybackInfo", get(playback::get_playback_info).post(playback::get_playback_info).with_state(app_state_tuple.clone()))
         .route("/Sessions/Capabilities", post(playback::post_capabilities))
@@ -222,7 +229,8 @@ const ROTAS_CANONICAS: &[&str] = &[
     "/Users/:user_id/Items/:id", "/UserItems/Resume", "/Items", "/Items/:id", "/Shows/NextUp",
     "/Shows/:id/Seasons", "/Shows/:id/Episodes", "/Items/:id/Images/Primary",
     "/Items/:id/Images/Primary/:index", "/Items/:id/Images/Backdrop",
-    "/Items/:id/Images/Backdrop/:index", "/Items/:id/PlaybackInfo", "/Sessions/Capabilities",
+    "/Items/:id/Images/Backdrop/:index", "/Items/:id/RemoteSearch/Subtitles/:legenda",
+    "/Items/:id/PlaybackInfo", "/Sessions/Capabilities",
     "/Sessions/Capabilities/Full", "/Sessions/Playing", "/Sessions/Playing/Ping",
     "/Sessions/Playing/Progress", "/Sessions/Playing/Stopped", "/QuickConnect/Enabled",
     "/QuickConnect/Initiate", "/QuickConnect/Connect", "/QuickConnect/Authorize",

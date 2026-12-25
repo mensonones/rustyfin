@@ -95,6 +95,8 @@ na biblioteca de filmes. A capa e o fundo são os da coleção no TMDB ou, sem e
 | `GET /Videos/{id}/master.m3u8`, `main.m3u8`, `low.m3u8` | HLS. As URLs geradas pelas playlists incluem `api_key` |
 | `GET /Videos/{id}/hls/{chave}/{arquivo}` | Segmentos e arquivo de inicialização. Exigem token e acesso à biblioteca do vídeo |
 | `GET /Videos/{id}/{fonte}/Subtitles/{n}/[{ticks}/]Stream.{srt\|vtt\|ass}` | Legendas de texto extraídas |
+| `GET /Items/{id}/RemoteSearch/Subtitles/{idioma}` | Busca manual no OpenSubtitles (`por`, `eng`, `jpn`...; `pob` só o Brasil). `IsPerfectMatch=true` devolve só as que batem com o arquivo. Só administradores; sem chave responde `400` |
+| `POST /Items/{id}/RemoteSearch/Subtitles/{legenda}` | Baixa o resultado escolhido (o `Id` da busca) como mais uma faixa externa do título. Responde `204`, ou `429` com a cota esgotada |
 | `POST /Sessions/Playing`, `.../Progress`, `.../Stopped`, `.../Ping` | Progresso e fim da reprodução |
 | `POST/DELETE /UserPlayedItems/{id}`, `/Users/{id}/PlayedItems/{id}` | Assistido |
 | `POST/DELETE /UserFavoriteItems/{id}`, `/Users/{id}/FavoriteItems/{id}` | Favorito |

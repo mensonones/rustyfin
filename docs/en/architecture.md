@@ -82,6 +82,7 @@ normalized name (and year, when there is one).
 | `resized/` | Images resized on demand |
 | `tmdb/` | Images downloaded from TMDB (including people's pictures) |
 | `subs/` | Extracted subtitles |
+| `legendas/` | OpenSubtitles subtitles: those picked in the apps (`manuais/`) and automatic ones for read-only folders |
 | `avatars/` | Users' profile pictures |
 | `transcodes/` | HLS sessions (deleted at startup and when idle) |
 

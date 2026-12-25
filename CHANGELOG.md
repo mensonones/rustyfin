@@ -3,6 +3,11 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.47.0] - 2026-12-25
+
+### Adicionado
+- **Busca manual de legendas pelos apps** (`/Items/{id}/RemoteSearch/Subtitles`), em qualquer idioma, com a chave do OpenSubtitles já configurada no painel. Corrige o aviso "No subtitle provider is set up on the server" do Moonfin. Cada legenda escolhida vira uma faixa externa a mais, guardada no cache; nada é alterado nas pastas de mídia. Só para administradores.
+
 ## [0.46.0] - 2026-12-25
 
 ### Adicionado

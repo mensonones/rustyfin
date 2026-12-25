@@ -93,7 +93,7 @@ This setting only changes the version reported to clients. The panel shows the i
 | `RUSTYFIN_TMDB_IMAGE_BASE` | `https://image.tmdb.org/t/p` | Image address |
 | `RUSTYFIN_ANILIST` | on | `0` turns off fetching anime metadata from AniList (only Anime libraries use it; see [anime](anime.md)) |
 | `RUSTYFIN_ANILIST_URL` | `https://graphql.anilist.co` | AniList API address (useful in tests) |
-| `RUSTYFIN_OPENSUBTITLES_API_KEY` | — | Turns on downloading Brazilian Portuguese subtitles from OpenSubtitles (see [playback](playback.md#pt-br-subtitles-from-opensubtitles)). The value saved in the panel takes priority |
+| `RUSTYFIN_OPENSUBTITLES_API_KEY` | — | Turns on the automatic download of Brazilian Portuguese subtitles and the manual search from the apps, via OpenSubtitles (see [playback](playback.md#pt-br-subtitles-from-opensubtitles)). The value saved in the panel takes priority |
 | `RUSTYFIN_OPENSUBTITLES_USERNAME` / `RUSTYFIN_OPENSUBTITLES_PASSWORD` | — | OpenSubtitles account: uses the account's download quota, larger than the anonymous one. The value saved in the panel takes priority |
 | `RUSTYFIN_OPENSUBTITLES_URL` | `https://api.opensubtitles.com/api/v1` | OpenSubtitles API address (useful in tests) |
 

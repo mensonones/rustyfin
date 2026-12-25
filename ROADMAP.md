@@ -193,7 +193,8 @@ quem só quer assistir. Cada item é uma versão própria, com testes, documenta
 - [ ] Transcodificação por GPU NVIDIA (precisa de hardware para validar).
 - [x] Legendas em português do Brasil baixadas do OpenSubtitles, opcional e desligado por padrão
   (`RUSTYFIN_OPENSUBTITLES_API_KEY`), gravadas como `Filme.pt-BR.srt`.
-- [ ] Outros idiomas e provedores, e busca manual pelos apps (`/Items/{id}/RemoteSearch/Subtitles`).
+- [x] Busca manual pelos apps em qualquer idioma (`/Items/{id}/RemoteSearch/Subtitles`).
+- [ ] Download automático em outros idiomas e outros provedores.
 - [ ] SyncPlay (assistir junto).
 - [ ] Biblioteca de música.
 

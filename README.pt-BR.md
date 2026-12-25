@@ -83,6 +83,8 @@ vale a pena trocar.
 - [Ajuste de legendas SRT](docs/reproducao.md#corrigir-uma-faixa-srt) no painel, com atraso fixo e desvio progressivo por dois pontos.
 - [Legendas pt-BR do OpenSubtitles](docs/reproducao.md#legendas-pt-br-do-opensubtitles) (opcional): baixadas sozinhas para os
   títulos sem legenda e gravadas como `Filme.pt-BR.srt`.
+- [Busca manual de legendas](docs/reproducao.md#busca-manual-pelos-apps) no próprio app (como o Moonfin), em qualquer idioma,
+  com a mesma chave do OpenSubtitles.
 
 **Administração**
 - Painel web em `/admin`, em português e inglês, com tema claro/escuro, paleta de comandos (Ctrl K) e avisos do que precisa de atenção: bibliotecas, usuários e permissões, dispositivos conectados e configurações, sem reiniciar.

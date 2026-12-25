@@ -5,7 +5,11 @@
 pub(super) mod srt;
 
 use crate::{
-    api::{auth::CurrentUser, items::build_streams, shows::normalize_id},
+    api::{
+        auth::CurrentUser,
+        items::{arquivos_externos, build_streams, sql_legendas_manuais},
+        shows::normalize_id,
+    },
     config::AppConfig,
     db::DbPool,
     models::MediaStream, transcode, users,
@@ -111,6 +115,7 @@ pub(super) struct FonteLegenda {
     video_codec: Option<String>,
     audio_codec: Option<String>,
     subtitle_path: Option<String>,
+    legendas_manuais: Option<String>,
     content_sha256: Option<Vec<u8>>,
 }
 
@@ -134,10 +139,12 @@ pub(super) fn srt_aceita(faixa: &MediaStream) -> bool {
 
 impl FonteLegenda {
     pub(super) async fn buscar(pool: &DbPool, id: &str) -> Result<Self, StatusCode> {
-        sqlx::query_as(
-            "SELECT id, path, streams_json, video_codec, audio_codec, subtitle_path, content_sha256 \
-             FROM items WHERE id = ?",
-        )
+        sqlx::query_as(concat!(
+            "SELECT id, path, streams_json, video_codec, audio_codec, subtitle_path, \
+             content_sha256, ",
+            sql_legendas_manuais!("items.id"),
+            " FROM items WHERE id = ?",
+        ))
         .bind(normalize_id(id))
         .fetch_optional(pool)
         .await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -147,15 +154,30 @@ impl FonteLegenda {
     pub(super) fn faixas(&self) -> Vec<MediaStream> {
         build_streams(
             self.streams_json.as_deref(), self.video_codec.as_deref(), self.audio_codec.as_deref(),
-            None, None, self.subtitle_path.as_deref(),
+            None, None, self.subtitle_path.as_deref(), self.legendas_manuais.as_deref(),
         )
     }
 
     async fn arquivo(
         &self, config: &AppConfig, faixa: &MediaStream, ext: &str, fmt: &str,
     ) -> Result<PathBuf, StatusCode> {
+        let externo;
         let (origem, indice) = if faixa.is_external {
-            let path = FsPath::new(self.subtitle_path.as_deref().ok_or(StatusCode::NOT_FOUND)?);
+            // A posição da faixa entre as externas indica o arquivo dela.
+            let posicao = self
+                .faixas()
+                .iter()
+                .filter(|s| s.is_external)
+                .position(|s| s.index == faixa.index)
+                .ok_or(StatusCode::NOT_FOUND)?;
+            externo = arquivos_externos(
+                self.subtitle_path.as_deref(),
+                self.legendas_manuais.as_deref(),
+            )
+            .into_iter()
+            .nth(posicao)
+            .ok_or(StatusCode::NOT_FOUND)?;
+            let path = FsPath::new(&externo);
             let metadata = tokio::fs::symlink_metadata(path)
                 .await.map_err(|_| StatusCode::NOT_FOUND)?;
             if !metadata.is_file() {

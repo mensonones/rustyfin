@@ -20,6 +20,8 @@
 //! - sem resultado, o item é consultado de novo depois de 7 dias; com a cota do dia esgotada (HTTP
 //!   406), a busca para até a virada do dia em UTC, quando o `OpenSubtitles` renova a cota.
 
+pub mod manual;
+
 use crate::{db::DbPool, models::MediaStream, preferencias::mesmo_idioma};
 use serde_json::{Value, json};
 use std::{
@@ -488,6 +490,15 @@ async fn limpar_orfas(pool: &DbPool) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM legendas_ptbr WHERE item_id NOT IN (SELECT id FROM items)")
         .execute(pool)
         .await?;
+    let manuais: Vec<(String,)> = sqlx::query_as(
+        "DELETE FROM legendas_manuais WHERE item_id NOT IN (SELECT id FROM items)
+         RETURNING arquivo",
+    )
+    .fetch_all(pool)
+    .await?;
+    for (arquivo,) in manuais {
+        let _ = tokio::fs::remove_file(arquivo).await;
+    }
     Ok(())
 }
 
@@ -513,6 +524,8 @@ async fn listar_pendentes(pool: &DbPool) -> Result<Vec<Pendente>, sqlx::Error> {
          LEFT JOIN legendas_ptbr l ON l.item_id = i.id
          WHERE i.media_type IN ('Movie', 'Episode') AND i.subtitle_path IS NULL
            AND i.streams_json IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM legendas_manuais m
+                           WHERE m.item_id = i.id AND m.idioma = 'pt-br')
            AND (l.item_id IS NULL
                 OR (l.situacao = 'sem_resultado' AND l.consultado_em < ?)
                 OR (l.situacao = 'erro' AND l.consultado_em < ?))
@@ -527,6 +540,24 @@ async fn listar_pendentes(pool: &DbPool) -> Result<Vec<Pendente>, sqlx::Error> {
         .filter(|p| !tem_portugues_embutido(p.streams_json.as_deref()))
         .take(BUSCAS_POR_CICLO)
         .collect())
+}
+
+/// TMDB, temporada, episódio e hash do arquivo do item.
+async fn alvo_de(p: &Pendente) -> Alvo {
+    let video = PathBuf::from(&p.path);
+    let hash = tokio::task::spawn_blocking(move || hash_do_arquivo(&video))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten();
+    let episodio = p.media_type == "Episode";
+    Alvo {
+        tmdb_filme: (!episodio).then_some(p.tmdb_filme).flatten(),
+        tmdb_serie: episodio.then_some(p.tmdb_serie).flatten(),
+        temporada: p.season_number,
+        episodio: p.episode_number,
+        hash,
+    }
 }
 
 /// Busca e baixa a legenda de um item. `Ok(true)` quando baixou.
@@ -544,23 +575,7 @@ async fn processar(
         anexar(pool, &p.id, &ao_lado, false).await.map_err(banco)?;
         return Ok(false);
     }
-    let hash = {
-        let video = video.clone();
-        tokio::task::spawn_blocking(move || hash_do_arquivo(&video))
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .flatten()
-    };
-    let episodio = p.media_type == "Episode";
-    let alvo = Alvo {
-        tmdb_filme: (!episodio).then_some(p.tmdb_filme).flatten(),
-        tmdb_serie: episodio.then_some(p.tmdb_serie).flatten(),
-        temporada: p.season_number,
-        episodio: p.episode_number,
-        hash,
-    };
-    let Some((parametros, tem_tmdb)) = alvo.parametros() else {
+    let Some((parametros, tem_tmdb)) = alvo_de(p).await.parametros() else {
         registrar(pool, &p.id, "sem_resultado", None)
             .await
             .map_err(banco)?;

@@ -230,6 +230,19 @@ pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send 
     )
     .execute(&pool)
     .await?;
+    // Legendas escolhidas pela busca manual dos apps: cada uma é uma faixa externa a mais.
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS legendas_manuais (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_id TEXT NOT NULL,
+            arquivo_id INTEGER NOT NULL,
+            idioma TEXT NOT NULL,
+            arquivo TEXT NOT NULL,
+            UNIQUE (item_id, arquivo_id)
+        )",
+    )
+    .execute(&pool)
+    .await?;
     // Foto (caminho no TMDB) de cada pessoa do elenco; o ID é o mesmo exposto em `People[].Id`.
     sqlx::query("CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL, image TEXT)")
         .execute(&pool)

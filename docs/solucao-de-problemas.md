@@ -48,6 +48,8 @@ leia com `docker compose logs -f`.
 | O log diz "refazendo em software" | O ffmpeg com GPU falhou numa sessão e o servidor voltou para o processador. O erro do ffmpeg aparece logo acima no log; se for recorrente, defina `RUSTYFIN_VIDEO_ENCODER=libx264` e relate |
 | Capas e fundos quebrados na TV Samsung (Moonfin) | A TV pede as imagens sem token. Confirme que `RUSTYFIN_IMAGENS_ANONIMAS` não está `false` e que o servidor vê a TV como rede local (atrás de proxy ele vê o IP do proxy). Com `RUST_LOG=rustyfin=debug`, o log mostra cada pedido recusado (`401: requisição sem token`) com o caminho e o aparelho |
 | Sem legenda | SRT precisa ter o mesmo nome do vídeo. Legendas de imagem (PGS/DVD) só aparecem queimadas, o que força transcode |
+| Moonfin diz "No subtitle provider is set up on the server" ao buscar legenda | O servidor é anterior à versão 0.47.0: atualize. Depois, a chave do OpenSubtitles precisa estar configurada no painel |
+| A busca de legendas no app falha ou não aparece | É só para administradores e exige a chave do OpenSubtitles. Para anime, marque o idioma em **Subtitle Download Languages** no Moonfin; sem isso ele pode buscar em japonês |
 
 ## Metadados (TMDB)
 

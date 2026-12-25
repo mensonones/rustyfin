@@ -89,6 +89,13 @@ RUSTYFIN_OPENSUBTITLES_PASSWORD=password
   [Fixing an SRT track](#fixing-an-srt-track).
 - **Privacy:** only the TMDB IDs, season, episode and file hash are sent.
 
+### Manual search from the apps
+
+With the same key, administrators can search for and pick a subtitle in the app itself (in Moonfin, **Subtitles →
+Download**), in any language. Each pick becomes one more external track, kept in `cache/legendas/manuais/`: nothing in
+the media folders is changed. With no result by TMDB ID and hash, the title is searched by name. The search sends the
+language and the same data as the automatic download; in that second case, the title name too.
+
 ### Fixing an SRT track
 
 In **Diagnostics → Adjust SRT subtitle**, search for the title and select an external or embedded SRT track. In

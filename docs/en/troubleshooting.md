@@ -49,6 +49,8 @@ Portuguese.
 | The log says it is retrying in software | ffmpeg with the GPU failed in a session and the server fell back to the CPU. ffmpeg's error shows up right above it in the log; if it keeps happening, set `RUSTYFIN_VIDEO_ENCODER=libx264` and report it |
 | Broken covers and backdrops on a Samsung TV (Moonfin) | The TV requests images without a token. Check that `RUSTYFIN_IMAGENS_ANONIMAS` is not `false` and that the server sees the TV as local network (behind a proxy it sees the proxy's IP). With `RUST_LOG=rustyfin=debug`, the log shows every refused request (`401`) with the path and the device |
 | No subtitles | An SRT must have the same name as the video. Image subtitles (PGS/DVD) only show up burned in, which forces a transcode |
+| Moonfin says "No subtitle provider is set up on the server" when searching | The server is older than 0.47.0: update it. Then the OpenSubtitles key must be set in the panel |
+| Subtitle search in the app fails or is not offered | It is for administrators only and needs the OpenSubtitles key. For anime, tick the language in **Subtitle Download Languages** in Moonfin; otherwise it may search in Japanese |
 
 ## Metadata (TMDB)
 

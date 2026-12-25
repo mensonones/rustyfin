@@ -20,7 +20,8 @@ const MAX_BUSCA: usize = 128;
 const SQL_CAPA: &str =
     "(poster_path IS NOT NULL OR tmdb_poster IS NOT NULL OR series_poster_path IS NOT NULL)";
 const SQL_LEGENDA: &str =
-    "(subtitle_path IS NOT NULL OR COALESCE(streams_json, '') LIKE '%\"Type\":\"Subtitle\"%')";
+    "(subtitle_path IS NOT NULL OR COALESCE(streams_json, '') LIKE '%\"Type\":\"Subtitle\"%' \
+     OR EXISTS (SELECT 1 FROM legendas_manuais m WHERE m.item_id = items.id))";
 /// Nome da coleção do filme, só quando ela tem filmes suficientes para aparecer (como nos apps).
 const SQL_COLECAO: &str = "CASE WHEN media_type = 'Movie' THEN (SELECT c.nome FROM colecoes c \
      WHERE c.id = items.colecao_id AND (SELECT COUNT(*) FROM items x \

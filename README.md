@@ -86,6 +86,8 @@ tells you when switching is **not** worth it.
   drift fixed from two points.
 - [pt-BR subtitles from OpenSubtitles](docs/en/playback.md#pt-br-subtitles-from-opensubtitles) (optional): downloaded
   automatically for titles without subtitles and saved as `Movie.pt-BR.srt`.
+- [Manual subtitle search](docs/en/playback.md#manual-search-from-the-apps) from the app itself (such as Moonfin), in any
+  language, with the same OpenSubtitles key.
 
 **Administration**
 - Web panel at `/admin`, in **English and Portuguese**, with light/dark theme, a command palette (Ctrl K) and warnings

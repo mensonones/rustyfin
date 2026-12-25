@@ -79,6 +79,7 @@ UUIDs v5 do nome (e do ano, quando há) normalizado.
 | `resized/` | Imagens redimensionadas sob demanda |
 | `tmdb/` | Imagens baixadas do TMDB (inclui fotos de pessoas) |
 | `subs/` | Legendas extraídas |
+| `legendas/` | Legendas do OpenSubtitles: as escolhidas nos apps (`manuais/`) e as automáticas de pastas só de leitura |
 | `avatars/` | Fotos de perfil dos usuários |
 | `transcodes/` | Sessões HLS (apagadas ao iniciar e quando ociosas) |
 

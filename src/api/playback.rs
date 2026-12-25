@@ -1,7 +1,7 @@
 use crate::{
     api::{
         auth::{CurrentCreds, CurrentUser},
-        items::build_streams,
+        items::{build_streams, sql_legendas_manuais},
         preparos::{self, Preparos},
         reproducao_admin::Perfis,
         shows::normalize_id,
@@ -31,6 +31,7 @@ pub(super) struct FonteReproducao {
     height: Option<i32>,
     streams_json: Option<String>,
     subtitle_path: Option<String>,
+    legendas_manuais: Option<String>,
     series_id: Option<String>,
     /// O título está numa biblioteca de anime.
     anime: bool,
@@ -45,12 +46,13 @@ pub(super) struct Avaliacao {
 
 impl FonteReproducao {
     pub(super) async fn buscar(pool: &DbPool, item_id: &str) -> Result<Self, StatusCode> {
-        sqlx::query_as(
+        sqlx::query_as(concat!(
             "SELECT id, name, container, duration_ticks, size_bytes, video_codec, audio_codec, \
              width, height, streams_json, subtitle_path, series_id, \
-             COALESCE((SELECT l.collection_type = 'anime' FROM libraries l WHERE l.id = items.library_id), 0) AS anime \
-             FROM items WHERE id = ?",
-        )
+             COALESCE((SELECT l.collection_type = 'anime' FROM libraries l WHERE l.id = items.library_id), 0) AS anime, ",
+            sql_legendas_manuais!("items.id"),
+            " FROM items WHERE id = ?",
+        ))
         .bind(normalize_id(item_id))
         .fetch_optional(pool)
         .await
@@ -62,6 +64,7 @@ impl FonteReproducao {
         let mut faixas = build_streams(
             self.streams_json.as_deref(), self.video_codec.as_deref(),
             self.audio_codec.as_deref(), self.width, self.height, self.subtitle_path.as_deref(),
+            self.legendas_manuais.as_deref(),
         );
         crate::api::items::decorate_subtitles(&self.id, &mut faixas);
         faixas

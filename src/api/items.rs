@@ -104,6 +104,7 @@ struct DbItemRow {
     chapters_json: Option<String>,
     trickplay_json: Option<String>,
     subtitle_path: Option<String>,
+    legendas_manuais: Option<String>,
     modified_at: i64,
     poster_path: Option<String>,
     backdrop_path: Option<String>,
@@ -125,7 +126,20 @@ struct DbItemRow {
     is_favorite: Option<bool>,
 }
 
-const SELECT_ITEM: &str = r"
+/// Coluna `legendas_manuais` (JSON) das legendas escolhidas nos apps para o item `$item`.
+macro_rules! sql_legendas_manuais {
+    ($item:literal) => {
+        concat!(
+            "(SELECT json_group_array(json_object('id', m.id, 'idioma', m.idioma, ",
+            "'arquivo', m.arquivo)) FROM legendas_manuais m WHERE m.item_id = ",
+            $item,
+            ") AS legendas_manuais"
+        )
+    };
+}
+pub(super) use sql_legendas_manuais;
+
+const SELECT_ITEM: &str = concat!(r"
     SELECT
         i.id, i.name, i.path, i.media_type, i.container, i.duration_ticks, i.size_bytes,
         i.width, i.height, i.video_codec, i.audio_codec, i.streams_json, i.chapters_json, i.trickplay_json, i.subtitle_path,
@@ -136,10 +150,11 @@ const SELECT_ITEM: &str = r"
         i.series_id, i.season_id, i.library_id,
         i.tmdb_title, i.overview, i.rating, i.genres,
         COALESCE(i.extra, (SELECT s.extra FROM series s WHERE s.id = i.series_id)) AS extra,
-        p.position_ticks, p.is_played, p.play_count, p.is_favorite
+        p.position_ticks, p.is_played, p.play_count, p.is_favorite,
+        ", sql_legendas_manuais!("i.id"), r"
     FROM items i
     LEFT JOIN playback_state p ON i.id = p.item_id AND p.user_id = ?
-";
+");
 
 // O `userId` das rotas é ignorado: vale sempre o usuário do token (cada um vê só o que é seu).
 pub async fn get_user_items(
@@ -650,6 +665,7 @@ pub fn build_streams(
     width: Option<i32>,
     height: Option<i32>,
     sidecar: Option<&str>,
+    manuais: Option<&str>,
 ) -> Vec<MediaStream> {
     let mut streams = embedded_streams(streams_json, video_codec, audio_codec, width, height);
     if let Some(caminho) = sidecar {
@@ -670,7 +686,52 @@ pub fn build_streams(
             });
         }
     }
+    for legenda in legendas_manuais(manuais) {
+        let Some(index) = streams
+            .iter()
+            .map(|s| s.index)
+            .max()
+            .unwrap_or(-1)
+            .checked_add(1)
+        else {
+            break;
+        };
+        let (idioma, titulo) = crate::opensubtitles::manual::idioma_e_titulo(&legenda.idioma);
+        streams.push(MediaStream {
+            display_title: Some(format!("{titulo} - SRT - OpenSubtitles")),
+            title: Some(titulo),
+            language: Some(idioma),
+            is_default: false,
+            is_external: true,
+            ..MediaStream::basic("subrip", "Subtitle", index)
+        });
+    }
     streams
+}
+
+#[derive(serde::Deserialize)]
+struct LegendaManual {
+    id: i64,
+    idioma: String,
+    arquivo: String,
+}
+
+/// A coluna de [`sql_legendas_manuais!`] na ordem em que as legendas foram baixadas.
+fn legendas_manuais(json: Option<&str>) -> Vec<LegendaManual> {
+    let mut lista: Vec<LegendaManual> = json
+        .and_then(|j| serde_json::from_str(j).ok())
+        .unwrap_or_default();
+    lista.sort_by_key(|l| l.id);
+    lista
+}
+
+/// Arquivos das faixas externas, na mesma ordem em que [`build_streams`] as acrescenta.
+pub fn arquivos_externos(sidecar: Option<&str>, manuais: Option<&str>) -> Vec<String> {
+    sidecar
+        .map(str::to_string)
+        .into_iter()
+        .chain(legendas_manuais(manuais).into_iter().map(|l| l.arquivo))
+        .collect()
 }
 
 fn embedded_streams(
@@ -728,6 +789,7 @@ fn map_db_item_to_dto(config: &AppConfig, row: DbItemRow) -> BaseItemDto {
         row.width,
         row.height,
         row.subtitle_path.as_deref(),
+        row.legendas_manuais.as_deref(),
     );
     decorate_subtitles(&row.id, &mut streams);
 
