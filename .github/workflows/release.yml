@@ -1,41 +1,63 @@
 name: Release
 
-# Ao publicar uma tag `vX.Y.Z`, compila o binário para Windows, Linux e macOS (e o APK Android) e anexa os pacotes à
-# versão no GitHub. Duas formas de disparar:
-# - `git push origin vX.Y.Z`: o workflow cria a release;
-# - publicar a release `vX.Y.Z` pelo site do GitHub (com "Create new tag"): o workflow anexa os pacotes a ela.
+# Disparado manualmente (Actions → Release → Run workflow).
+# Sempre usa a última tag `vX.Y.Z` do repositório (ou a tag informada no campo opcional) e aborta sem gerar nada caso
+# a release correspondente já exista no GitHub.
 on:
-  push:
-    tags: ["v*"]
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag vX.Y.Z opcional (vazio = última tag v*)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
-# Uma execução por versão por vez.
+# Uma execução de release por vez.
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-manual
   cancel-in-progress: false
 
 jobs:
-  # Publicar pelo site cria a tag e a release juntas e pode disparar os dois eventos. A execução do `push` cede a vez
-  # quando a release já existe: a do evento `release` faz o trabalho. (A release que o próprio workflow cria não
-  # dispara nada, porque foi feita com o GITHUB_TOKEN.)
   verificar:
     runs-on: ubuntu-latest
     outputs:
       rodar: ${{ steps.decide.outputs.rodar }}
+      tag: ${{ steps.decide.outputs.tag }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
       - id: decide
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "push" ] && gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "A release $GITHUB_REF_NAME já existe (publicada pelo site): o evento release cuida dela."
-            echo "rodar=false" >> "$GITHUB_OUTPUT"
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+            if ! git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+              echo "::error::A tag '$TAG' não existe no repositório."
+              exit 1
+            fi
           else
+            TAG="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+            if [ -z "$TAG" ]; then
+              echo "::error::Nenhuma tag v* encontrada no repositório."
+              exit 1
+            fi
+          fi
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::A release $TAG já existe no GitHub; nenhuma nova release será gerada."
+            echo "rodar=false" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "Preparando release para a tag $TAG."
             echo "rodar=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           fi
 
   build:
@@ -43,6 +65,8 @@ jobs:
     if: needs.verificar.outputs.rodar == 'true'
     name: ${{ matrix.nome }}
     runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ needs.verificar.outputs.tag }}
     strategy:
       fail-fast: false
       matrix:
@@ -55,6 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ needs.verificar.outputs.tag }}
           persist-credentials: false
       - name: Alvo de compilação
         run: rustup target add ${{ matrix.target }}
@@ -72,7 +97,7 @@ jobs:
       - name: Empacota
         shell: bash
         run: |
-          pacote="rustyfin-${GITHUB_REF_NAME}-${{ matrix.nome }}"
+          pacote="rustyfin-${TAG}-${{ matrix.nome }}"
           mkdir "$pacote"
           cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" "$pacote/"
           # No Windows, o ícone da bandeja vai junto com o servidor.
@@ -97,7 +122,7 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          $versao = "${env:GITHUB_REF_NAME}".TrimStart("v")
+          $versao = "${env:TAG}".TrimStart("v")
           $exe = (Resolve-Path "target/${{ matrix.target }}/release/rustyfin.exe").Path
           & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "/DAppVersion=$versao" "/DExePath=$exe" "packaging/windows/rustyfin.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC falhou ($LASTEXITCODE)" }
@@ -123,9 +148,12 @@ jobs:
     if: needs.verificar.outputs.rodar == 'true'
     name: android-arm64
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.verificar.outputs.tag }}
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ needs.verificar.outputs.tag }}
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -175,7 +203,7 @@ jobs:
         run: |
           echo "sdk.dir=$ANDROID_HOME" > packaging/android/local.properties
           gradle -p packaging/android assembleDebug --no-daemon
-          APK="rustyfin-${GITHUB_REF_NAME}-android-arm64.apk"
+          APK="rustyfin-${TAG}-android-arm64.apk"
           cp packaging/android/app/build/outputs/apk/debug/app-debug.apk "$APK"
           # Mostra o certificado no log: o SHA-256 tem que ser o mesmo em todas as versões.
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i "SHA-256"
@@ -189,13 +217,17 @@ jobs:
             ${{ env.APK }}.sha256
 
   publicar:
-    needs: [build, android]
+    needs: [verificar, build, android]
+    if: needs.verificar.outputs.rodar == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.verificar.outputs.tag }}
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ needs.verificar.outputs.tag }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -205,19 +237,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          versao="${GITHUB_REF_NAME#v}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::A release $TAG já existe no GitHub; publicação ignorada."
+            exit 0
+          fi
+          versao="${TAG#v}"
           # Notas: a seção desta versão do CHANGELOG, ou as geradas pelo GitHub se ela não existir.
           awk -v v="$versao" 'index($0, "## [" v "]") == 1 {f=1; next} index($0, "## [") == 1 {f=0} f' CHANGELOG.md > notas.md
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            # Release publicada pelo site: anexa os pacotes (substituindo os de uma execução anterior) e, se ela ficou
-            # sem descrição, usa a do CHANGELOG.
-            gh release upload "$GITHUB_REF_NAME" pacotes/* --clobber --repo "$GITHUB_REPOSITORY"
-            corpo="$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
-            if [ -s notas.md ] && [ -z "$(printf '%s' "$corpo" | tr -d '[:space:]')" ]; then
-              gh release edit "$GITHUB_REF_NAME" --title "Rustyfin $GITHUB_REF_NAME" --notes-file notas.md --repo "$GITHUB_REPOSITORY"
-            fi
-          elif [ -s notas.md ]; then
-            gh release create "$GITHUB_REF_NAME" pacotes/* --title "Rustyfin $GITHUB_REF_NAME" --notes-file notas.md --repo "$GITHUB_REPOSITORY"
+          if [ -s notas.md ]; then
+            gh release create "$TAG" pacotes/* --title "Rustyfin $TAG" --notes-file notas.md --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$GITHUB_REF_NAME" pacotes/* --title "Rustyfin $GITHUB_REF_NAME" --generate-notes --repo "$GITHUB_REPOSITORY"
+            gh release create "$TAG" pacotes/* --title "Rustyfin $TAG" --generate-notes --repo "$GITHUB_REPOSITORY"
           fi
