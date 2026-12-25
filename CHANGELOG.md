@@ -3,6 +3,18 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.43.0] - 2026-12-25
+
+### Adicionado
+- **Android — perfis de bateria e desempenho (`ModoEnergia`):**
+  - **Econômico:** desliga varredura periódica em segundo plano, mantém limite de 1 transcodificação e ativa locks de CPU/Wi-Fi apenas com sessões recentes.
+  - **Equilibrado (padrão):** varredura a cada 15 min, limite de 1 transcodificação e locks sob demanda.
+  - **Desempenho:** destinado ao aparelho no carregador (varredura a cada 5 min, até 2 transcodificações e locks mantidos; recua para Equilibrado fora do carregador com bateria abaixo de 20%).
+- **Android — proteção térmica e gestão inteligente de wakelocks:**
+  - `PARTIAL_WAKE_LOCK` sempre com timeout de segurança de 15 min (seguindo as boas práticas do Android) e liberado automaticamente quando o servidor fica ocioso.
+  - Pausa térmica automática quando a bateria atinge `>= 45 °C` ou `THERMAL_STATUS_SEVERE`, restaurando o perfil selecionado após normalizar.
+- **CI/Release:** seleção individual de plataformas alvo no disparo manual (`workflow_dispatch`) de `release.yml` e atualização do Gradle para `8.14.9`.
+
 ## [0.42.0] - 2026-12-25
 
 ### Adicionado
