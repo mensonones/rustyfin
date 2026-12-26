@@ -7,6 +7,7 @@
 // Primeiro: as macros t!/tf! do i18n valem nos módulos declarados depois dele.
 #[macro_use]
 pub mod i18n;
+pub mod acesso;
 mod linha_do_tempo;
 pub mod anilist;
 pub mod api;

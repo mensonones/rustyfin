@@ -124,9 +124,10 @@ Then:
 
 1. **Show your videos to the container.** It only sees folders mounted as volumes. Create a
    `docker-compose.override.yml` with `- "D:/Videos:/mnt/videos:ro"` under `volumes` (or put the files in `./media`).
-2. Open **http://localhost:8096/admin**, create the libraries and point them at `/mnt/videos`.
-3. In the app, add `http://<pc-ip>:8096` (or use automatic discovery) and sign in as **`Admin`**, without a password on
-   the local network.
+2. Set `RUSTYFIN_ADMIN_PASSWORD` in a `.env` file and run `docker compose up -d`. Open **http://localhost:8096/admin**
+   (any user name, that password), create the libraries and point them at `/mnt/videos`.
+3. In the app, add `http://<pc-ip>:8096` (or use automatic discovery) and sign in as **`Admin`**, with the password you
+   set for it in `/admin` → **Users**.
 
 The full walkthrough, with Windows, firewall, password, TMDB, GPU, updates and backup, is in
 **[Getting started](docs/en/getting-started.md)**.

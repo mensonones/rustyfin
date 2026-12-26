@@ -3,6 +3,9 @@ package com.rustyfin.server
 import android.Manifest
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,6 +18,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.provider.DocumentsContract
 import android.view.View
 import android.widget.FrameLayout
@@ -27,6 +31,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationBarView
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -143,6 +148,7 @@ class MainActivity : TelaServidor() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         RustyfinService.salvarModo(this, RustyfinService.lerModoSalvo(this))
+        PainelLocal.senha = SegredoPainel.obter(this)
         abaAtual = savedInstanceState?.getInt(CHAVE_ABA, R.id.nav_home) ?: R.id.nav_home
 
         val cabecalho = montarCabecalho()
@@ -312,7 +318,28 @@ class MainActivity : TelaServidor() {
         } else {
             "${PainelLocal.LOCAL}/admin"
         }
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        mostrarSenhaDoPainel(Uri.parse(url))
+    }
+
+    /** O navegador pede usuário e senha: mostra a senha deste aparelho antes de abrir o painel. */
+    private fun mostrarSenhaDoPainel(url: Uri) {
+        val senha = SegredoPainel.obter(this)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.panel_password_title)
+            .setMessage(getString(R.string.panel_password_message, senha))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.panel_password_copy) { _, _ ->
+                val clipe = ClipData.newPlainText("Rustyfin", senha)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    clipe.description.extras = PersistableBundle().apply {
+                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(clipe)
+                startActivity(Intent(Intent.ACTION_VIEW, url))
+            }
+            .setPositiveButton(R.string.open_admin) { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, url)) }
+            .show()
     }
 
     private fun abrirJellyfinWeb() {

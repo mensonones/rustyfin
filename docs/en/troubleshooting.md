@@ -23,7 +23,7 @@ Portuguese.
 | "Too many attempts" | Wait 5 minutes. 5 wrong passwords block the address and the user for that long |
 | `Admin` cannot sign in from outside the network | On purpose: accounts without a password only sign in from the local network. Set a password |
 | The app went back to the sign-in screen | The session was ended (panel → Sessions), the password changed or the token expired (`RUSTYFIN_TOKEN_TTL_DAYS`) |
-| I forgot the administrator password | Through the panel, from the local network: if there is no administrator password and no `RUSTYFIN_ADMIN_PASSWORD`, the panel opens without a password and lets you reset it. Otherwise, set `RUSTYFIN_ADMIN_PASSWORD` and restart |
+| I forgot the administrator password | Set `RUSTYFIN_ADMIN_PASSWORD`, restart and reset it in the panel |
 
 ## Library
 

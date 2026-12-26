@@ -87,7 +87,7 @@ async fn corpo(
         None => Body::empty(),
     };
     let mut req = req.body(body).unwrap();
-    let addr: SocketAddr = "192.168.1.50:40000".parse().unwrap();
+    let addr: SocketAddr = "127.0.0.1:40000".parse().unwrap();
     req.extensions_mut().insert(ConnectInfo(addr));
     let res = app.clone().oneshot(req).await.unwrap();
     let status = res.status();
@@ -113,7 +113,7 @@ async fn o_painel_recebe_as_mensagens_no_idioma_que_pediu() {
             req = req.header("X-Rustyfin-Lang", i);
         }
         let mut req = req.body(Body::from("{}")).unwrap();
-        let addr: SocketAddr = "192.168.1.50:40000".parse().unwrap();
+        let addr: SocketAddr = "127.0.0.1:40000".parse().unwrap();
         req.extensions_mut().insert(ConnectInfo(addr));
         let app = s.app.clone();
         async move {
@@ -172,7 +172,7 @@ async fn jellyfin_web_rotas_case_insensitivas_e_stubs_sao_compativeis() {
     let token = login_result["AccessToken"].as_str().unwrap();
 
     let id = login_result["User"]["Id"].as_str().unwrap();
-    let origem = "192.168.1.50:40000";
+    let origem = "127.0.0.1:40000";
     let auth = format!(r#"MediaBrowser Client="Jellyfin Web", Token="{token}""#);
     for rota in [format!("/uSers/{id}?Fields=Id"), format!("/Users/{id}/iTems?Limit=1")] {
         let st = get_de(&s.app, &rota, origem, &[]).await;
@@ -874,9 +874,9 @@ async fn get_de(app: &axum::Router, uri: &str, peer: &str, cabecalhos: &[(&str, 
 #[tokio::test]
 async fn proxy_nao_configurado_nao_abre_o_painel_para_a_internet() {
     let s = server("proxy-aberto").await;
-    // Acesso direto de localhost e da rede local: o painel abre.
+    // Sem senha definida: o painel abre na própria máquina, não em outro aparelho da rede.
     assert_eq!(get_de(&s.app, "/admin/api/status", "127.0.0.1:5000", &[]).await, StatusCode::OK);
-    assert_eq!(get_de(&s.app, "/admin/api/status", "192.168.1.9:5000", &[]).await, StatusCode::OK);
+    assert_eq!(get_de(&s.app, "/admin/api/status", "192.168.1.9:5000", &[]).await, StatusCode::FORBIDDEN);
     // O nginx no mesmo PC encaminha um visitante da internet, e ninguém configurou RUSTYFIN_TRUSTED_PROXIES.
     let de_fora = [("x-forwarded-for", "203.0.113.7")];
     assert_eq!(get_de(&s.app, "/admin/api/status", "127.0.0.1:5000", &de_fora).await, StatusCode::FORBIDDEN);
@@ -888,6 +888,7 @@ async fn proxy_nao_configurado_nao_abre_o_painel_para_a_internet() {
 async fn proxy_confiavel_repassa_o_ip_real_do_cliente() {
     let s = server_com("proxy-confiavel", |c| {
         c.trusted_proxies = rustyfin::proxy::ler_lista("192.168.1.10, 172.16.0.0/12").0;
+        c.admin_password = Some("senha".into());
     })
     .await;
     let proxy = "192.168.1.10:5000";
@@ -896,8 +897,11 @@ async fn proxy_confiavel_repassa_o_ip_real_do_cliente() {
     // Mesmo com um IP "da rede local" forjado à esquerda, vale o que o proxy viu.
     let forjado = [("x-forwarded-for", "192.168.1.1, 203.0.113.7")];
     assert_eq!(get_de(&s.app, "/admin/api/status", proxy, &forjado).await, StatusCode::FORBIDDEN);
-    // Cliente da rede local que passa pelo proxy: o painel abre.
-    assert_eq!(get_de(&s.app, "/admin/api/status", proxy, &[("x-forwarded-for", "192.168.1.77")]).await, StatusCode::OK);
+    // Cliente da rede local que passa pelo proxy: o painel pede a senha e abre com ela.
+    let lan = [("x-forwarded-for", "192.168.1.77")];
+    assert_eq!(get_de(&s.app, "/admin/api/status", proxy, &lan).await, StatusCode::UNAUTHORIZED);
+    let com_senha = [("x-forwarded-for", "192.168.1.77"), ("authorization", "Basic YTpzZW5oYQ==")];
+    assert_eq!(get_de(&s.app, "/admin/api/status", proxy, &com_senha).await, StatusCode::OK);
     // O proxy confiável que não informa o cliente: falha fechada.
     assert_eq!(get_de(&s.app, "/admin/api/status", proxy, &[("x-forwarded-proto", "https")]).await, StatusCode::FORBIDDEN);
     // Quem não está na lista continua sem poder informar nada.
@@ -906,7 +910,8 @@ async fn proxy_confiavel_repassa_o_ip_real_do_cliente() {
         StatusCode::FORBIDDEN
     );
     // Acesso direto (sem proxy) segue funcionando.
-    assert_eq!(get_de(&s.app, "/admin/api/status", "127.0.0.1:5000", &[]).await, StatusCode::OK);
+    let direto = [("authorization", "Basic YTpzZW5oYQ==")];
+    assert_eq!(get_de(&s.app, "/admin/api/status", "127.0.0.1:5000", &direto).await, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -915,10 +920,12 @@ async fn login_sem_senha_so_vale_para_a_rede_local_mesmo_atras_do_proxy() {
         c.trusted_proxies = rustyfin::proxy::ler_lista("192.168.1.10").0;
     })
     .await;
+    let pool = db::init_db(&test_config(&s.dir).database_url).await.unwrap();
+    users::create(&pool, "Sala", None, false).await.unwrap();
     let entrar = |cliente: &'static str| {
         let app = s.app.clone();
         async move {
-            let corpo = json!({ "Username": "Admin", "Pw": "" }).to_string();
+            let corpo = json!({ "Username": "Sala", "Pw": "" }).to_string();
             let mut req = Request::builder()
                 .method(Method::POST)
                 .uri("/Users/AuthenticateByName")
@@ -1496,4 +1503,71 @@ async fn memoria_de_faixas_por_serie_acompanha_o_proximo_episodio() {
     let src2 = &info2["MediaSources"][0];
     assert_eq!(src2["DefaultAudioStreamIndex"], 2);
     assert_eq!(src2["DefaultSubtitleStreamIndex"], -1);
+}
+
+/// `AuthenticateByName` sem senha vindo de `de`, com `Host` e `Origin` opcionais.
+async fn entrar_sem_senha(app: &axum::Router, nome: &str, de: &str, cabecalhos: &[(&str, &str)]) -> StatusCode {
+    let mut req = Request::builder()
+        .method(Method::POST)
+        .uri("/Users/AuthenticateByName")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, r#"MediaBrowser Client="t", Device="d", DeviceId="i", Version="1""#);
+    for (k, v) in cabecalhos {
+        req = req.header(*k, *v);
+    }
+    let mut req = req.body(Body::from(json!({ "Username": nome, "Pw": "" }).to_string())).unwrap();
+    req.extensions_mut().insert(ConnectInfo(format!("{de}:40000").parse::<SocketAddr>().unwrap()));
+    app.clone().oneshot(req).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn admin_sem_senha_nao_vira_token_pela_rede_nem_por_um_site() {
+    let s = server("admin-sem-senha").await;
+    let pool = db::init_db(&test_config(&s.dir).database_url).await.unwrap();
+    users::create(&pool, "Sala", None, false).await.unwrap();
+    let local = [("host", "127.0.0.1:8097")];
+
+    assert_eq!(entrar_sem_senha(&s.app, "Admin", "192.168.1.60", &[]).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(entrar_sem_senha(&s.app, "Admin", "127.0.0.1", &local).await, StatusCode::OK);
+    // DNS rebinding e um site aberto no navegador da própria máquina.
+    let rebinding = [("host", "evil.example:8097")];
+    assert_eq!(entrar_sem_senha(&s.app, "Admin", "127.0.0.1", &rebinding).await, StatusCode::UNAUTHORIZED);
+    let site = [("host", "127.0.0.1:8097"), ("origin", "https://evil.example")];
+    assert_eq!(entrar_sem_senha(&s.app, "Admin", "127.0.0.1", &site).await, StatusCode::UNAUTHORIZED);
+
+    // O perfil comum segue entrando sem senha pela rede (TV), mas não a partir de um site.
+    assert_eq!(entrar_sem_senha(&s.app, "Sala", "192.168.1.61", &[]).await, StatusCode::OK);
+    assert_eq!(entrar_sem_senha(&s.app, "Sala", "192.168.1.62", &[("origin", "null")]).await, StatusCode::OK);
+    let de_site = [("origin", "https://evil.example")];
+    assert_eq!(entrar_sem_senha(&s.app, "Sala", "192.168.1.63", &de_site).await, StatusCode::UNAUTHORIZED);
+
+    // Com a senha do ambiente (o app Android), nem a própria máquina entra sem senha.
+    let app = server_com("admin-sem-senha-env", |c| c.admin_password = Some("segredo".into())).await;
+    assert_eq!(entrar_sem_senha(&app.app, "Admin", "127.0.0.1", &local).await, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn painel_recusa_outra_origem_e_host_falso() {
+    let basic = "Basic YTpzZWdyZWRv"; // a:segredo
+    let s = server_com("painel-origem", |c| c.admin_password = Some("segredo".into())).await;
+    let de = "192.168.1.9:5000";
+    let rota = "/admin/api/status";
+    let base = [("host", "192.168.1.5:8097"), ("authorization", basic)];
+    assert_eq!(get_de(&s.app, rota, de, &base).await, StatusCode::OK);
+    let propria = [base[0], base[1], ("origin", "http://192.168.1.5:8097")];
+    assert_eq!(get_de(&s.app, rota, de, &propria).await, StatusCode::OK);
+    // O navegador reenvia a senha Basic sozinho: outra origem é recusada mesmo com ela.
+    let alheia = [base[0], base[1], ("origin", "https://evil.example")];
+    assert_eq!(get_de(&s.app, rota, de, &alheia).await, StatusCode::FORBIDDEN);
+    assert_eq!(get_de(&s.app, "/Library/VirtualFolders", de, &alheia).await, StatusCode::FORBIDDEN);
+
+    let aberto = server("painel-rebinding").await;
+    let falso = [("host", "evil.example:8097")];
+    assert_eq!(get_de(&aberto.app, rota, "127.0.0.1:5000", &falso).await, StatusCode::FORBIDDEN);
+
+    // Um segundo administrador sem senha não serve de atalho quando outro tem senha.
+    let pool = db::init_db(&test_config(&aberto.dir).database_url).await.unwrap();
+    users::create(&pool, "Chefe", Some("forte"), true).await.unwrap();
+    let vazio = [("authorization", "Basic QWRtaW46")]; // Admin:
+    assert_eq!(get_de(&aberto.app, rota, "192.168.1.9:5000", &vazio).await, StatusCode::UNAUTHORIZED);
 }

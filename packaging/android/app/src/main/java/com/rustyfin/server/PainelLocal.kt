@@ -1,5 +1,6 @@
 package com.rustyfin.server
 
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -58,6 +59,9 @@ internal object PainelLocal {
     const val LOCAL = "http://127.0.0.1:8097"
     private const val API = "/admin/api/"
 
+    /** Senha do painel ([SegredoPainel]); o serviço a define antes de subir o servidor. */
+    @Volatile var senha: String? = null
+
     class Falha(val codigo: Int) : IOException()
 
     fun pedir(rota: String, metodo: String = "GET", dados: JSONObject? = null): String {
@@ -67,6 +71,10 @@ internal object PainelLocal {
             conexao.connectTimeout = 2500
             conexao.readTimeout = 5000
             conexao.instanceFollowRedirects = false
+            senha?.let {
+                val credencial = Base64.encodeToString("app:$it".toByteArray(), Base64.NO_WRAP)
+                conexao.setRequestProperty("Authorization", "Basic $credencial")
+            }
             if (dados != null) {
                 conexao.doOutput = true
                 conexao.setRequestProperty("Content-Type", "application/json")

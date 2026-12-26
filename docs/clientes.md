@@ -27,7 +27,7 @@ não está instalado.
 2. No Windows, permita o executável (ou o Docker) no Firewall para **rede privada**; as portas são `8096/tcp` e
    `7359/udp`.
 3. No app, adicione o servidor `http://<ip-do-pc>:8096` (ou escolha-o na descoberta automática).
-4. Entre com um usuário. O `Admin` inicial não tem senha e só entra a partir da rede local.
+4. Entre com um usuário. O `Admin` inicial não tem senha: defina uma em `/admin` → **Usuários** antes de entrar de outro aparelho.
 
 O celular ou a TV precisam estar **na mesma rede** que o servidor.
 

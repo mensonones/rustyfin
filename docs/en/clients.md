@@ -27,7 +27,7 @@ not installed.
 2. On Windows, allow the executable (or Docker) in the Firewall for the **private network**; the ports are `8096/tcp`
    and `7359/udp`.
 3. In the app, add the server `http://<pc-ip>:8096` (or pick it from automatic discovery).
-4. Sign in with a user. The initial `Admin` has no password and can only sign in from the local network.
+4. Sign in with a user. The initial `Admin` has no password: set one in `/admin` → **Users** before signing in from another device.
 
 The phone or TV must be **on the same network** as the server.
 

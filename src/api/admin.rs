@@ -5,6 +5,7 @@
 //! `RUSTYFIN_ADMIN_PASSWORD` estiver definida, senha HTTP Basic nas rotas `/admin*`.
 
 use crate::{
+    acesso,
     config::AppConfig,
     db::DbPool,
     libraries::{self, LibError, Library},
@@ -138,6 +139,10 @@ enum Access {
     Allowed,
     Unauthorized,
     Forbidden,
+    /// Pedido de outra página aberta no navegador.
+    CrossOrigin,
+    /// Nenhuma senha definida e o pedido não é da própria máquina.
+    SetPassword,
 }
 
 /// `Authorization: Basic ...` → (usuário, senha)
@@ -150,21 +155,36 @@ fn basic_credentials(header_value: Option<&str>) -> Option<(String, String)> {
 
 /// Quem pode administrar:
 /// 1. token de usuário administrador (apps como o Moonfin); token de usuário comum → proibido;
-/// 2. se houver `RUSTYFIN_ADMIN_PASSWORD` ou algum administrador com senha, é preciso HTTP Basic
+/// 2. sem token, o navegador não pode vir de outra origem (ele reenvia a senha Basic sozinho);
+/// 3. se houver `RUSTYFIN_ADMIN_PASSWORD` ou algum administrador com senha, é preciso HTTP Basic
 ///    (a senha do ambiente ou usuário+senha de um administrador);
-/// 3. sem nenhuma senha de administrador, a rede local basta.
-async fn panel_access(st: &AdminState, headers: &axum::http::HeaderMap, query: Option<&str>) -> Access {
-    let creds = crate::api::auth::extract_credentials(headers, query);
+/// 4. sem nenhuma senha, só a própria máquina do servidor.
+async fn panel_access(
+    st: &AdminState,
+    ip: IpAddr,
+    headers: &axum::http::HeaderMap,
+    uri: &axum::http::Uri,
+) -> Access {
+    let creds = crate::api::auth::extract_credentials(headers, uri.query());
     if let Some(token) = creds.token {
         if let Ok(Some(u)) = users::lookup_token(&st.pool, &token).await {
             return if u.is_admin { Access::Allowed } else { Access::Forbidden };
         }
     }
 
+    let url = st.config.public_url.as_deref();
+    if !acesso::mesma_origem(headers, uri, url) {
+        return Access::CrossOrigin;
+    }
+
     let env_pw = st.config.admin_password.as_deref();
     let admin_has_pw = users::any_admin_has_password(&st.pool).await;
     if env_pw.is_none() && !admin_has_pw {
-        return Access::Allowed;
+        return if acesso::mesma_maquina(ip) && acesso::host_local(headers, uri, url) {
+            Access::Allowed
+        } else {
+            Access::SetPassword
+        };
     }
 
     let auth = headers.get(header::AUTHORIZATION).and_then(|h| h.to_str().ok());
@@ -176,7 +196,9 @@ async fn panel_access(st: &AdminState, headers: &axum::http::HeaderMap, query: O
     if admin_has_pw {
         if let Some((name, password)) = basic_credentials(auth) {
             let key = format!("painel|{}", name.to_lowercase());
-            if let Ok(u) = users::authenticate(&st.pool, &name, &password, &key).await {
+            // Aqui a senha é obrigatória: outro administrador sem senha não abre o painel.
+            let nunca = users::SemSenha { comum: false, admin: false };
+            if let Ok(u) = users::authenticate_from(&st.pool, &name, &password, &key, nunca).await {
                 if u.is_admin {
                     return Access::Allowed;
                 }
@@ -205,8 +227,20 @@ async fn guard(
     // Vale para o painel e para as rotas de biblioteca do Jellyfin (criam/apagam bibliotecas).
     let path = req.uri().path();
     if path.starts_with("/admin") || path.starts_with("/Library/VirtualFolders") {
-        match panel_access(&st, req.headers(), req.uri().query()).await {
+        match panel_access(&st, addr.ip(), req.headers(), req.uri()).await {
             Access::Allowed => {}
+            Access::CrossOrigin => {
+                return (StatusCode::FORBIDDEN, t!(
+                    "Pedido de outra origem recusado (atrás de um proxy, preserve o cabeçalho Host).",
+                    "Cross-origin request refused (behind a proxy, keep the Host header).",
+                )).into_response();
+            }
+            Access::SetPassword => {
+                return (StatusCode::FORBIDDEN, t!(
+                    "Nenhuma senha definida. Abra o painel no próprio computador do servidor ou defina RUSTYFIN_ADMIN_PASSWORD.",
+                    "No password set. Open the panel on the server's own computer or set RUSTYFIN_ADMIN_PASSWORD.",
+                )).into_response();
+            }
             Access::Forbidden => {
                 return (StatusCode::FORBIDDEN, t!(
                     "Apenas administradores.",

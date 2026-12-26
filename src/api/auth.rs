@@ -2,6 +2,7 @@
 //! usuários no formato do Jellyfin.
 
 use crate::{
+    acesso,
     config::AppConfig,
     db::DbPool,
     models::{
@@ -11,7 +12,7 @@ use crate::{
 };
 use axum::{
     extract::{ConnectInfo, FromRequestParts, Path, Request, State},
-    http::{header, request::Parts, HeaderMap, StatusCode},
+    http::{header, request::Parts, HeaderMap, StatusCode, Uri},
     middleware::Next,
     response::{IntoResponse, Response},
     Json,
@@ -317,6 +318,8 @@ pub async fn authenticate_by_name(
     State((config, pool)): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     CurrentCreds(creds): CurrentCreds,
+    cabecalhos: HeaderMap,
+    uri: Uri,
     payload: Option<Json<AuthenticateUserByName>>,
 ) -> Response {
     let Some(Json(body)) = payload else {
@@ -329,7 +332,7 @@ pub async fn authenticate_by_name(
     }
 
     let key = format!("{}|{}", addr.ip(), name.trim().to_lowercase());
-    match users::authenticate_from(&pool, &name, &password, &key, super::admin::is_private(addr.ip())).await {
+    match users::authenticate_from(&pool, &name, &password, &key, sem_senha(&config, addr.ip(), &cabecalhos, &uri)).await {
         Ok(user) => match users::create_token(&pool, &user.id, &creds.device).await {
             Ok(token) => Json(AuthenticationResult {
                 user: user_dto(&config, &user),
@@ -355,6 +358,20 @@ pub async fn authenticate_by_name(
             )).into_response()
         }
         Err(AuthError::Internal) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Ver [`crate::acesso`]. O administrador sem senha entra apenas na própria máquina, sem outra origem no navegador, e
+/// nunca quando há `RUSTYFIN_ADMIN_PASSWORD` (no Android, "a própria máquina" é qualquer app do celular).
+fn sem_senha(config: &AppConfig, ip: std::net::IpAddr, cabecalhos: &HeaderMap, uri: &Uri) -> users::SemSenha {
+    let url = config.public_url.as_deref();
+    let host = acesso::host_local(cabecalhos, uri, url);
+    users::SemSenha {
+        comum: super::admin::is_private(ip) && host && !acesso::origem_publica(cabecalhos, url),
+        admin: acesso::mesma_maquina(ip)
+            && host
+            && acesso::mesma_origem(cabecalhos, uri, url)
+            && config.admin_password.is_none(),
     }
 }
 

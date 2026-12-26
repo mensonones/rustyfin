@@ -22,7 +22,7 @@ leia com `docker compose logs -f`.
 | "Muitas tentativas" | Aguarde 5 minutos. 5 senhas erradas bloqueiam o endereço e o usuário por esse tempo |
 | `Admin` não entra de fora da rede | É proposital: contas sem senha só entram pela rede local. Defina uma senha |
 | O app voltou para a tela de login | A sessão foi encerrada (painel → Sessões), a senha mudou ou o token expirou (`RUSTYFIN_TOKEN_TTL_DAYS`) |
-| Esqueci a senha do administrador | Pelo painel, a partir da rede local: se não houver senha de administrador nem `RUSTYFIN_ADMIN_PASSWORD`, o painel abre sem senha e permite redefinir. Caso contrário, defina `RUSTYFIN_ADMIN_PASSWORD` e reinicie |
+| Esqueci a senha do administrador | Defina `RUSTYFIN_ADMIN_PASSWORD`, reinicie e redefina pelo painel |
 
 ## Biblioteca
 

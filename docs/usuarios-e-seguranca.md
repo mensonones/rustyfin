@@ -17,8 +17,8 @@
 - Cada login gera um **token por dispositivo**. O token é revogado ao trocar a senha, desativar a conta, sair ou quando
   um administrador encerra a sessão.
 - **5 senhas erradas** bloqueiam novas tentativas daquele endereço e usuário por 5 minutos.
-- **Contas sem senha só entram a partir da rede local.** De um IP público o login é recusado, então defina uma senha antes
-  de expor o servidor à internet.
+- **Contas sem senha:** usuários comuns só entram pela rede local; um **administrador** sem senha, só na própria máquina
+  do servidor (e nunca quando há `RUSTYFIN_ADMIN_PASSWORD`).
 - Dispositivos parados podem expirar com `RUSTYFIN_TOKEN_TTL_DAYS` (por padrão, nunca expiram).
 
 ## Sessões e dispositivos
@@ -33,7 +33,9 @@ O painel (`/admin`) e as rotas de biblioteca do Jellyfin (`/Library/VirtualFolde
 1. Só aceitam clientes de **rede privada ou loopback** (10.x, 172.16-31.x, 192.168.x, 127.x, link-local, IPv6 local).
 2. Se existir um **administrador com senha** ou `RUSTYFIN_ADMIN_PASSWORD`, exigem login: HTTP Basic com usuário e senha
    de administrador, ou o token de um administrador logado no app.
-3. Sem nenhuma senha de administrador, vale só a regra de rede local.
+3. Sem nenhuma senha, o painel só abre na própria máquina do servidor. No Docker o navegador não conta como a própria
+   máquina: defina `RUSTYFIN_ADMIN_PASSWORD`.
+4. Pedidos de outra página (`Origin` diferente do `Host`) são recusados; atrás de um *proxy*, preserve o `Host`.
 
 Atrás de um *proxy reverso*, o servidor descobre o IP real do cliente só pelos proxies que você lista em
 `RUSTYFIN_TRUSTED_PROXIES`; uma requisição com cabeçalhos de proxy vinda de quem não está na lista é tratada como da

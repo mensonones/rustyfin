@@ -18,8 +18,8 @@
 - Each sign-in creates a **per-device token**. The token is revoked when the password changes, the account is disabled,
   the user signs out or an administrator ends the session.
 - **5 wrong passwords** block new attempts from that address and user for 5 minutes.
-- **Accounts without a password only sign in from the local network.** From a public IP the sign-in is refused, so set a
-  password before exposing the server to the internet.
+- **Accounts without a password:** regular users only sign in from the local network; an **administrator** without one,
+  only on the server's own machine (and never when `RUSTYFIN_ADMIN_PASSWORD` is set).
 - Idle devices can expire with `RUSTYFIN_TOKEN_TTL_DAYS` (by default, they never expire).
 
 ## Sessions and devices
@@ -35,7 +35,9 @@ The panel (`/admin`) and the Jellyfin library routes (`/Library/VirtualFolders*`
    local IPv6).
 2. If there is an **administrator with a password** or `RUSTYFIN_ADMIN_PASSWORD`, they require sign-in: HTTP Basic with
    an administrator's user name and password, or the token of an administrator signed in to the app.
-3. With no administrator password at all, only the local network rule applies.
+3. With no password at all, the panel only opens on the server's own machine. With Docker your browser does not count as
+   that machine: set `RUSTYFIN_ADMIN_PASSWORD`.
+4. Requests from another page (`Origin` differing from `Host`) are refused; behind a proxy, keep the `Host` header.
 
 Behind a *reverse proxy*, the server learns the client's real IP only through the proxies you list in
 `RUSTYFIN_TRUSTED_PROXIES`; a request with proxy headers from someone not on the list is treated as coming from the

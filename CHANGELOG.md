@@ -3,6 +3,16 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [Não lançado]
+
+### Segurança
+- **Administrador sem senha não entra mais pela rede:** o login sem senha de administrador só vale na própria máquina do servidor, e nunca quando há `RUSTYFIN_ADMIN_PASSWORD`. Usuários comuns continuam entrando sem senha pela rede local.
+- **Painel sem senha só na própria máquina:** de outro aparelho, defina `RUSTYFIN_ADMIN_PASSWORD` (Docker e servidor sem tela) ou uma senha para o administrador.
+- **Pedidos de outras páginas recusados:** o painel confere o `Origin`, e os acessos sem senha conferem o `Host` (DNS rebinding).
+- **Android:** o app cria uma senha própria do painel no primeiro uso.
+
+**Ao atualizar:** quem usa o `Admin` sem senha num app de TV ou celular precisa definir uma senha. Depois, revogue as sessões antigas em `/admin`: os tokens já emitidos continuam valendo.
+
 ## [0.47.1] - 2026-12-26
 
 ### Corrigido

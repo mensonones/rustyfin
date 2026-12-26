@@ -100,7 +100,7 @@ toggles between light and dark theme.
 
 1. On the phone or TV, open the app and add the server. It should show up by itself through automatic discovery; if not,
    type `http://<pc-ip>:8096`.
-2. Sign in as the **`Admin`** user (no password, which only works from the local network).
+2. Sign in as the **`Admin`** user, with the password set for it in `/admin` → **Users**.
 3. Pick a movie and press play.
 
 Step by step for each app and their quirks: [clients](clients.md). If the server does not show up, see
@@ -112,7 +112,7 @@ None of these steps is required, but they are worth it:
 
 | Step | Why | How |
 |---|---|---|
-| **Set a password** for `Admin` | Accounts without a password only sign in from the local network, and the panel stays open to anyone on it | `/admin` → **Users** |
+| **Set a password** for `Admin` | Without it, `Admin` only works on the server's own machine | `/admin` → **Users** |
 | **Create one user per person** | Each one gets their own progress, favorites and "continue watching", and can be limited to some libraries (a kids profile with only Movies, for example) | `/admin` → **Users** → **New user** |
 | **Enable TMDB metadata** | Overview, rating, cast, covers and episode names. It is free | Key in `/admin` → **Settings**, or `TMDB_API_KEY` in `.env` |
 | **Turn on the GPU** (Intel or AMD, Linux) | Transcodes without loading the CPU and serves more screens at once | [Hardware acceleration](#hardware-acceleration) |

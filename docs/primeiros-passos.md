@@ -96,7 +96,7 @@ padrões em [configuração](configuracao.md#nomes-de-arquivo-e-pastas).
 
 1. No celular ou na TV, abra o app e adicione o servidor. Ele deve aparecer sozinho na descoberta automática; se não,
    digite `http://<ip-do-pc>:8096`.
-2. Entre com o usuário **`Admin`** (sem senha, só funciona a partir da rede local).
+2. Entre com o usuário **`Admin`**, com a senha definida para ele em `/admin` → **Usuários**.
 3. Escolha um filme e dê o play.
 
 Passo a passo por app e as particularidades de cada um: [clientes](clientes.md). Se o servidor não aparece, veja
@@ -108,7 +108,7 @@ Nenhum destes passos é obrigatório, mas vale a pena:
 
 | Passo | Por quê | Como |
 |---|---|---|
-| **Defina uma senha** para o `Admin` | Contas sem senha só entram pela rede local e o painel fica aberto a quem estiver nela | `/admin` → **Usuários** |
+| **Defina uma senha** para o `Admin` | Sem ela, o `Admin` só funciona na própria máquina do servidor | `/admin` → **Usuários** |
 | **Crie um usuário por pessoa** | Cada um tem seu progresso, favoritos e "continuar assistindo", e pode ter acesso só a algumas bibliotecas (um perfil infantil só com Filmes, por exemplo) | `/admin` → **Usuários** → **Novo usuário** |
 | **Ative os metadados do TMDB** | Sinopse, nota, elenco, capas e nomes de episódio. É grátis | Chave em `/admin` → **Configurações**, ou `TMDB_API_KEY` no `.env` |
 | **Ligue a GPU** (Intel ou AMD, Linux) | Transcodifica sem pesar a CPU e atende mais telas ao mesmo tempo | [Aceleração por hardware](#aceleração-por-hardware) |

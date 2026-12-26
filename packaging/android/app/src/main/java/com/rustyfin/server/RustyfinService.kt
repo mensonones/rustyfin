@@ -368,6 +368,9 @@ class RustyfinService : Service() {
                 env["RUSTYFIN_SCAN_INTERVAL_SECS"] = modo.scanIntervalSecs.toString()
                 env["RUSTYFIN_VIDEO_ENCODER"] = lerVideoEncoder(this)
                 env["RUSTYFIN_PUBLIC_URL"] = "http://$ip:$PORTA"
+                val senhaPainel = SegredoPainel.obter(this)
+                PainelLocal.senha = senhaPainel
+                env["RUSTYFIN_ADMIN_PASSWORD"] = senhaPainel
                 val webDir = lerWebDir(this)
                 if (webDir.isNotEmpty() && File(webDir, "index.html").isFile) {
                     env["RUSTYFIN_WEB_DIR"] = webDir

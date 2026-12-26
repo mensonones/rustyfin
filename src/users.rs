@@ -521,36 +521,46 @@ pub async fn authenticate(
     password: &str,
     limiter_key: &str,
 ) -> Result<User, AuthError> {
-    authenticate_from(pool, name, password, limiter_key, true).await
+    authenticate_from(pool, name, password, limiter_key, SemSenha { comum: true, admin: true }).await
 }
 
-/// `from_lan = false` (origem fora de rede privada) recusa contas sem senha: o acesso sem senha
-/// existe só para a rede local, e o `Admin` inicial nunca vira token para a internet.
+/// De onde este pedido pode entrar em uma conta **sem senha**. Conta com senha não depende disto.
+#[derive(Debug, Clone, Copy)]
+pub struct SemSenha {
+    /// Usuário comum: a rede local.
+    pub comum: bool,
+    /// Administrador: só a própria máquina (quem chama decide, ver `api::auth`).
+    pub admin: bool,
+}
+
+/// Contas sem senha só entram de onde `sem_senha` permite: o `Admin` inicial nunca vira token para a rede.
 pub async fn authenticate_from(
     pool: &DbPool,
     name: &str,
     password: &str,
     limiter_key: &str,
-    from_lan: bool,
+    sem_senha: SemSenha,
 ) -> Result<User, AuthError> {
     limiter_check(limiter_key).map_err(AuthError::Locked)?;
 
     let row = get_row_by_name(pool, name).await.map_err(|_| AuthError::Internal)?;
     let result = if let Some((r,)) = row {
-        let (id, _, hash, _, is_disabled, ..) = &r;
+        let (id, _, hash, is_admin, is_disabled, ..) = &r;
         let ok = if let Some(h) = hash {
             verify_blocking(h.clone(), password.to_string()).await
         } else {
-            // Sem senha: entra direto, mas só da rede local.
-            if !from_lan {
+            let permitido = if *is_admin { sem_senha.admin } else { sem_senha.comum };
+            if !permitido {
                 tracing::warn!("{}", tf!(
-                    "Login de '{name}' recusado: o usuário não tem senha e o cliente não é da rede local (atrás de um \
-                     proxy reverso, confira RUSTYFIN_TRUSTED_PROXIES). Defina uma senha para acessar de fora.",
-                    "Sign-in of '{name}' refused: the user has no password and the client is not on the local network \
-                     (behind a reverse proxy, check RUSTYFIN_TRUSTED_PROXIES). Set a password to connect from outside."
+                    "Login de '{name}' recusado: a conta não tem senha. Administrador sem senha só entra na própria \
+                     máquina do servidor; os demais, só pela rede local (atrás de um proxy reverso, confira \
+                     RUSTYFIN_TRUSTED_PROXIES). Defina uma senha no painel /admin.",
+                    "Sign-in of '{name}' refused: the account has no password. An administrator without a password can \
+                     only sign in on the server's own machine; other users, only from the local network (behind a \
+                     reverse proxy, check RUSTYFIN_TRUSTED_PROXIES). Set a password in the /admin panel."
                 ));
             }
-            from_lan
+            permitido
         };
         if !ok {
             Err(AuthError::BadCredentials)
@@ -800,10 +810,10 @@ mod tests {
         assert!(authenticate(&pool, "Admin", "", "k4").await.is_ok());
         // Conta sem senha não entra por origem fora da rede local.
         assert!(matches!(
-            authenticate_from(&pool, "Admin", "", "k4b", false).await,
+            authenticate_from(&pool, "Admin", "", "k4b", SemSenha { comum: true, admin: false }).await,
             Err(AuthError::BadCredentials)
         ));
-        assert!(authenticate_from(&pool, "Admin", "", "k4c", true).await.is_ok());
+        assert!(authenticate_from(&pool, "Admin", "", "k4c", SemSenha { comum: false, admin: true }).await.is_ok());
 
         // bloqueio por tentativas
         for _ in 0..MAX_FAILURES {

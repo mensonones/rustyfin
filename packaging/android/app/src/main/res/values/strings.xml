@@ -165,4 +165,7 @@
     <string name="log_error">ERROR: %1$s</string>
     <string name="log_restarting">Restarting Rustyfin…</string>
     <string name="log_stopping">Stopping Rustyfin…</string>
+    <string name="panel_password_title">Panel password</string>
+    <string name="panel_password_message">If the browser asks, use any user name and this password:\n\n%1$s</string>
+    <string name="panel_password_copy">Copy and open</string>
 </resources>
