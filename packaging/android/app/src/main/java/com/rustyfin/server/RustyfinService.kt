@@ -35,6 +35,7 @@ class RustyfinService : Service() {
     private var geracao: Long = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
     private var ambiente: AmbienteServidor? = null
 
     private val monitorEnergia = object : Runnable {
@@ -57,6 +58,7 @@ class RustyfinService : Service() {
         const val PORTA = 8097
         const val PREFS_NAME = "rustyfin_prefs"
         const val KEY_MEDIA_DIRS = "media_dirs"
+        const val KEY_SERVER_ID = "server_id"
         const val KEY_MODO_ENERGIA = "modo_energia"
         const val KEY_WEB_DIR = "web_dir"
         const val KEY_JELLYFIN_VERSION = "jellyfin_version"
@@ -319,7 +321,11 @@ class RustyfinService : Service() {
         val dataDir = File(filesDir, "data").apply { mkdirs() }
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val mediaDirs = prefs.getString(KEY_MEDIA_DIRS, DEFAULT_MEDIA_DIRS) ?: DEFAULT_MEDIA_DIRS
+        val serverId = prefs.getString(KEY_SERVER_ID, null) ?: java.util.UUID.randomUUID().toString()
+            .replace("-", "")
+            .also { prefs.edit().putString(KEY_SERVER_ID, it).apply() }
         val modo = modoEnergia
+        acquireMulticastLock()
 
         Thread {
             var proc: Process? = null
@@ -355,6 +361,8 @@ class RustyfinService : Service() {
                 env["RUSTYFIN_MEDIA_DIRS"] = mediaDirs
                 env["RUSTYFIN_HOST"] = "0.0.0.0"
                 env["RUSTYFIN_PORT"] = PORTA.toString()
+                env["RUSTYFIN_SERVER_ID"] = serverId
+                env["RUSTYFIN_SERVER_NAME"] = "Rustyfin Mobile"
                 env["RUSTYFIN_TRICKPLAY"] = "0"
                 env["RUSTYFIN_MAX_TRANSCODES"] = modo.maxTranscodes.toString()
                 env["RUSTYFIN_SCAN_INTERVAL_SECS"] = modo.scanIntervalSecs.toString()
@@ -681,6 +689,26 @@ class RustyfinService : Service() {
         if (registrar && estavaAtivo) {
             registrarLog(getString(R.string.log_locks_released))
         }
+    }
+
+    @Synchronized
+    private fun acquireMulticastLock() {
+        if (multicastLock?.isHeld == true) return
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            multicastLock = wm.createMulticastLock("Rustyfin::MulticastLock").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Exception) {}
+    }
+
+    @Synchronized
+    private fun releaseMulticastLock() {
+        try {
+            if (multicastLock?.isHeld == true) multicastLock?.release()
+        } catch (_: Exception) {}
+        multicastLock = null
     }
 
     private fun createNotificationChannel() {

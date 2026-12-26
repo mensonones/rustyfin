@@ -3,6 +3,11 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.47.1] - 2026-12-26
+
+### Corrigido
+- **Descoberta automática e identificação no Android (`RustyfinService.kt` / `AndroidManifest.xml`):** adicionada permissão `CHANGE_WIFI_MULTICAST_STATE` com `WifiManager.MulticastLock` ativo enquanto o servidor roda (para receber broadcasts UDP `7359` de clientes na rede) e geração de `RUSTYFIN_SERVER_ID` único por aparelho (`RUSTYFIN_SERVER_NAME = "Rustyfin Mobile"`), evitando conflito com o servidor do PC.
+
 ## [0.47.0] - 2026-12-25
 
 ### Adicionado
