@@ -13,7 +13,7 @@ val versaoRustyfin: String = rootProject.projectDir.parentFile.parentFile
     .takeIf { it.isFile }
     ?.readLines()
     ?.firstNotNullOfOrNull { Regex("""^version\s*=\s*"([^"]+)"""").find(it.trim())?.groupValues?.get(1) }
-    ?: "0.47.0"
+    ?: "0.48.0"
 
 android {
     namespace = "com.rustyfin.server"
@@ -34,7 +34,7 @@ android {
         applicationId = "com.rustyfin.server"
         minSdk = 28
         targetSdk = 36
-        versionCode = 15
+        versionCode = 16
         versionName = versaoRustyfin
 
         ndk {
@@ -60,6 +60,9 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // Os executáveis já passaram por llvm-strip e validação do ELF.
+            // Evita que o Gradle altere os bytes verificados pelo workflow.
+            keepDebugSymbols += setOf("**/libffmpeg.so", "**/libffprobe.so")
         }
     }
 }

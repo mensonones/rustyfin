@@ -1,8 +1,8 @@
 name: Release
 
 # Disparado manualmente (Actions → Release → Run workflow).
-# Sempre usa a última tag `vX.Y.Z` do repositório (ou a tag informada no campo opcional), permite escolher quais
-# plataformas compilar e aborta sem gerar nada caso a release correspondente já exista no GitHub.
+# Usa a última tag `vX.Y.Z` (ou a informada) e permite escolher plataformas.
+# Opcionalmente cria uma tag anotada na main, somente após os builds selecionados passarem.
 on:
   workflow_dispatch:
     inputs:
@@ -10,6 +10,18 @@ on:
         description: "Tag vX.Y.Z opcional (vazio = última tag v*)"
         required: false
         default: ""
+      create_tag:
+        description: "Criar tag anotada somente após os builds (requer tag e commit)"
+        type: boolean
+        default: false
+      expected_commit:
+        description: "SHA completo de main para criar a tag (obrigatório ao criar tag)"
+        required: false
+        default: ""
+      publish_release:
+        description: "Publicar release (desmarque para gerar só a tag e artefatos)"
+        type: boolean
+        default: true
       android_arm64:
         description: "Android (arm64 APK)"
         type: boolean
@@ -49,6 +61,8 @@ jobs:
     outputs:
       rodar: ${{ steps.decide.outputs.rodar }}
       tag: ${{ steps.decide.outputs.tag }}
+      commit_sha: ${{ steps.decide.outputs.commit_sha }}
+      criar_tag: ${{ steps.decide.outputs.criar_tag }}
       rodar_build: ${{ steps.decide.outputs.rodar_build }}
       rodar_android: ${{ steps.decide.outputs.rodar_android }}
       plataformas: ${{ steps.decide.outputs.plataformas }}
@@ -62,6 +76,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag }}
+          CRIAR_TAG: ${{ inputs.create_tag }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           IN_ANDROID: ${{ inputs.android_arm64 }}
           IN_LINUX_X64: ${{ inputs.linux_x86_64 }}
           IN_LINUX_ARM64: ${{ inputs.linux_aarch64 }}
@@ -71,14 +87,37 @@ jobs:
         run: |
           if [ -n "$INPUT_TAG" ]; then
             TAG="$INPUT_TAG"
-            if ! git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
-              echo "::error::A tag '$TAG' não existe no repositório."
+          else
+            if [ "$CRIAR_TAG" = "true" ]; then
+              echo "::error::Informe a nova tag explicitamente."
+              exit 1
+            fi
+            TAG="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Informe uma tag vX.Y.Z válida."
+            exit 1
+          fi
+          if [ "$CRIAR_TAG" = "true" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ] ||
+               [ "$EXPECTED_COMMIT" != "$GITHUB_SHA" ] ||
+               ! [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::A criação de tag exige main e seu SHA completo esperado."
+              exit 1
+            fi
+            if git show-ref --verify --quiet "refs/tags/$TAG"; then
+              echo "::error::A tag já existe; nunca será movida."
+              exit 1
+            fi
+            COMMIT_SHA="$EXPECTED_COMMIT"
+            VERSAO="$(git show "$COMMIT_SHA:Cargo.toml" | awk '/^version = "/ {gsub(/"/, "", $3); print $3; exit}')"
+            if [ "$TAG" != "v$VERSAO" ]; then
+              echo "::error::Tag e versão do Cargo.toml não coincidem."
               exit 1
             fi
           else
-            TAG="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
-            if [ -z "$TAG" ]; then
-              echo "::error::Nenhuma tag v* encontrada no repositório."
+            if ! COMMIT_SHA="$(git rev-parse --verify "refs/tags/$TAG^{commit}")"; then
+              echo "::error::A tag '$TAG' não existe no repositório."
               exit 1
             fi
           fi
@@ -110,6 +149,8 @@ jobs:
           fi
 
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
+          echo "criar_tag=$CRIAR_TAG" >> "$GITHUB_OUTPUT"
           echo "rodar_build=$RODAR_BUILD" >> "$GITHUB_OUTPUT"
           echo "rodar_android=$IN_ANDROID" >> "$GITHUB_OUTPUT"
           echo "plataformas=$PLATAFORMAS" >> "$GITHUB_OUTPUT"
@@ -136,7 +177,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.verificar.outputs.tag }}
+          ref: ${{ needs.verificar.outputs.commit_sha }}
           persist-credentials: false
       - name: Alvo de compilação
         run: rustup target add ${{ matrix.target }}
@@ -210,7 +251,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.verificar.outputs.tag }}
+          ref: ${{ needs.verificar.outputs.commit_sha }}
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -230,13 +271,19 @@ jobs:
           export AR_aarch64_linux_android="$NDK/llvm-ar"
           export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
           cargo build --release --locked --target aarch64-linux-android --bin rustyfin
-      - name: Baixa ffmpeg e ffprobe Android (16 KB) e monta jniLibs
+      - name: Compila FFmpeg e ffprobe Android com libx264 (16 KB)
         run: |
+          OUT="$RUNNER_TEMP/android-ffmpeg"
+          python3 -m unittest discover -s tools/android -p 'test_*.py'
+          bash tools/android/build-ffmpeg.sh "$ANDROID_HOME/ndk/27.1.12297006" "$OUT"
+          (cd "$OUT" && sha256sum -c ffmpeg-binaries.sha256 && sha256sum -c ffmpeg-sources.tar.gz.sha256)
           JNI="packaging/android/app/src/main/jniLibs/arm64-v8a"
           mkdir -p "$JNI"
           cp target/aarch64-linux-android/release/rustyfin "$JNI/librustyfin.so"
-          curl -fsSL -o "$JNI/libffmpeg.so" "https://raw.githubusercontent.com/hzw1199/Android-FFmpeg-Prebuilt/main/ffmpeg-9.0/bin/ffmpeg"
-          curl -fsSL -o "$JNI/libffprobe.so" "https://raw.githubusercontent.com/hzw1199/Android-FFmpeg-Prebuilt/main/ffmpeg-9.0/bin/ffprobe"
+          cp "$OUT/libffmpeg.so" "$OUT/libffprobe.so" "$JNI/"
+          cp "$OUT/ffmpeg-sources.tar.gz" "rustyfin-${TAG}-android-ffmpeg-sources.tar.gz"
+          cp "$OUT/ffmpeg-binaries.sha256" "rustyfin-${TAG}-android-ffmpeg-binaries.sha256"
+          sha256sum "rustyfin-${TAG}-android-ffmpeg-sources.tar.gz" > "rustyfin-${TAG}-android-ffmpeg-sources.tar.gz.sha256"
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 8.14.9
@@ -262,6 +309,10 @@ jobs:
           gradle -p packaging/android assembleDebug --no-daemon
           APK="rustyfin-${TAG}-android-arm64.apk"
           cp packaging/android/app/build/outputs/apk/debug/app-debug.apk "$APK"
+          # Confere os bytes que o APK realmente leva, não apenas a saída do compilador.
+          for prog in ffmpeg ffprobe; do
+            cmp <(unzip -p "$APK" "lib/arm64-v8a/lib$prog.so") "$RUNNER_TEMP/android-ffmpeg/lib$prog.so"
+          done
           # Mostra o certificado no log: o SHA-256 tem que ser o mesmo em todas as versões.
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -i "SHA-256"
           sha256sum "$APK" > "$APK.sha256"
@@ -272,6 +323,9 @@ jobs:
           path: |
             ${{ env.APK }}
             ${{ env.APK }}.sha256
+            rustyfin-${{ env.TAG }}-android-ffmpeg-sources.tar.gz
+            rustyfin-${{ env.TAG }}-android-ffmpeg-sources.tar.gz.sha256
+            rustyfin-${{ env.TAG }}-android-ffmpeg-binaries.sha256
 
   publicar:
     needs: [verificar, build, android]
@@ -288,13 +342,25 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.verificar.outputs.tag }}
+          ref: ${{ needs.verificar.outputs.commit_sha }}
           persist-credentials: false
+      - name: Cria a tag anotada no commit verificado
+        if: needs.verificar.outputs.criar_tag == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ needs.verificar.outputs.commit_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
+          gh auth setup-git
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' tag -a "$TAG" "$COMMIT_SHA" -m "Rustyfin $TAG"
+          git push origin "refs/tags/$TAG"
       - uses: actions/download-artifact@v8
+        if: inputs.publish_release
         with:
           path: pacotes
           merge-multiple: true
       - name: Publica a versão
+        if: inputs.publish_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -306,7 +372,7 @@ jobs:
           # Notas: a seção desta versão do CHANGELOG, ou as geradas pelo GitHub se ela não existir.
           awk -v v="$versao" 'index($0, "## [" v "]") == 1 {f=1; next} index($0, "## [") == 1 {f=0} f' CHANGELOG.md > notas.md
           if [ -s notas.md ]; then
-            gh release create "$TAG" pacotes/* --title "Rustyfin $TAG" --notes-file notas.md --repo "$GITHUB_REPOSITORY"
+            gh release create "$TAG" pacotes/* --verify-tag --title "Rustyfin $TAG" --notes-file notas.md --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" pacotes/* --title "Rustyfin $TAG" --generate-notes --repo "$GITHUB_REPOSITORY"
+            gh release create "$TAG" pacotes/* --verify-tag --title "Rustyfin $TAG" --generate-notes --repo "$GITHUB_REPOSITORY"
           fi

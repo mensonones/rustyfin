@@ -3,7 +3,7 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
-## [Não lançado]
+## [0.48.0] - 2026-12-26
 
 ### Segurança
 - **Administrador sem senha não entra mais pela rede:** o login sem senha de administrador só vale na própria máquina do servidor, e nunca quando há `RUSTYFIN_ADMIN_PASSWORD`. Usuários comuns continuam entrando sem senha pela rede local.
@@ -12,6 +12,9 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 - **Android:** o app cria uma senha própria do painel no primeiro uso.
 
 **Ao atualizar:** quem usa o `Admin` sem senha num app de TV ou celular precisa definir uma senha. Depois, revogue as sessões antigas em `/admin`: os tokens já emitidos continuam valendo.
+
+### Corrigido
+- **Transcodificação Android:** o workflow compila FFmpeg/ffprobe com `libx264` e MediaCodec a partir de revisões fixas, verifica os segmentos ELF de 16 KB e a integridade dos binários no APK. A inicialização testa uma codificação real em software (não apenas `-version`). O servidor continua iniciando para Direct Play mesmo se o teste falhar. Os fontes correspondentes e os hashes são distribuídos com a release Android.
 
 ## [0.47.1] - 2026-12-26
 

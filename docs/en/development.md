@@ -28,6 +28,42 @@ docker compose logs -f
 > Always test through Docker before finishing a change: that is where the real `ffmpeg` is available and where the
 > behavior reaches the apps.
 
+## FFmpeg in the Android APK
+
+The release workflow builds FFmpeg and ffprobe for arm64 (API 28) with static `libx264`
+and MediaCodec, using the NDK pinned in the workflow. Full dependency commit IDs are in
+`tools/android/build-ffmpeg.sh`; executables are no longer downloaded from a mutable branch.
+
+To reproduce the build on Linux x86_64 with Git, make, pkg-config, Python and the NDK:
+
+```bash
+bash tools/android/build-ffmpeg.sh "$ANDROID_HOME/ndk/27.1.12297006" /tmp/rustyfin-ffmpeg
+```
+
+The release fails if a required encoder was not built, if the ELF executables are not arm64
+PIE with 16 KB segments, or if bytes in the APK differ from the built binaries. The Android
+startup checks an actual H.264 encode and logs `libx264=ok` or the error. Incomplete FFmpeg
+does not prevent the server from starting for Direct Play.
+
+Before publishing, test on an Android arm64 device with USB debugging enabled:
+
+```bash
+bash tools/android/smoke-ffmpeg.sh path/to/rustyfin-android-arm64.apk
+```
+
+This extracts the APK binaries, produces HLS with H.264/AAC and checks the codecs with
+ffprobe. MediaCodec remains device-dependent; also validate hardware transcoding and
+software fallback.
+
+To validate a new version before publishing, the Release workflow accepts `create_tag`,
+the tag matching Cargo.toml and the expected main commit SHA. Turn off `publish_release`
+to get the annotated tag and CI artifacts only after all selected builds pass.
+After testing on a device, run Release with the existing tag and publication enabled.
+
+The FFmpeg binaries built with x264 are GPL; keep their licenses and
+corresponding source package with the release, including the build and verification scripts.
+Rustyfin retains its MIT license; FFmpeg runs as a separate executable.
+
 ## Checks
 
 ```bash

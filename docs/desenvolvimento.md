@@ -26,6 +26,42 @@ docker compose logs -f
 > Teste sempre pelo Docker antes de concluir uma mudança: é nele que o `ffmpeg` real está disponível e que o
 > comportamento chega aos apps.
 
+## FFmpeg do APK Android
+
+O workflow de release compila FFmpeg e ffprobe para arm64 (API 28) com `libx264` estático
+e MediaCodec, usando o NDK fixado no workflow. Os commits completos das dependências ficam
+em `tools/android/build-ffmpeg.sh`. Não são baixados executáveis de uma branch mutável.
+
+Para reproduzir o build em Linux x86_64, com Git, make, pkg-config, Python e o NDK instalado:
+
+```bash
+bash tools/android/build-ffmpeg.sh "$ANDROID_HOME/ndk/27.1.12297006" /tmp/rustyfin-ffmpeg
+```
+
+A release falha se os encoders necessários não forem compilados, se os ELF não forem PIE
+arm64 com segmentos de 16 KB ou se os bytes no APK divergirem dos binários compilados.
+O teste de inicialização do app codifica um quadro H.264 e registra `libx264=ok` ou o erro.
+Um FFmpeg incompleto não impede o servidor de iniciar para Direct Play.
+
+Antes de publicar, teste em um aparelho Android arm64 com depuração USB habilitada:
+
+```bash
+bash tools/android/smoke-ffmpeg.sh caminho/para/rustyfin-android-arm64.apk
+```
+
+O teste extrai os binários do APK, gera HLS com H.264/AAC e verifica os codecs via ffprobe.
+MediaCodec ainda depende do dispositivo; também valide um transcode com hardware selecionado
+e o fallback para software.
+
+Para validar uma nova versão antes de publicar, o workflow Release aceita `create_tag`,
+a tag compatível com Cargo.toml e o SHA esperado da main. Desmarque `publish_release`
+para obter a tag anotada e os artefatos de CI somente após os builds selecionados passarem.
+Depois do teste no aparelho, execute Release com a tag existente e a publicação habilitada.
+
+Os binários de FFmpeg com x264 são GPL; mantenha as licenças e
+o pacote de código-fonte correspondente junto da release, incluindo os scripts de compilação
+e verificação. O Rustyfin mantém sua licença MIT; o FFmpeg é executado separadamente.
+
 ## Verificações
 
 ```bash

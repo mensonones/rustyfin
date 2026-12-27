@@ -66,6 +66,11 @@ pacote em `Cargo.toml` e `Cargo.lock` e crie uma tag anotada `vX.Y.Z` no commit 
 (`git push origin vX.Y.Z`). Em seguida, dispare o workflow de release manualmente no GitHub
 (**Actions → Release → Run workflow**): ele identifica automaticamente a última tag `v*`,
 compila os pacotes e publica a release (sem sobrescrever nem recriar uma release que já exista).
+Como alternativa à criação manual da tag, informe a versão no campo `tag` e o SHA completo da
+`main` em `expected_commit`, e habilite `create_tag` no workflow Release. A tag anotada só é criada
+depois dos builds selecionados passarem; tags existentes nunca são sobrescritas. Desmarque
+`publish_release` para validar os artefatos de CI antes de publicá-los.
+
 Use PATCH para correções e MINOR para funcionalidades. Na série `0.x`, mudanças
 incompatíveis também incrementam a versão menor.
 

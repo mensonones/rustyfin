@@ -336,13 +336,27 @@ class RustyfinService : Service() {
                 var ffmpegTest = "missing"
                 if (ffmpegBin.exists()) {
                     ffmpegTest = try {
-                        val tpb = ProcessBuilder(ffmpegBin.absolutePath, "-version")
-                            .redirectErrorStream(true)
+                        // -version pode funcionar mesmo sem o encoder de fallback.
+                        val tpb = ProcessBuilder(
+                            ffmpegBin.absolutePath, "-nostdin", "-hide_banner", "-loglevel", "error",
+                            "-f", "lavfi", "-i", "color=size=64x64:rate=1",
+                            "-frames:v", "1", "-c:v", "libx264", "-threads", "1",
+                            "-pix_fmt", "yuv420p", "-f", "null", "-"
+                        ).redirectErrorStream(true)
                         tpb.environment()["LD_LIBRARY_PATH"] = applicationInfo.nativeLibraryDir
                         val tp = tpb.start()
-                        val out = tp.inputStream.bufferedReader().readLine() ?: ""
-                        val ec = tp.waitFor()
-                        "exit=$ec ($out)"
+                        try {
+                            if (!tp.waitFor(10, TimeUnit.SECONDS)) {
+                                "libx264=timeout"
+                            } else {
+                                val ec = tp.exitValue()
+                                val detalhe = tp.inputStream.bufferedReader().use { it.readLine() ?: "" }
+                                if (ec == 0) "libx264=ok" else "libx264=exit=$ec ($detalhe)"
+                            }
+                        } finally {
+                            if (tp.isAlive) tp.destroyForcibly()
+                            tp.inputStream.close()
+                        }
                     } catch (e: Exception) {
                         "err=${e.message}"
                     }
