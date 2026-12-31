@@ -1,6 +1,6 @@
 name: Release
 
-# Disparado manualmente (Actions → Release → Run workflow).
+# Publicação manual; PRs que alteram este workflow executam apenas os builds Linux.
 # Usa a última tag `vX.Y.Z` (ou a informada) e permite escolher plataformas.
 # Opcionalmente cria uma tag anotada na main, somente após os builds selecionados passarem.
 on:
@@ -59,8 +59,8 @@ permissions:
 
 # Uma execução de release por vez.
 concurrency:
-  group: release-manual
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('release-check-{0}', github.event.pull_request.number) || 'release-manual' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verificar:
@@ -194,6 +194,11 @@ jobs:
         with:
           ref: ${{ needs.verificar.outputs.commit_sha }}
           persist-credentials: false
+      - name: Confere o commit do código
+        env:
+          SOURCE_SHA: ${{ needs.verificar.outputs.commit_sha }}
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - name: Alvo de compilação
         run: rustup target add ${{ matrix.target }}
       - name: Compila
@@ -282,6 +287,11 @@ jobs:
         with:
           ref: ${{ needs.verificar.outputs.commit_sha }}
           persist-credentials: false
+      - name: Confere o commit do código
+        env:
+          SOURCE_SHA: ${{ needs.verificar.outputs.commit_sha }}
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -375,7 +385,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.verificar.outputs.commit_sha }}
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
+      - name: Confere o commit do código
+        env:
+          SOURCE_SHA: ${{ needs.verificar.outputs.commit_sha }}
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - name: Cria a tag anotada no commit verificado
         if: needs.verificar.outputs.criar_tag == 'true'
         env:
@@ -391,6 +408,24 @@ jobs:
         with:
           path: pacotes
           merge-multiple: true
+      # A execução manual pode selecionar uma tag diferente do ref que contém o workflow.
+      # Atestamos também o manifesto com o SHA realmente compilado e os hashes dos pacotes.
+      - name: Registra o commit de origem e os hashes dos artefatos
+        if: inputs.publish_release
+        env:
+          SOURCE_SHA: ${{ needs.verificar.outputs.commit_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$SOURCE_SHA"
+          manifest="$(mktemp)"
+          for arquivo in pacotes/*; do
+            test -f "$arquivo"
+            jq -n --arg name "$(basename "$arquivo")" --arg sha256 "$(sha256sum "$arquivo" | cut -d ' ' -f1)" \
+              '{name:$name,sha256:$sha256}'
+          done | jq -s --arg tag "$TAG" --arg source "$SOURCE_SHA" --arg workflow "$GITHUB_WORKFLOW_SHA" \
+            '{tag:$tag,source_sha:$source,workflow_sha:$workflow,artifacts:.}' > "$manifest"
+          mv "$manifest" pacotes/release-source.json
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         if: inputs.publish_release
         with:

@@ -99,6 +99,7 @@ vale a pena trocar.
 |---|---|
 | **Moonfin** para Android | Testado: login, bibliotecas, Direct Play, HLS, legendas e descoberta automática |
 | **Moonfin** para Samsung (Tizen) | Testado: Direct Play e avanço |
+| **Jellyfin para Roku** | Correções de compatibilidade; reprodução relatada por Ben Manwaring em uma TV Roku (sem validação independente) |
 | **Swiftfin**, **Findroid** | Esperado funcionar, ainda sem validação em aparelho |
 | Simulador (`tools/client_probe.py`) | 63 rotas do fluxo de um app Jellyfin respondem corretamente |
 

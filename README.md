@@ -104,6 +104,7 @@ tells you when switching is **not** worth it.
 |---|---|
 | **Moonfin** for Android | Tested: sign-in, libraries, Direct Play, HLS, subtitles and automatic discovery |
 | **Moonfin** for Samsung (Tizen) | Tested: Direct Play and seeking |
+| **Jellyfin for Roku** | Compatibility fixes; playback reported by Ben Manwaring on a Roku TV (not independently validated) |
 | **Swiftfin**, **Findroid** | Expected to work, not validated on a device yet |
 | Simulator (`tools/client_probe.py`) | 63 routes of a Jellyfin app's flow answer correctly |
 

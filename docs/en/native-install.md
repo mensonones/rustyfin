@@ -42,7 +42,7 @@ If `ffmpeg` is not on the `PATH`, point to it with `RUSTYFIN_FFMPEG` (`ffprobe` 
 ## 1. Get the binary
 
 **Ready to download:** the [releases page](https://github.com/mensonones/rustyfin/releases) has one package per system
-(`windows-x86_64`, `linux-x86_64`, `linux-aarch64`, `macos-arm64`, `macos-x86_64`), with the binary and the service
+(`windows-x86_64`, `linux-x86_64`, `linux-aarch64`, `linux-armv7`, `macos-arm64`, `macos-x86_64`), with the binary and the service
 installers. Check the `.sha256` next to it. *(Packages are built automatically for every tag; for versions before
 v0.24.0, build it yourself.)*
 
@@ -172,7 +172,7 @@ sh packaging/macos/instalar.sh ./rustyfin
 
 ### Other systems (Raspberry Pi, FreeBSD, NAS)
 
-The `linux-aarch64` package works for Raspberry Pi and other 64-bit ARM boards. For FreeBSD and others, build with
+The `linux-aarch64` package works for Raspberry Pi and other 64-bit ARM boards. The `linux-armv7` package targets 32-bit ARMv7 Linux (static musl hard-float binary); the build was validated in CI and emulated execution was reported by the contributor. Real hardware is not yet independently validated. Install FFmpeg separately if available; Direct Play does not require it. For FreeBSD and others, build with
 `cargo build --release` and run the binary with `RUSTYFIN_DATA_DIR`. GPU transcoding depends on the system's `ffmpeg`
 and driver.
 
