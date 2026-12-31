@@ -53,10 +53,15 @@ pub struct UserConfiguration {
     /// `Default`, `Smart`, `OnlyForced`, `Always` ou `None`.
     pub subtitle_mode: String,
     pub display_missing_episodes: bool,
+    #[serde(default)]
     pub enable_next_episode_auto_play: bool,
+    #[serde(default)]
     pub grouped_folders: Vec<String>,
+    #[serde(default)]
     pub latest_items_excludes: Vec<String>,
+    #[serde(default)]
     pub my_media_excludes: Vec<String>,
+    #[serde(default)]
     pub ordered_views: Vec<String>,
 }
 

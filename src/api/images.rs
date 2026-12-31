@@ -482,7 +482,28 @@ pub async fn pregenerate(pool: DbPool, config: Arc<AppConfig>) {
     }
 }
 
-/// Miniatura em cache (`<cache_dir>/thumbs/<id>.jpg`), gerada com ffmpeg sob demanda.
+/// Mesmo nome usado na geração da miniatura; a revisão impede anunciar arte antiga.
+fn thumbnail_cache_path(config: &AppConfig, item_id: &str, rev: u64, backdrop: bool) -> PathBuf {
+    let suffix = if backdrop { "_bd" } else { "" };
+    config.cache_dir.join("thumbs").join(format!("{item_id}{suffix}-{rev}.jpg"))
+}
+
+/// Consulta somente o cache quando não existe FFmpeg; nunca inicia um subprocesso.
+pub(super) fn cached_frames(config: &AppConfig, id: &str, video: &FsPath) -> (bool, bool) {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) || !config.cache_dir.join("thumbs").is_dir() {
+        return (false, false);
+    }
+    let Ok(meta) = std::fs::metadata(video) else { return (false, false) };
+    let rev = meta.modified().ok()
+        .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs());
+    (
+        thumbnail_cache_path(config, id, rev, false).is_file(),
+        thumbnail_cache_path(config, id, rev, true).is_file(),
+    )
+}
+
+/// Miniatura em cache, gerada com ffmpeg sob demanda.
 async fn thumbnail_for(
     config: &AppConfig,
     item_id: &str,
@@ -503,9 +524,12 @@ async fn thumbnail_for(
         .and_then(|m| m.modified().ok())
         .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs());
-    let out = dir.join(format!("{item_id}{suffix}-{rev}.jpg"));
+    let out = thumbnail_cache_path(config, item_id, rev, backdrop);
     if tokio::fs::metadata(&out).await.is_ok() {
         return Some(out);
+    }
+    if !crate::transcode::can_transcode() {
+        return None;
     }
     tokio::fs::create_dir_all(&dir).await.ok()?;
 

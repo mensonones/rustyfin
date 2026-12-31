@@ -823,12 +823,15 @@ fn map_db_item_to_dto(config: &AppConfig, row: DbItemRow) -> BaseItemDto {
         default_subtitle_stream_index: None,
     };
 
-    // Clientes só pedem imagens listadas em ImageTags. Primary existe se há poster local
-    // ou se o vídeo foi inspecionado (miniatura via ffmpeg); Backdrop só com arquivo local.
+    // Só anuncia imagens que podem ser servidas. Sem FFmpeg, preserva miniaturas válidas no cache.
     let mut image_tags = std::collections::HashMap::new();
-    // Without ffmpeg there is no frame to serve, and the Roku app retries a promised picture forever.
     let has_frame = row.video_codec.is_some() && crate::transcode::can_transcode();
-    if row.poster_path.is_some() || has_frame {
+    let (cached_primary, cached_backdrop) = if crate::transcode::can_transcode() {
+        (false, false)
+    } else {
+        super::images::cached_frames(config, &row.id, std::path::Path::new(&row.path))
+    };
+    if row.poster_path.is_some() || has_frame || cached_primary {
         image_tags.insert(
             "Primary".to_string(),
             image_tag(row.poster_path.as_deref(), row.modified_at),
@@ -836,7 +839,7 @@ fn map_db_item_to_dto(config: &AppConfig, row: DbItemRow) -> BaseItemDto {
     }
     // Moonfin e outros clientes só usam itens com Backdrop na faixa de destaque. Sem arquivo
     // local/TMDB, o servidor gera um quadro do vídeo (ver api/images.rs).
-    let backdrop_image_tags = match (row.backdrop_path.as_deref(), has_frame) {
+    let backdrop_image_tags = match (row.backdrop_path.as_deref(), has_frame || cached_backdrop) {
         (Some(b), _) => vec![image_tag(Some(b), row.modified_at)],
         (None, true) => vec![image_tag(Some("frame-backdrop"), row.modified_at)],
         (None, false) => Vec::new(),

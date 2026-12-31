@@ -154,6 +154,57 @@ async fn versao_anunciada_aos_clientes_e_independente_da_versao_do_painel() {
 }
 
 #[tokio::test]
+async fn roku_campos_do_contrato_e_imagens_sem_ffmpeg() {
+    let s = server("roku-compat").await;
+    let config = test_config(&s.dir);
+    let pool = db::init_db(&config.database_url).await.unwrap();
+    let token = login(&s.app, "Admin").await;
+    let id = "aabbcc";
+    let path = s.dir.join("filme.mp4");
+    std::fs::write(&path, b"video").unwrap();
+    sqlx::query("INSERT INTO items (id, name, path, media_type, container, video_codec, audio_codec) VALUES (?, 'Filme', ?, 'Movie', 'mp4', 'h264', 'aac')")
+        .bind(id)
+        .bind(path.to_str().unwrap())
+        .execute(&pool).await.unwrap();
+
+    let (st, user) = call(&s.app, Method::GET, "/Users/Me", Some(&token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    for key in ["GroupedFolders", "LatestItemsExcludes", "MyMediaExcludes", "OrderedViews"] {
+        assert_eq!(user["Configuration"][key], json!([]));
+    }
+    assert_eq!(user["Configuration"]["EnableNextEpisodeAutoPlay"], true);
+    let (st, _) = call(&s.app, Method::GET, "/items/?Recursive=true", Some(&token), None).await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, item) = call(&s.app, Method::GET, &format!("/Items/{id}"), Some(&token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    for key in ["Genres", "GenreItems", "Studios", "People", "Taglines", "RemoteTrailers"] {
+        assert_eq!(item[key], json!([]), "{key}");
+    }
+    assert_eq!(item["MediaSources"][0]["VideoType"], "VideoFile");
+    assert!(item["ImageTags"].get("Primary").is_none());
+    assert_eq!(item["BackdropImageTags"], json!([]));
+
+    let rev = std::fs::metadata(&path).unwrap().modified().unwrap()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let dir = config.cache_dir.join("thumbs");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{id}-{rev}.jpg")), [0xff, 0xd8, 0xff, 0xd9]).unwrap();
+    let (_, item) = call(&s.app, Method::GET, &format!("/Items/{id}"), Some(&token), None).await;
+    assert!(item["ImageTags"]["Primary"].is_string());
+    assert_eq!(item["BackdropImageTags"], json!([]));
+    let (st, _) = corpo(&s.app, Method::GET, &format!("/Items/{id}/Images/Primary"), Some(&token), None).await;
+    assert_eq!(st, StatusCode::OK);
+
+    let pedido = json!({ "DeviceProfile": { "DirectPlayProfiles": [
+        { "Type": "Video", "Container": "mp4", "VideoCodec": "h264", "AudioCodec": "aac" }
+    ] } });
+    let (st, playback) = call(&s.app, Method::POST, &format!("/Items/{id}/PlaybackInfo"), Some(&token), Some(pedido)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(playback["MediaSources"][0]["VideoType"], "VideoFile");
+}
+
+#[tokio::test]
 async fn jellyfin_web_rotas_case_insensitivas_e_stubs_sao_compativeis() {
     let s = server("jellyfin-web-compat").await;
     let (st, publicos) = call(&s.app, Method::GET, "/users/public", None, None).await;
