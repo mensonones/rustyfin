@@ -488,7 +488,7 @@ fn thumbnail_cache_path(config: &AppConfig, item_id: &str, rev: u64, backdrop: b
     config.cache_dir.join("thumbs").join(format!("{item_id}{suffix}-{rev}.jpg"))
 }
 
-/// Consulta somente o cache quando não existe FFmpeg; nunca inicia um subprocesso.
+/// Consulta somente o cache quando não existe `FFmpeg`; nunca inicia um subprocesso.
 pub(super) fn cached_frames(config: &AppConfig, id: &str, video: &FsPath) -> (bool, bool) {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) || !config.cache_dir.join("thumbs").is_dir() {
         return (false, false);

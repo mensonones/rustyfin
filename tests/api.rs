@@ -205,6 +205,41 @@ async fn roku_campos_do_contrato_e_imagens_sem_ffmpeg() {
 }
 
 #[tokio::test]
+async fn serie_e_temporada_anunciam_apenas_quadro_valido_sem_ffmpeg() {
+    let s = server("roku-virtual-cache").await;
+    let config = test_config(&s.dir);
+    let pool = db::init_db(&config.database_url).await.unwrap();
+    let token = login(&s.app, "Admin").await;
+    let video = s.dir.join("episodio.mp4");
+    std::fs::write(&video, b"video").unwrap();
+    sqlx::query(
+        "INSERT INTO items (id, name, path, media_type, series_name, series_id, season_id, season_number, episode_number, video_codec) \
+         VALUES ('abcd12', 'Episodio', ?, 'Episode', 'Serie', 'abcd34', 'abcd56', 1, 1, 'h264')",
+    )
+    .bind(video.to_str().unwrap())
+    .execute(&pool).await.unwrap();
+
+    for id in ["abcd34", "abcd56"] {
+        let (st, item) = call(&s.app, Method::GET, &format!("/Items/{id}"), Some(&token), None).await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(item["ImageTags"].get("Primary").is_none());
+        assert_eq!(item["BackdropImageTags"], json!([]));
+    }
+
+    let rev = std::fs::metadata(&video).unwrap().modified().unwrap()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let dir = config.cache_dir.join("thumbs");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("abcd12_bd-{rev}.jpg")), [0xff, 0xd8, 0xff, 0xd9]).unwrap();
+    for id in ["abcd34", "abcd56"] {
+        let (st, item) = call(&s.app, Method::GET, &format!("/Items/{id}"), Some(&token), None).await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(item["ImageTags"].get("Primary").is_none());
+        assert_eq!(item["BackdropImageTags"].as_array().unwrap().len(), 1);
+    }
+}
+
+#[tokio::test]
 async fn jellyfin_web_rotas_case_insensitivas_e_stubs_sao_compativeis() {
     let s = server("jellyfin-web-compat").await;
     let (st, publicos) = call(&s.app, Method::GET, "/users/public", None, None).await;

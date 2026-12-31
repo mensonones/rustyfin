@@ -373,7 +373,7 @@ async fn resolve_virtual_art(
     consulta.fetch_optional(pool).await
 }
 
-/// Só consulta o primeiro episódio se houver cache de quadros e a FFmpeg não puder gerá-los.
+/// Só consulta o primeiro episódio se houver cache de quadros e o `FFmpeg` não puder gerá-los.
 async fn cached_virtual_frames(
     config: &AppConfig,
     pool: &DbPool,
