@@ -72,7 +72,10 @@ Desmarque `publish_release` para validar os artefatos antes de publicá-los.
 
 Para uma tag já existente, use `create_tag` desabilitado e selecione a tag (ou deixe o campo
 em branco para usar a última tag de versão). Habilite `publish_release` para publicar.
-Tags e releases existentes nunca são sobrescritas.
+Tags e releases existentes nunca são sobrescritas. A publicação verifica o SHA realmente compilado e grava
+`release-source.json` com o commit, SHA do workflow e SHA-256 dos artefatos; o workflow emite atestações
+para os arquivos publicados. Em PRs que alteram o workflow, os builds Linux de validação não publicam tags
+nem releases. Para verificar um pacote baixado, veja [Instalação direta no sistema](docs/instalacao-nativa.md#1-obter-o-binário).
 
 Use PATCH para correções e MINOR para funcionalidades. Na série `0.x`, mudanças
 incompatíveis também incrementam a versão menor.

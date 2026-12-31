@@ -44,8 +44,18 @@ Ao subir sem ele, o log diz como instalar.
 
 **Pronto para baixar:** na [página de versões](https://github.com/mensonones/rustyfin/releases) há um pacote por sistema
 (`windows-x86_64`, `linux-x86_64`, `linux-aarch64`, `linux-armv7`, `macos-arm64`, `macos-x86_64`), com o binário e os instaladores de
-serviço. Confira o `.sha256` ao lado. *(Os pacotes são montados automaticamente a cada tag; para as versões anteriores à
+serviço. Confira o `.sha256` ao lado. *(Os pacotes são montados pelo workflow de release; para as versões anteriores à
 v0.24.0, compile.)*
+
+**Verificação de procedência (v0.50.0 em diante):** baixe também o manifesto `release-source.json` da mesma release.
+Com a [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify), confira as atestações dos arquivos baixados
+e compare o SHA do fonte e os hashes no manifesto com os artefatos e a tag escolhida. Exemplo para o pacote ARMv7:
+
+```sh
+gh attestation verify rustyfin-v0.50.0-linux-armv7.tar.gz --repo mensonones/rustyfin --signer-workflow mensonones/rustyfin/.github/workflows/release.yml
+gh attestation verify release-source.json --repo mensonones/rustyfin --signer-workflow mensonones/rustyfin/.github/workflows/release.yml
+sha256sum -c rustyfin-v0.50.0-linux-armv7.tar.gz.sha256
+```
 
 **Ou compile** (Rust 1.85 ou mais novo):
 

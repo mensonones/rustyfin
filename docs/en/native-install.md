@@ -43,8 +43,18 @@ If `ffmpeg` is not on the `PATH`, point to it with `RUSTYFIN_FFMPEG` (`ffprobe` 
 
 **Ready to download:** the [releases page](https://github.com/mensonones/rustyfin/releases) has one package per system
 (`windows-x86_64`, `linux-x86_64`, `linux-aarch64`, `linux-armv7`, `macos-arm64`, `macos-x86_64`), with the binary and the service
-installers. Check the `.sha256` next to it. *(Packages are built automatically for every tag; for versions before
+installers. Check the `.sha256` next to it. *(Packages are built by the release workflow; for versions before
 v0.24.0, build it yourself.)*
+
+**Provenance verification (v0.50.0 and later):** download the `release-source.json` manifest from the same release.
+With the [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify), verify the downloaded artifacts and manifest,
+then compare the source commit and hashes in the manifest with the selected tag and artifacts. Example for ARMv7:
+
+```sh
+gh attestation verify rustyfin-v0.50.0-linux-armv7.tar.gz --repo mensonones/rustyfin --signer-workflow mensonones/rustyfin/.github/workflows/release.yml
+gh attestation verify release-source.json --repo mensonones/rustyfin --signer-workflow mensonones/rustyfin/.github/workflows/release.yml
+sha256sum -c rustyfin-v0.50.0-linux-armv7.tar.gz.sha256
+```
 
 **Or build it** (Rust 1.85 or newer):
 
