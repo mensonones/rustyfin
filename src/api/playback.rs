@@ -186,6 +186,7 @@ pub(super) async fn get_playback_info(
         id: fonte.id.clone(),
         path: None,
         protocol: "File".to_string(),
+        video_type: "VideoFile".to_string(),
         media_streams: streams,
         container: crate::api::stream::jellyfin_container(fonte.container.as_deref()),
         size: fonte.size_bytes,

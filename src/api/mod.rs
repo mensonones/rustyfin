@@ -308,7 +308,9 @@ fn normalizar_caminho(mut req: axum::extract::Request<Body>) -> axum::extract::R
 
 fn canonicalizar_path(path: &str) -> Option<String> {
     let mut melhor: Option<(usize, String)> = None;
-    let enviados: Vec<_> = path.split('/').collect();
+    // The Roku app asks for `/items/`.
+    let sem_barra_final = path.strip_suffix('/').unwrap_or(path);
+    let enviados: Vec<_> = sem_barra_final.split('/').collect();
     for rota in ROTAS_CANONICAS {
         let esperados: Vec<_> = rota.split('/').collect();
         if enviados.len() != esperados.len() {
@@ -412,5 +414,7 @@ mod tests {
         );
         assert_eq!(canonicalizar_path("/users/ME"), Some("/Users/Me".to_string()));
         assert_eq!(canonicalizar_path("/items/FILTERS"), Some("/Items/Filters".to_string()));
+        assert_eq!(canonicalizar_path("/items/"), Some("/Items".to_string()));
+        assert_eq!(canonicalizar_path("/web/"), Some("/web/".to_string()));
     }
 }

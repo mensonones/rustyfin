@@ -196,7 +196,7 @@ async fn fetch_virtual(
     Ok((rows, total))
 }
 
-fn row_to_dto(config: &AppConfig, kind: VKind, row: VRow) -> BaseItemDto {
+fn row_to_dto(config: &AppConfig, kind: VKind, row: VRow, cached: (bool, bool)) -> BaseItemDto {
     let series_display = row
         .st_title
         .clone()
@@ -208,21 +208,24 @@ fn row_to_dto(config: &AppConfig, kind: VKind, row: VRow) -> BaseItemDto {
         .and_then(|g| serde_json::from_str::<Vec<String>>(g).ok())
         .unwrap_or_default();
 
-    // Primary sempre existe (cai para a imagem do primeiro episódio); backdrop só com arquivo da série.
+    // Sem FFmpeg, a arte existente e os quadros já em cache continuam visíveis.
+    let can_generate = crate::transcode::can_transcode();
+    let primary_frame = (can_generate || cached.0).then_some(row.id.as_str());
+    let backdrop_frame = (can_generate || cached.1).then_some(row.id.as_str());
+    let poster = match kind {
+        VKind::Season => row.season_poster.as_deref().or(row.st_poster.as_deref()),
+        VKind::Series => row.st_poster.as_deref(),
+    }
+    .or(primary_frame);
     let mut image_tags = HashMap::new();
-    image_tags.insert(
-        "Primary".to_string(),
-        image_tag(
-            match kind {
-                VKind::Season => row.season_poster.as_deref().or(row.st_poster.as_deref()),
-                VKind::Series => row.st_poster.as_deref(),
-            }
-            .or(Some(&row.id)),
-            0,
-        ),
-    );
-    // Sempre há backdrop: arte da série ou quadro do primeiro episódio.
-    let backdrop_image_tags = vec![image_tag(row.st_backdrop.as_deref().or(Some(&row.id)), 1)];
+    if poster.is_some() {
+        image_tags.insert("Primary".to_string(), image_tag(poster, 0));
+    }
+    // Arte da série ou quadro disponível do primeiro episódio.
+    let backdrop_image_tags = match row.st_backdrop.as_deref().or(backdrop_frame) {
+        Some(b) => vec![image_tag(Some(b), 1)],
+        None => Vec::new(),
+    };
 
     let user_data = Some(UserItemDataDto {
         unplayed_item_count: Some(row.unplayed as i32),
@@ -262,6 +265,7 @@ fn row_to_dto(config: &AppConfig, kind: VKind, row: VRow) -> BaseItemDto {
             index_number: row.season_number,
             season_name: Some(season_name(row.season_number)),
             image_tags,
+            backdrop_image_tags,
             user_data,
             child_count: Some(row.episode_count as i32),
             recursive_item_count: Some(row.episode_count as i32),
@@ -296,8 +300,13 @@ pub async fn list_virtual(
     let (rows, total) = fetch_virtual(pool, user, kind, &filter, &q.sort_by, q.descending, q.limit, q.start_index)
         .await
         .map_err(db_err)?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let cached = cached_virtual_frames(config, pool, user, &row).await.map_err(db_err)?;
+        items.push(row_to_dto(config, kind, row, cached));
+    }
     Ok(Json(QueryResult {
-        items: rows.into_iter().map(|r| row_to_dto(config, kind, r)).collect(),
+        items,
         total_record_count: total as usize,
         start_index: q.start_index as usize,
     }))
@@ -314,7 +323,8 @@ pub async fn get_virtual_item(
         let filter = VFilter { group_id: Some(id.to_string()), ..Default::default() };
         let (mut rows, _) = fetch_virtual(pool, user, kind, &filter, &[], false, Some(1), 0).await?;
         if let Some(row) = rows.pop() {
-            return Ok(Some(row_to_dto(config, kind, row)));
+            let cached = cached_virtual_frames(config, pool, user, &row).await?;
+            return Ok(Some(row_to_dto(config, kind, row, cached)));
         }
     }
     Ok(None)
@@ -323,6 +333,7 @@ pub async fn get_virtual_item(
 #[derive(FromRow)]
 struct VirtualArtwork {
     episode_id: String,
+    episode_path: String,
     local_season_poster: Option<String>,
     tmdb_season_poster: Option<String>,
     local_series_poster: Option<String>,
@@ -331,15 +342,13 @@ struct VirtualArtwork {
     tmdb_series_backdrop: Option<String>,
 }
 
-/// Arte em ordem de preferência e ID do primeiro episódio como reserva.
-pub async fn resolve_art(
+async fn resolve_virtual_art(
     pool: &DbPool,
     user: &AuthUser,
     id: &str,
-    backdrop: bool,
-) -> Result<Option<(Vec<String>, String)>, sqlx::Error> {
+) -> Result<Option<VirtualArtwork>, sqlx::Error> {
     let mut sql = String::from(
-        "SELECT i.id AS episode_id,
+        "SELECT i.id AS episode_id, i.path AS episode_path,
                 MIN(CASE WHEN i.season_id = ?1 THEN i.season_poster_path END) OVER () AS local_season_poster,
                 sa.poster AS tmdb_season_poster,
                 MIN(i.series_poster_path) OVER () AS local_series_poster,
@@ -362,8 +371,32 @@ pub async fn resolve_art(
     for valor in valores {
         consulta = consulta.bind(valor);
     }
-    let art: Option<VirtualArtwork> = consulta.fetch_optional(pool).await?;
-    Ok(art.map(|row| {
+    consulta.fetch_optional(pool).await
+}
+
+/// Só consulta o primeiro episódio se houver cache de quadros e o `FFmpeg` não puder gerá-los.
+async fn cached_virtual_frames(
+    config: &AppConfig,
+    pool: &DbPool,
+    user: &AuthUser,
+    row: &VRow,
+) -> Result<(bool, bool), sqlx::Error> {
+    if crate::transcode::can_transcode() || !config.cache_dir.join("thumbs").is_dir() {
+        return Ok((false, false));
+    }
+    Ok(resolve_virtual_art(pool, user, &row.id).await?.map_or((false, false), |art| {
+        super::images::cached_frames(config, &art.episode_id, std::path::Path::new(&art.episode_path))
+    }))
+}
+
+/// Arte em ordem de preferência e ID do primeiro episódio como reserva.
+pub async fn resolve_art(
+    pool: &DbPool,
+    user: &AuthUser,
+    id: &str,
+    backdrop: bool,
+) -> Result<Option<(Vec<String>, String)>, sqlx::Error> {
+    Ok(resolve_virtual_art(pool, user, id).await?.map(|row| {
         let candidates = if backdrop {
             vec![row.local_series_backdrop, row.tmdb_series_backdrop]
         } else {

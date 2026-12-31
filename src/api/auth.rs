@@ -262,6 +262,12 @@ pub fn user_dto(config: &AppConfig, u: &User) -> UserDto {
             subtitle_language_preference: u.prefs.idioma_legenda.clone(),
             subtitle_mode: u.prefs.modo_legenda.nome().to_string(),
             display_missing_episodes: false,
+            enable_next_episode_auto_play: true,
+            // The Roku app crashes when these lists are missing.
+            grouped_folders: Vec::new(),
+            latest_items_excludes: Vec::new(),
+            my_media_excludes: Vec::new(),
+            ordered_views: Vec::new(),
         },
         policy: UserPolicy {
             is_administrator: u.is_admin,

@@ -5,12 +5,16 @@ use crate::{
 use axum::{extract::State, response::IntoResponse, Json};
 use std::sync::Arc;
 
+// ProductName identifica o protocolo esperado por clientes como Roku.
+// O nome configurável do servidor e a marca Rustyfin do painel continuam independentes.
+const COMPATIBLE_PRODUCT_NAME: &str = "Jellyfin Server";
+
 pub async fn get_system_info_public(State(config): State<Arc<AppConfig>>) -> impl IntoResponse {
     Json(PublicSystemInfo {
         id: config.server_id.clone(),
         server_name: crate::settings::server_name(),
         version: config.version.clone(),
-        product_name: "Rustyfin".to_string(),
+        product_name: COMPATIBLE_PRODUCT_NAME.to_string(),
         operating_system: std::env::consts::OS.to_string(),
         startup_wizard_completed: true,
     })
@@ -21,7 +25,7 @@ pub async fn get_system_info(State(config): State<Arc<AppConfig>>) -> impl IntoR
         id: config.server_id.clone(),
         server_name: crate::settings::server_name(),
         version: config.version.clone(),
-        product_name: "Rustyfin".to_string(),
+        product_name: COMPATIBLE_PRODUCT_NAME.to_string(),
         operating_system: std::env::consts::OS.to_string(),
         startup_wizard_completed: true,
         can_self_restart: false,

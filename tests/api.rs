@@ -137,7 +137,7 @@ async fn versao_anunciada_aos_clientes_e_independente_da_versao_do_painel() {
     let s = server_com("info", |config| config.version = "10.11.11".into()).await;
     let (st, v) = call(&s.app, Method::GET, "/System/Info/Public", None, None).await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(v["ProductName"], "Rustyfin");
+    assert_eq!(v["ProductName"], "Jellyfin Server");
     assert!(v["Id"].is_string());
     assert_eq!(v["Version"], "10.11.11");
 
@@ -151,6 +151,92 @@ async fn versao_anunciada_aos_clientes_e_independente_da_versao_do_painel() {
     let (st, painel) = call(&s.app, Method::GET, "/admin/api/status", None, None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(painel["version"], env!("CARGO_PKG_VERSION"));
+}
+
+#[tokio::test]
+async fn roku_campos_do_contrato_e_imagens_sem_ffmpeg() {
+    let s = server("roku-compat").await;
+    let config = test_config(&s.dir);
+    let pool = db::init_db(&config.database_url).await.unwrap();
+    let token = login(&s.app, "Admin").await;
+    let id = "aabbcc";
+    let path = s.dir.join("filme.mp4");
+    std::fs::write(&path, b"video").unwrap();
+    sqlx::query("INSERT INTO items (id, name, path, media_type, container, video_codec, audio_codec) VALUES (?, 'Filme', ?, 'Movie', 'mp4', 'h264', 'aac')")
+        .bind(id)
+        .bind(path.to_str().unwrap())
+        .execute(&pool).await.unwrap();
+
+    let (st, user) = call(&s.app, Method::GET, "/Users/Me", Some(&token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    for key in ["GroupedFolders", "LatestItemsExcludes", "MyMediaExcludes", "OrderedViews"] {
+        assert_eq!(user["Configuration"][key], json!([]));
+    }
+    assert_eq!(user["Configuration"]["EnableNextEpisodeAutoPlay"], true);
+    let (st, _) = call(&s.app, Method::GET, "/items/?Recursive=true", Some(&token), None).await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, item) = call(&s.app, Method::GET, &format!("/Items/{id}"), Some(&token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    for key in ["Genres", "GenreItems", "Studios", "People", "Taglines", "RemoteTrailers"] {
+        assert_eq!(item[key], json!([]), "{key}");
+    }
+    assert_eq!(item["MediaSources"][0]["VideoType"], "VideoFile");
+    assert!(item["ImageTags"].get("Primary").is_none());
+    assert_eq!(item["BackdropImageTags"], json!([]));
+
+    let rev = std::fs::metadata(&path).unwrap().modified().unwrap()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let dir = config.cache_dir.join("thumbs");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{id}-{rev}.jpg")), [0xff, 0xd8, 0xff, 0xd9]).unwrap();
+    let (_, item) = call(&s.app, Method::GET, &format!("/Items/{id}"), Some(&token), None).await;
+    assert!(item["ImageTags"]["Primary"].is_string());
+    assert_eq!(item["BackdropImageTags"], json!([]));
+    let (st, _) = corpo(&s.app, Method::GET, &format!("/Items/{id}/Images/Primary"), Some(&token), None).await;
+    assert_eq!(st, StatusCode::OK);
+
+    let pedido = json!({ "DeviceProfile": { "DirectPlayProfiles": [
+        { "Type": "Video", "Container": "mp4", "VideoCodec": "h264", "AudioCodec": "aac" }
+    ] } });
+    let (st, playback) = call(&s.app, Method::POST, &format!("/Items/{id}/PlaybackInfo"), Some(&token), Some(pedido)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(playback["MediaSources"][0]["VideoType"], "VideoFile");
+}
+
+#[tokio::test]
+async fn serie_e_temporada_anunciam_apenas_quadro_valido_sem_ffmpeg() {
+    let s = server("roku-virtual-cache").await;
+    let config = test_config(&s.dir);
+    let pool = db::init_db(&config.database_url).await.unwrap();
+    let token = login(&s.app, "Admin").await;
+    let video = s.dir.join("episodio.mp4");
+    std::fs::write(&video, b"video").unwrap();
+    sqlx::query(
+        "INSERT INTO items (id, name, path, media_type, series_name, series_id, season_id, season_number, episode_number, video_codec) \
+         VALUES ('abcd12', 'Episodio', ?, 'Episode', 'Serie', 'abcd34', 'abcd56', 1, 1, 'h264')",
+    )
+    .bind(video.to_str().unwrap())
+    .execute(&pool).await.unwrap();
+
+    for id in ["abcd34", "abcd56"] {
+        let (st, item) = call(&s.app, Method::GET, &format!("/Items/{id}"), Some(&token), None).await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(item["ImageTags"].get("Primary").is_none());
+        assert_eq!(item["BackdropImageTags"], json!([]));
+    }
+
+    let rev = std::fs::metadata(&video).unwrap().modified().unwrap()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let dir = config.cache_dir.join("thumbs");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("abcd12_bd-{rev}.jpg")), [0xff, 0xd8, 0xff, 0xd9]).unwrap();
+    for id in ["abcd34", "abcd56"] {
+        let (st, item) = call(&s.app, Method::GET, &format!("/Items/{id}"), Some(&token), None).await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(item["ImageTags"].get("Primary").is_none());
+        assert_eq!(item["BackdropImageTags"].as_array().unwrap().len(), 1);
+    }
 }
 
 #[tokio::test]

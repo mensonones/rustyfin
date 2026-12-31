@@ -3,6 +3,19 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.50.0] - 2026-12-31 (em preparação)
+
+### Adicionado
+- Compatibilidade com o cliente Jellyfin para Roku (campos de configuração, listas vazias, VideoType e rotas com barra final). Contribuição original de Ben Manwaring ([PR #2](https://github.com/BenManwaring/rustyfin/pull/2)).
+- Pacote Linux ARMv7 (musl estático, hard-float), testado no CI e em emulação pelo contribuidor, ainda sem validação independente em hardware real. Contribuição de Ben Manwaring ([PR #1](https://github.com/BenManwaring/rustyfin/pull/1)).
+- Pipeline de release com ações fixadas por SHA, compilação Linux sem rede após baixar dependências, atestação de procedência e manifesto `release-source.json` com SHA do fonte, workflow e hashes dos artefatos.
+- Busca aproximada TMDB para títulos com erros de digitação quando a busca normal não retorna resultados: até cinco consultas adicionais, seleção global, distinção de continuações, limiar de confiança e rejeição de ambiguidades.
+
+### Corrigido
+- Não anuncia quadros de vídeo indisponíveis sem FFmpeg; preserva arte existente e quadros válidos em cache, inclusive séries e temporadas.
+- O ProductName da API é o identificador compatível `Jellyfin Server`; a marca, o nome configurável e a versão do painel Rustyfin permanecem separados.
+- Filmes com mesmo título e ano compartilham a busca no ciclo de enriquecimento; o limite HTTP 429 interrompe o ciclo sem marcar correspondências inexistentes.
+
 ## [0.49.0] - 2026-12-28
 
 ### Adicionado

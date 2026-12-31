@@ -43,7 +43,7 @@ Ao subir sem ele, o log diz como instalar.
 ## 1. Obter o binário
 
 **Pronto para baixar:** na [página de versões](https://github.com/mensonones/rustyfin/releases) há um pacote por sistema
-(`windows-x86_64`, `linux-x86_64`, `linux-aarch64`, `macos-arm64`, `macos-x86_64`), com o binário e os instaladores de
+(`windows-x86_64`, `linux-x86_64`, `linux-aarch64`, `linux-armv7`, `macos-arm64`, `macos-x86_64`), com o binário e os instaladores de
 serviço. Confira o `.sha256` ao lado. *(Os pacotes são montados automaticamente a cada tag; para as versões anteriores à
 v0.24.0, compile.)*
 
@@ -166,7 +166,7 @@ sh packaging/macos/instalar.sh ./rustyfin
 
 ### Outros sistemas (Raspberry Pi, FreeBSD, NAS)
 
-O pacote `linux-aarch64` serve para Raspberry Pi e outros ARM de 64 bits. Para FreeBSD e demais, compile com
+O pacote `linux-aarch64` serve para Raspberry Pi e outros ARM de 64 bits. O `linux-armv7` é destinado a Linux ARMv7 de 32 bits (binário estático musl com hard-float); a compilação passou no CI e a execução em emulação foi relatada pelo contribuidor. O hardware real ainda não foi validado de forma independente. Instale o FFmpeg separadamente, se disponível; o Direct Play não depende dele. Para FreeBSD e demais, compile com
 `cargo build --release` e rode o binário com `RUSTYFIN_DATA_DIR`. A transcodificação por GPU depende do `ffmpeg` e do
 driver do sistema.
 

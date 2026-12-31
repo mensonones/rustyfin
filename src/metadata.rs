@@ -465,10 +465,11 @@ pub async fn enrich_pending(pool: &DbPool, config: &AppConfig) {
         rows.len(),
     ));
 
-    // Lotes independentes rodam em paralelo (limitado): cada filme é um lote; os episódios de uma
-    // mesma série ficam juntos para compartilhar o cache de busca da série.
+    // Lotes independentes rodam em paralelo (limitado). Episódios de uma mesma série e
+    // filmes com o mesmo título/ano compartilham os resultados de busca neste ciclo.
     let mut batches: Vec<Vec<PendingRow>> = Vec::new();
     let mut by_series: HashMap<String, usize> = HashMap::new();
+    let mut by_movie: HashMap<(String, Option<i32>), usize> = HashMap::new();
     for row in rows {
         if row.1 == "Episode" {
             let key = row.4.clone().unwrap_or_default().to_lowercase();
@@ -477,7 +478,11 @@ pub async fn enrich_pending(pool: &DbPool, config: &AppConfig) {
                 batches.push(vec![row]);
             }
         } else {
-            batches.push(vec![row]);
+            let movie = (row.2.to_lowercase(), row.3);
+            if let Some(&i) = by_movie.get(&movie) { batches[i].push(row) } else {
+                by_movie.insert(movie, batches.len());
+                batches.push(vec![row]);
+            }
         }
     }
 
@@ -517,6 +522,7 @@ async fn process_batch(
     rows: Vec<PendingRow>,
 ) -> (usize, bool) {
     let mut series_cache: HashMap<String, Option<Info>> = HashMap::new();
+    let mut movie_cache: HashMap<(String, Option<i32>), Option<Info>> = HashMap::new();
     let mut found = 0;
     let mut stored_series: std::collections::HashSet<String> = std::collections::HashSet::new();
 
@@ -537,7 +543,16 @@ async fn process_batch(
                 _ => Ok(None),
             }
         } else {
-            lookup_movie(config, key, &name, year).await
+            let movie = (name.to_lowercase(), year);
+            if let Some(info) = movie_cache.get(&movie) {
+                Ok(info.clone())
+            } else {
+                let result = lookup_movie(config, key, &name, year).await;
+                if let Ok(info) = &result {
+                    movie_cache.insert(movie, info.clone());
+                }
+                result
+            }
         };
 
         match result {
@@ -586,6 +601,10 @@ async fn process_batch(
                     "TMDB: no connection, retrying on the next scan ({})",
                     e,
                 ));
+                return (found, true);
+            }
+            Err(FetchError::Http(429)) => {
+                warn!("{}", t!("TMDB: limite de requisições atingido; tentando no próximo scan.", "TMDB: rate limit reached; retrying on the next scan."));
                 return (found, true);
             }
             Err(FetchError::Http(s)) => {
@@ -769,6 +788,121 @@ async fn enrich_colecoes(pool: &DbPool, config: &AppConfig, key: &str) {
     }
 }
 
+/// Lowercase letters and digits, single-spaced.
+fn plain_title(title: &str) -> String {
+    let spaced: String = title.chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    spaced.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// 1.0 for the same title, 0.0 for nothing in common. Different numbers never match, so a sequel isn't taken for a typo.
+fn title_similarity(a: &str, b: &str) -> f64 {
+    let (a, b) = (plain_title(a), plain_title(b));
+    let digits = |s: &str| s.chars().filter(char::is_ascii_digit).collect::<String>();
+    if digits(&a) != digits(&b) {
+        return 0.0;
+    }
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let substitute = diagonal + usize::from(ca != cb);
+            diagonal = row[j + 1];
+            row[j + 1] = substitute.min(diagonal + 1).min(row[j] + 1);
+        }
+    }
+    1.0 - row[b.len()] as f64 / a.len().max(b.len()).max(1) as f64
+}
+
+/// Seleciona o melhor ID distinto entre todas as respostas e rejeita candidatos ambíguos.
+fn closest_result(results: &[Value], title: &str, year: Option<i32>) -> Option<(i64, f64)> {
+    const MIN_WITH_YEAR: f64 = 0.8;
+    const MIN_WITHOUT_YEAR: f64 = 0.85;
+    const MIN_MARGIN: f64 = 0.04;
+
+    let mut candidates: HashMap<i64, f64> = HashMap::new();
+    for value in results {
+        let released = year_from(value.get("release_date").or_else(|| value.get("first_air_date")).and_then(Value::as_str));
+        if year.is_some_and(|y| released.is_none_or(|r| r.abs_diff(y) > 1)) {
+            continue;
+        }
+        let Some(id) = value.get("id").and_then(Value::as_i64) else { continue };
+        let score = ["title", "original_title", "name", "original_name"]
+            .iter()
+            .filter_map(|k| value.get(k)?.as_str())
+            .map(|candidate| title_similarity(title, candidate))
+            .fold(0.0, f64::max);
+        candidates.entry(id).and_modify(|best| *best = best.max(score)).or_insert(score);
+    }
+    let mut ranked: Vec<_> = candidates.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let best = *ranked.first()?;
+    let minimum = if year.is_some() { MIN_WITH_YEAR } else { MIN_WITHOUT_YEAR };
+    if best.1 < minimum || ranked.get(1).is_some_and(|second| best.1 - second.1 < MIN_MARGIN) {
+        return None;
+    }
+    Some(best)
+}
+
+fn fallback_words(plain: &str) -> Vec<&str> {
+    let mut seen = std::collections::HashSet::new();
+    let mut words: Vec<_> = plain.split_whitespace()
+        .filter(|word| word.chars().count() > 3 && seen.insert(*word))
+        .collect();
+    words.sort_by_key(|word| std::cmp::Reverse(word.chars().count()));
+    words.truncate(3);
+    words
+}
+
+/// Fallback conservador: até três buscas por palavra e duas páginas do ano conhecido.
+async fn closest_title(
+    config: &AppConfig,
+    key: &str,
+    kind: &str,
+    title: &str,
+    year: Option<i32>,
+) -> Result<Option<i64>, FetchError> {
+    const POPULAR_PAGES: usize = 2;
+    let plain = plain_title(title);
+    if plain.chars().count() < 6 {
+        return Ok(None);
+    }
+    let lang = crate::settings::tmdb_language();
+    let year_s = year.map(|y| y.to_string()).unwrap_or_default();
+    let search = format!("/search/{kind}");
+    let mut requests: Vec<(&str, Vec<(&str, String)>)> = fallback_words(&plain)
+        .into_iter()
+        .map(|word| (search.as_str(), vec![("query", word.to_string()), ("year", year_s.clone())]))
+        .collect();
+    if kind == "movie" && year.is_some() {
+        requests.extend((1..=POPULAR_PAGES).map(|page| {
+            ("/discover/movie", vec![("primary_release_year", year_s.clone()), ("page", page.to_string())])
+        }));
+    }
+
+    let mut candidates = Vec::new();
+    for (path, params) in requests {
+        let mut params: Vec<(&str, &str)> = params.iter().map(|(k, v)| (*k, v.as_str())).filter(|(_, v)| !v.is_empty()).collect();
+        params.push(("language", &lang));
+        let mut response = get_json(config, key, path, &params).await?;
+        if let Some(results) = response.get_mut("results").and_then(Value::as_array_mut) {
+            candidates.append(results);
+        }
+    }
+    if let Some((id, score)) = closest_result(&candidates, title, year) {
+        info!("{}", tf!(
+            "TMDB: '{}' identificado por semelhança (id {}, {}%)",
+            "TMDB: '{}' matched by similarity (id {}, {}%)",
+            title,
+            id,
+            (score * 100.0).round(),
+        ));
+        return Ok(Some(id));
+    }
+    Ok(None)
+}
+
 async fn lookup_movie(
     config: &AppConfig,
     key: &str,
@@ -787,6 +921,9 @@ async fn lookup_movie(
     if id.is_none() {
         let v = get_json(config, key, "/search/movie", &[("query", title), ("language", lang)]).await?;
         id = first_result_id(&v);
+    }
+    if id.is_none() {
+        id = closest_title(config, key, "movie", title, year).await?;
     }
     let Some(id) = id else { return Ok(None) };
 
@@ -813,7 +950,11 @@ async fn lookup_episode(
 
     if !cache.contains_key(series) {
         let v = get_json(config, key, "/search/tv", &[("query", series), ("language", lang)]).await?;
-        let info = match first_result_id(&v) {
+        let id = match first_result_id(&v) {
+            Some(id) => Some(id),
+            None => closest_title(config, key, "tv", series, None).await?,
+        };
+        let info = match id {
             Some(id) => {
                 let d = get_json(
                     config,
@@ -1038,5 +1179,44 @@ mod tests {
     fn token_kind() {
         assert!(!is_bearer_token("0123456789abcdef0123456789abcdef"));
         assert!(is_bearer_token(&"x".repeat(200)));
+    }
+
+    #[test]
+    fn misspelt_titles_match_the_closest_result() {
+        let results = [
+            serde_json::json!({"id": 1, "title": "The Hunger Games", "release_date": "2012-03-23"}),
+            serde_json::json!({"id": 2, "title": "The Hunger Games: Sunrise on the Reaping", "release_date": "2026-11-20"}),
+            serde_json::json!({"id": 3, "title": "The Super Mario Galaxy Movie", "release_date": "2026-04-01"}),
+        ];
+        let id = |title, year| closest_result(&results, title, year).map(|(id, _)| id);
+        assert_eq!(id("The Hunge Game Sunris on the Reapin", Some(2026)), Some(2));
+        assert_eq!(id("The Hunge Game Sunris on the Reapin", Some(2012)), None);
+        assert_eq!(id("The Hungr Games", None), Some(1));
+        assert_eq!(id("Holiday video", Some(2026)), None);
+    }
+
+    #[test]
+    fn fuzzy_ranking_uses_all_candidates_and_rejects_ambiguity() {
+        let results = [
+            serde_json::json!({"id": 1, "title": "Space Adventure", "release_date": "2020-01-01"}),
+            serde_json::json!({"id": 2, "title": "Space Adventures", "release_date": "2020-01-01"}),
+            serde_json::json!({"id": 2, "title": "Space Adventures", "release_date": "2020-01-01"}),
+        ];
+        assert_eq!(closest_result(&results, "Space Adventures", Some(2020)).map(|(id, _)| id), Some(2));
+        let ambiguous = [
+            serde_json::json!({"id": 1, "title": "Space Adventure A", "release_date": "2020-01-01"}),
+            serde_json::json!({"id": 2, "title": "Space Adventure B", "release_date": "2020-01-01"}),
+        ];
+        assert!(closest_result(&ambiguous, "Space Adventure C", Some(2020)).is_none());
+        assert_eq!(fallback_words("longest medium longest small another").len(), 3);
+        assert_eq!(fallback_words("longest medium longest"), vec!["longest", "medium"]);
+    }
+
+    #[test]
+    fn similarity_rejects_sequels_and_ignores_punctuation() {
+        assert!(title_similarity("Spider-Man", "spider man") > 0.99);
+        assert!(title_similarity("Toy Story 2", "Toy Story 3") < 0.01);
+        assert!(title_similarity("Ocean's Eleven", "Oceans Twelve") < 0.8);
+        assert!(title_similarity("", "") <= 1.0);
     }
 }
