@@ -265,6 +265,7 @@ fn row_to_dto(config: &AppConfig, kind: VKind, row: VRow, cached: (bool, bool)) 
             index_number: row.season_number,
             season_name: Some(season_name(row.season_number)),
             image_tags,
+            backdrop_image_tags,
             user_data,
             child_count: Some(row.episode_count as i32),
             recursive_item_count: Some(row.episode_count as i32),
