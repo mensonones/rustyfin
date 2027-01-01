@@ -26,6 +26,10 @@ docker compose logs -f
 > Teste sempre pelo Docker antes de concluir uma mudança: é nele que o `ffmpeg` real está disponível e que o
 > comportamento chega aos apps.
 
+## Cadeia de suprimentos
+
+Consulte [Segurança da cadeia de suprimentos](seguranca-cadeia-suprimentos.md).
+
 ## FFmpeg do APK Android
 
 O workflow de release compila FFmpeg e ffprobe para arm64 (API 28) com `libx264` estático

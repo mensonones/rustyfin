@@ -3,6 +3,15 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.52.0] - 2026-12-31
+
+### Segurança
+- Actions externas fixadas por SHA também nas CIs de teste e setup; cache Gradle somente leitura em PRs e desativado na release.
+- Verificação de origens e checksums do Cargo.lock antes de baixar crates; cargo-audit (RustSec) e cargo-deny (sources) bloqueiam a release em caso de falha. Auditoria em PRs, pushes e semanalmente, com ferramentas fixadas por hash.
+- SBOM CycloneDX 1.5 de dependências Rust de todos os alvos, publicado como `rustyfin-rust.cdx.json` e incluído no manifesto e nas atestações da release.
+- Cargo baixa dependências com lockfile antes de compilar com `--frozen` no Windows, macOS e Android. Linux mantém o container sem rede. O modo offline do Cargo não isola a rede de scripts de build; Gradle e FFmpeg ainda têm etapas online. Sem alteração da estratégia de streaming.
+- APK Android: versionName 0.52.0 e versionCode 23, preservando a assinatura de atualização.
+
 ## [0.51.0] - 2026-12-31
 
 ### Adicionado

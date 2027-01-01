@@ -1,0 +1,10 @@
+# Complementa cargo-audit: a origem dos crates deve ser revisada.
+# Executamos a verificação de sources; licenças e bans têm políticas próprias a definir.
+[graph]
+all-features = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

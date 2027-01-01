@@ -177,8 +177,15 @@ jobs:
             echo "rodar=true" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
+  supply-chain:
     needs: verificar
+    if: needs.verificar.outputs.rodar == 'true'
+    uses: ./.github/workflows/supply-chain.yml
+    with:
+      source_sha: ${{ needs.verificar.outputs.commit_sha }}
+
+  build:
+    needs: [verificar, supply-chain]
     if: needs.verificar.outputs.rodar == 'true' && needs.verificar.outputs.rodar_build == 'true'
     name: ${{ matrix.nome }}
     runs-on: ${{ matrix.os }}
@@ -201,9 +208,12 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - name: Alvo de compilação
         run: rustup target add ${{ matrix.target }}
-      - name: Compila
+      - name: Baixa as dependências (Windows/macOS)
         if: "!startsWith(matrix.nome, 'linux-')"
-        run: cargo build --release --locked --target ${{ matrix.target }}
+        run: cargo fetch --locked --target ${{ matrix.target }}
+      - name: Compila com Cargo offline (Windows/macOS)
+        if: "!startsWith(matrix.nome, 'linux-')"
+        run: cargo build --release --frozen --target ${{ matrix.target }}
       - name: Baixa as dependências (Linux)
         if: startsWith(matrix.nome, 'linux-')
         run: |
@@ -276,7 +286,7 @@ jobs:
             ${{ env.ARQUIVO }}.sha256
 
   android:
-    needs: verificar
+    needs: [verificar, supply-chain]
     if: needs.verificar.outputs.rodar == 'true' && needs.verificar.outputs.rodar_android == 'true'
     name: android-arm64
     runs-on: ubuntu-latest
@@ -302,14 +312,16 @@ jobs:
           yes | "$SDK_MGR" --licenses > /dev/null 2>&1 || true
           "$SDK_MGR" "platforms;android-36" "build-tools;35.0.0" "ndk;27.1.12297006"
           rustup target add aarch64-linux-android
-      - name: Compila Rustyfin para Android arm64 (16 KB)
+      - name: Baixa as dependências Rust (Android)
+        run: cargo fetch --locked --target aarch64-linux-android
+      - name: Compila Rustyfin para Android arm64 (16 KB, Cargo offline)
         run: |
           NDK="$ANDROID_HOME/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK/aarch64-linux-android28-clang"
           export CC_aarch64_linux_android="$NDK/aarch64-linux-android28-clang"
           export AR_aarch64_linux_android="$NDK/llvm-ar"
           export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
-          cargo build --release --locked --target aarch64-linux-android --bin rustyfin
+          cargo build --release --frozen --target aarch64-linux-android --bin rustyfin
       - name: Compila FFmpeg e ffprobe Android com libx264 (16 KB)
         run: |
           OUT="$RUNNER_TEMP/android-ffmpeg"
@@ -326,6 +338,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           gradle-version: 8.14.9
+          cache-disabled: true
       # Sem a chave fixa, cada execução assinaria o APK com uma chave de debug nova, e o Android recusaria
       # atualizar a instalação anterior. Por isso a release falha sem os secrets.
       - name: Prepara a chave de assinatura do APK
@@ -367,11 +380,12 @@ jobs:
             rustyfin-${{ env.TAG }}-android-ffmpeg-binaries.sha256
 
   publicar:
-    needs: [verificar, build, android]
+    needs: [verificar, supply-chain, build, android]
     if: >-
       always() &&
       github.event_name != 'pull_request' &&
       needs.verificar.outputs.rodar == 'true' &&
+      needs.supply-chain.result == 'success' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
       (needs.android.result == 'success' || needs.android.result == 'skipped')
     runs-on: ubuntu-latest
