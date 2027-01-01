@@ -42,12 +42,14 @@ When the client's profile asks for HLS, delivery goes `master.m3u8` → `main.m3
   limited to the part already produced.
 - **ABR:** when HLS re-encodes a video 360 pixels tall or more and there are 2 Mbps or more for the video, the player
   gets two qualities (original and half the height) to adapt the bitrate. Both come out of a single process.
-- Idle HLS sessions are closed after 90 seconds and deleted.
+- Idle HLS sessions are closed after 90 seconds and deleted. The server confirms process exit before reusing its slot or folder. A renamed folder is deleted in the background. If renaming fails, the folder is preserved and a new EVENT session at that path is rejected until it can be cleaned. A new playlist request can retry an initial EVENT failure once, only if no playlist was produced.
 
 ## Progressive stream
 
 Profiles that do not use HLS get a progressive stream (MKV, fragmented MP4 or TS) through a pipe. The process dies along
-with the client's connection.
+with the client's connection. Each attempt has up to 20 s to produce initial output before HTTP 200. A hardware encoder buffers up to 16 KiB of initial output to detect failure even after writing container headers. If it fails and process exit is confirmed, the server tries `libx264` once with the same slot and parameters. Remux never becomes a transcode.
+
+After bytes have been sent, the encoder cannot be switched within the same HTTP body: a failure interrupts the stream and the client needs a new request. There is no timeout during normal playback.
 
 ## Subtitles
 
@@ -156,7 +158,7 @@ decoding with a sample video; if it fails, the GPU only encodes.
 
 **If the GPU fails mid-playback:** when ffmpeg with the GPU exits with an error in an HLS session, the server redoes the
 session in software (`libx264`) at the same point, logs a warning and the player gets the segment without noticing (it
-just takes a little longer). The progressive stream (outside HLS, rarely used) has no such automatic fallback.
+just takes a little longer). In progressive streaming, automatic fallback is available only at startup, before bytes are sent (see above).
 
 **Options:** `RUSTYFIN_VIDEO_ENCODER=h264_vaapi` forces VAAPI, and `h264_qsv` uses Quick Sync (on Linux, VAAPI is the
 simplest path, with the same result on an Intel GPU). If the chosen encoder does not work, the server logs the reason and

@@ -91,7 +91,8 @@ pub async fn try_progressive(
         (params.hw_decode, params.hw_gop) = (hw.decode, hw.gop);
     }
 
-    let stream = transcode::spawn_progressive(std::path::Path::new(&input.path), &params).map_err(spawn_status)?;
+    let stream = transcode::spawn_progressive(std::path::Path::new(&input.path), &params)
+        .await.map_err(spawn_status)?;
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, container.mime())

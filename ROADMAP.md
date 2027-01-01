@@ -114,7 +114,7 @@
 - [x] Diagnóstico da GPU no container (`gpu-check.sh`) e guia do Windows nativo; Docker Desktop detectado e explicado no log (v0.20.1).
 - [x] Matriz de testes do transcode por GPU na Intel real (formatos, HDR, ABR, avanço, fMP4, sessões simultâneas) e volta automática para software (v0.20.2).
 - [x] Testado na GPU Intel real: 4K, AV1, vídeo entrelaçado e legenda de imagem (PGS) queimada.
-- [ ] Volta automática para software também no stream progressivo (fora do HLS).
+- [x] Volta automática para software no início do stream progressivo (fora do HLS), antes de entregar bytes. Falha posterior exige nova requisição.
 - [ ] Validar o VAAPI numa máquina Linux com GPU Intel ou AMD real (rodar `gpu-check.sh` e `tools/gpu_test/gpu_test.py` e relatar); a tentativa em WSL2 (Ubuntu 24.04 com `vgem` e Mesa/D3D12) não serviu: o Mesa 25.2 falha ao abrir o dispositivo (`MESA-LOADER: failed to retrieve device information`), problema do Mesa/WSL e não dos comandos; tone mapping na GPU (`tonemap_vaapi`); e medir o ganho no benchmark em Docker/Linux.
 - [x] Validado no Docker com `ffmpeg`/`ffprobe` reais: HLS H.264+AAC, remux HEVC preservado, `StartTimeTicks`, miniaturas, Direct Play com Range e sem processos órfãos.
 - [x] Validado no Moonfin 3.0.0 em um aparelho Android físico: seleção e exibição de SRT embutido e externo em Direct Play, e SRT externo durante transcode HLS ao limitar a taxa a 2 Mbps.
@@ -209,6 +209,8 @@ quem só quer assistir. Cada item é uma versão própria, com testes, documenta
 - [x] **0.55.0:** diagnóstico local, histórico em memória com categorias sem dados sensíveis, backup/verificação/restauração offline (falta validação das métricas em aparelhos reais).
 - [x] **0.56.0:** build ARM64 musl, perfil de baixo consumo e serviço OpenWrt experimental.
 - [x] **0.57.0:** proteção opt-in por marcador de volume, revalidação das raízes, limpeza bloqueada em scans com erro e diagnóstico de varredura no painel web/Android.
+- [x] **0.58.0:** fallback inicial no stream progressivo, timeout e detecção de falhas, ciclo de vida HLS e nova tentativa de EVENT antes da playlist.
+- [ ] Validar fallback progressivo e reprodução remux prolongada em clientes físicos (incluindo Android com tela apagada).
 - [ ] Validar OpenWrt/ARM em hardware real: consumo, disco USB, boot, reprodução prolongada e impacto no roteamento.
 
 ## 🧪 Como Testar com o Moonfin
