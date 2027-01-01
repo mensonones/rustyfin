@@ -93,14 +93,16 @@ async fn buscar(
     ordem_sql.push("nome COLLATE NOCASE ASC".to_owned());
 
     let sql_total = format!("SELECT COUNT(*) FROM ({base})");
-    let mut contagem = sqlx::query_as::<_, (i64,)>(&sql_total).bind(&usuario.id);
+    // SQL composto de fragmentos internos; bibliotecas, busca e IDs são binds.
+    let mut contagem = sqlx::query_as::<_, (i64,)>(sqlx::AssertSqlSafe(sql_total)).bind(&usuario.id);
     for valor in &valores {
         contagem = contagem.bind(valor);
     }
     let (total,) = contagem.fetch_one(pool).await?;
 
     let sql = format!("SELECT * FROM ({base}) ORDER BY {} LIMIT ? OFFSET ?", ordem_sql.join(", "));
-    let mut consulta = sqlx::query_as::<_, Linha>(&sql).bind(&usuario.id);
+    // A lista branca de ordenação é a única adição à consulta de contagem.
+    let mut consulta = sqlx::query_as::<_, Linha>(sqlx::AssertSqlSafe(sql)).bind(&usuario.id);
     for valor in &valores {
         consulta = consulta.bind(valor);
     }
@@ -204,7 +206,8 @@ pub async fn arte(
         valores = binds;
     }
     sql.push_str(" ORDER BY i.production_year IS NULL, i.production_year, i.name, i.id LIMIT 1");
-    let mut consulta = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(&sql).bind(id);
+    // O filtro de bibliotecas contém apenas placeholders e coluna estática.
+    let mut consulta = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(sqlx::AssertSqlSafe(sql)).bind(id);
     for valor in valores {
         consulta = consulta.bind(valor);
     }

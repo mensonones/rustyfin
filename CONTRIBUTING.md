@@ -59,6 +59,13 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
+## Cadeia de suprimentos
+
+O workflow **Segurança da cadeia de suprimentos** roda em PRs, pushes para main e semanalmente.
+A release só compila depois de aprovada a auditoria de dependências Rust; não contorne falhas
+desativando a auditoria ou adicionando exceções sem revisão. Consulte
+[Segurança da cadeia de suprimentos](docs/seguranca-cadeia-suprimentos.md) para escopo e manutenção.
+
 ## Versões
 
 Agrupe as mudanças no [changelog](CHANGELOG.md), atualize a versão do pacote em

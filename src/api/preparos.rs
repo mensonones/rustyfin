@@ -123,8 +123,8 @@ impl Preparos {
                     .as_deref()
                     .is_none_or(|id| super::shows::normalize_id(id) == c.sugestao.item)
         });
-        if autorizada {
-            if let Some(consulta) = estado.consultas.remove(sessao) {
+        if autorizada
+            && let Some(consulta) = estado.consultas.remove(sessao) {
                 let s = consulta.sugestao;
                 let mut dig = Sha256::new();
                 dig.update(&s.hash);
@@ -136,7 +136,6 @@ impl Preparos {
                     entrada.sessoes = entrada.sessoes.saturating_add(1);
                 }
             }
-        }
     }
 
     async fn ocupado(&self) -> bool {
@@ -261,14 +260,13 @@ async fn reconciliar(pool: &DbPool, dir: &std::path::Path) {
             .fetch_one(pool)
             .await
             .unwrap_or(true); // na dúvida, não apaga
-        if !valida {
-            if let Err(erro) = tokio::fs::remove_file(entrada.path()).await {
+        if !valida
+            && let Err(erro) = tokio::fs::remove_file(entrada.path()).await {
                 tracing::warn!("{}", tf!(
                     "Falha ao remover a versão preparada obsoleta {nome}: {erro}",
                     "Failed to remove the obsolete prepared version {nome}: {erro}"
                 ));
             }
-        }
     }
 }
 

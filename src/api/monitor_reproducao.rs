@@ -243,25 +243,23 @@ impl Monitor {
 }
 
 fn atualizar(dados: &mut Reproducao, audios: &[(i32, String)], p: &PlaybackProgressReport) {
-    if let Some(indice) = p.audio_stream_index {
-        if let Some((_, codec)) = audios.iter().find(|(i, _)| *i == indice) {
+    if let Some(indice) = p.audio_stream_index
+        && let Some((_, codec)) = audios.iter().find(|(i, _)| *i == indice) {
             dados.audio_codec = Some(codec.clone());
         }
-    }
     if let Some(posicao) = p.position_ticks {
         dados.position_ticks = Some(posicao.max(0));
     }
     if p.is_paused.is_some() {
         dados.is_paused = p.is_paused;
     }
-    if dados.origem_modo != Some("servidor") {
-        if let Some(modo) = p.play_method.as_ref()
+    if dados.origem_modo != Some("servidor")
+        && let Some(modo) = p.play_method.as_ref()
             .and_then(Value::as_str).and_then(Modo::cliente)
         {
             dados.modo = Some(modo);
             dados.origem_modo = Some("cliente");
         }
-    }
 }
 
 fn corresponde(a: &Ativo, o: &Observacao) -> bool {
@@ -329,12 +327,11 @@ pub(super) async fn observar_http(
 ) -> Response {
     let observacao = observacao_http(&req);
     let resposta = next.run(req).await;
-    if matches!(resposta.status(), StatusCode::OK | StatusCode::PARTIAL_CONTENT) {
-        if let Some(mut o) = observacao {
+    if matches!(resposta.status(), StatusCode::OK | StatusCode::PARTIAL_CONTENT)
+        && let Some(mut o) = observacao {
             o.instante = Instant::now();
             monitor.observar(o).await;
         }
-    }
     resposta
 }
 

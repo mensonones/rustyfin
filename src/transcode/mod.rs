@@ -236,15 +236,14 @@ async fn resolve_encoder(ffmpeg: &str, requested: &str, device: &str) -> Escolha
         }
         return Escolha::software("libx264");
     }
-    if usa_drm {
-        if let Some(dica) = device_permission_hint(device) {
+    if usa_drm
+        && let Some(dica) = device_permission_hint(device) {
             warn!("{}", tf!(
                 "GPU encontrada, mas {dica}. Usando libx264.",
                 "GPU found, but {dica}. Using libx264.",
             ));
             return Escolha::software("libx264");
         }
-    }
     let probe = Command::new(ffmpeg)
         .args(hw_probe_args(hw, encoder, device))
         .stdin(Stdio::null())

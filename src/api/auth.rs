@@ -83,13 +83,12 @@ pub fn extract_credentials(headers: &HeaderMap, query: Option<&str>) -> ClientCr
 
     let mut kv = HashMap::new();
     for name in ["authorization", "x-emby-authorization"] {
-        if let Some(v) = header_str(name) {
-            if v.contains('=') {
+        if let Some(v) = header_str(name)
+            && v.contains('=') {
                 for (k, val) in parse_kv_header(v) {
                     kv.entry(k).or_insert(val);
                 }
             }
-        }
     }
 
     let token = header_str("x-emby-token")

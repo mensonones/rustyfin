@@ -175,11 +175,10 @@ async fn sessao(c: &Credenciais) -> Result<Sessao, Erro> {
             token: None,
         });
     };
-    if let Some((s, desde)) = SESSAO.lock().ok().and_then(|g| g.clone()) {
-        if agora() - desde < VALIDADE_DO_LOGIN {
+    if let Some((s, desde)) = SESSAO.lock().ok().and_then(|g| g.clone())
+        && agora() - desde < VALIDADE_DO_LOGIN {
             return Ok(s);
         }
-    }
     let req = cliente()?
         .post(format!("{}/login", c.url))
         .header("Api-Key", &c.chave)
@@ -230,7 +229,7 @@ pub fn hash_do_arquivo(caminho: &Path) -> io::Result<Option<String>> {
 }
 
 fn somar(mut soma: u64, bytes: &[u8]) -> u64 {
-    for pedaco in bytes.chunks_exact(8) {
+    for pedaco in bytes.as_chunks::<8>().0 {
         let mut palavra = [0_u8; 8];
         palavra.copy_from_slice(pedaco);
         soma = soma.wrapping_add(u64::from_le_bytes(palavra));
@@ -332,7 +331,7 @@ fn para_utf8(bytes: &[u8]) -> String {
     }
     let utf16 = |resto: &[u8], le: bool| {
         let unidades: Vec<u16> = resto
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map(|c| {
                 if le {
                     u16::from_le_bytes([c[0], c[1]])
@@ -427,11 +426,10 @@ async fn escrever(destino: &Path, texto: &str) -> bool {
 /// Ao lado do vídeo; se a pasta não aceitar (montagem só de leitura), no cache. Devolve o caminho e
 /// se é o do cache.
 async fn gravar(video: &Path, cache: &Path, item_id: &str, texto: &str) -> Option<(PathBuf, bool)> {
-    if let Some(ao_lado) = caminho_ao_lado(video) {
-        if escrever(&ao_lado, texto).await {
+    if let Some(ao_lado) = caminho_ao_lado(video)
+        && escrever(&ao_lado, texto).await {
             return Some((ao_lado, false));
         }
-    }
     let pasta = cache.join("legendas");
     tokio::fs::create_dir_all(&pasta).await.ok()?;
     let no_cache = pasta.join(format!("{item_id}.{SUFIXO}.srt"));

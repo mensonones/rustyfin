@@ -357,20 +357,24 @@ pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send 
 
 async fn add_column_if_missing(
     pool: &DbPool,
-    table: &str,
-    column: &str,
-    definition: &str,
+    table: &'static str,
+    column: &'static str,
+    definition: &'static str,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
-    // `table`/`column` são constantes internas, nunca entrada do usuário.
-    let exists: Option<(String,)> = sqlx::query_as(&format!(
-        "SELECT name FROM pragma_table_info('{table}') WHERE name = ?"
-    ))
+    // Os nomes e a definição são constantes internas de migração.
+    let exists: Option<(String,)> = sqlx::query_as(
+        "SELECT name FROM pragma_table_info(?) WHERE name = ?",
+    )
+    .bind(table)
     .bind(column)
     .fetch_optional(pool)
     .await?;
 
     if exists.is_none() {
-        sqlx::query(&format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"))
+        // Identificadores DDL não aceitam binds; somente literais internos chegam aqui.
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "ALTER TABLE {table} ADD COLUMN {column} {definition}"
+        )))
             .execute(pool)
             .await?;
     }
@@ -380,6 +384,21 @@ async fn add_column_if_missing(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn sqlite_embutido_tem_correcao_de_seguranca() {
+        let pool = init_db("sqlite::memory:").await.unwrap();
+        let versao: String = sqlx::query_scalar("SELECT sqlite_version()")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let numeros: Vec<u32> = versao
+            .split('.')
+            .map(|parte| parte.parse().unwrap())
+            .collect();
+        assert!(numeros.as_slice() >= [3, 54, 0].as_slice(), "SQLite: {versao}");
+        pool.close().await;
+    }
 
     #[tokio::test]
     async fn as_tabelas_da_busca_de_cenas_removida_somem_na_proxima_subida() {

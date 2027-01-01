@@ -124,11 +124,12 @@ pub(super) async fn arte_existente_para_painel(
         "fundo" => "i.backdrop_path, i.tmdb_backdrop, i.series_backdrop_path, s.backdrop, NULL, NULL",
         _ => return Err(StatusCode::BAD_REQUEST),
     };
-    let row: Option<Arte> = sqlx::query_as(&format!(
+    // colunas foi selecionada de duas expressões estáticas; item_id é bind.
+    let row: Option<Arte> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {colunas} FROM items i LEFT JOIN series s ON s.id = i.series_id
          LEFT JOIN season_art sa ON sa.season_id = i.season_id
          WHERE i.id = ? AND i.media_type IN ('Movie', 'Episode')"
-    ))
+    )))
     .bind(normalize_id(item_id))
     .fetch_optional(pool)
     .await
@@ -174,11 +175,10 @@ async fn serve_image(
     let mut candidates = Vec::new();
     let mut row = fetch_image_row(pool, &target).await?;
 
-    if let (Some(user), true) = (user, row.is_some()) {
-        if !users::item_allowed(pool, user, &item_id).await.map_err(db_error)? {
+    if let (Some(user), true) = (user, row.is_some())
+        && !users::item_allowed(pool, user, &item_id).await.map_err(db_error)? {
             return Err(StatusCode::NOT_FOUND);
         }
-    }
 
     // Série/temporada não estão em `items`: usam a arte da série ou o primeiro episódio.
     if row.is_none() {
@@ -203,11 +203,10 @@ async fn serve_image(
     }
     let Some((video_path, duration_ticks, poster, backdrop)) = row else {
         // Pessoa do elenco: foto do TMDB, baixada na primeira requisição e guardada em cache.
-        if kind == ImageKind::Primary {
-            if let Some(path) = person_photo(config, pool, &item_id).await {
+        if kind == ImageKind::Primary
+            && let Some(path) = person_photo(config, pool, &item_id).await {
                 return respond_file(config, path, q, req_headers).await;
             }
-        }
         return Err(StatusCode::NOT_FOUND);
     };
 

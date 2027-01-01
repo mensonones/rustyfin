@@ -167,11 +167,10 @@ async fn panel_access(
     uri: &axum::http::Uri,
 ) -> Access {
     let creds = crate::api::auth::extract_credentials(headers, uri.query());
-    if let Some(token) = creds.token {
-        if let Ok(Some(u)) = users::lookup_token(&st.pool, &token).await {
+    if let Some(token) = creds.token
+        && let Ok(Some(u)) = users::lookup_token(&st.pool, &token).await {
             return if u.is_admin { Access::Allowed } else { Access::Forbidden };
         }
-    }
 
     let url = st.config.public_url.as_deref();
     if !acesso::mesma_origem(headers, uri, url) {
@@ -189,23 +188,20 @@ async fn panel_access(
     }
 
     let auth = headers.get(header::AUTHORIZATION).and_then(|h| h.to_str().ok());
-    if let Some(pw) = env_pw {
-        if basic_password_ok(auth, pw) {
+    if let Some(pw) = env_pw
+        && basic_password_ok(auth, pw) {
             return Access::Allowed;
         }
-    }
-    if admin_has_pw {
-        if let Some((name, password)) = basic_credentials(auth) {
+    if admin_has_pw
+        && let Some((name, password)) = basic_credentials(auth) {
             let key = format!("painel|{}", name.to_lowercase());
             // Aqui a senha é obrigatória: outro administrador sem senha não abre o painel.
             let nunca = users::SemSenha { comum: false, admin: false };
-            if let Ok(u) = users::authenticate_from(&st.pool, &name, &password, &key, nunca).await {
-                if u.is_admin {
+            if let Ok(u) = users::authenticate_from(&st.pool, &name, &password, &key, nunca).await
+                && u.is_admin {
                     return Access::Allowed;
                 }
-            }
         }
-    }
     Access::Unauthorized
 }
 
@@ -342,11 +338,10 @@ async fn create_folder(
         .flat_map(|(_, v)| v.split(',').map(|s| s.trim().to_string()))
         .filter(|s| !s.is_empty())
         .collect();
-    if let Some(Json(b)) = &body {
-        if let Some(infos) = b.pointer("/LibraryOptions/PathInfos").and_then(|v| v.as_array()) {
+    if let Some(Json(b)) = &body
+        && let Some(infos) = b.pointer("/LibraryOptions/PathInfos").and_then(|v| v.as_array()) {
             paths.extend(infos.iter().filter_map(|i| i.get("Path").and_then(|p| p.as_str())).map(String::from));
         }
-    }
 
     match libraries::create(&st.pool, name, ctype, &paths).await {
         Ok(_) => {
@@ -794,11 +789,10 @@ async fn browse(
 }
 
 async fn default_browse_start(st: &AdminState) -> PathBuf {
-    if let Ok(libs) = libraries::list(&st.pool).await {
-        if let Some(p) = libs.iter().flat_map(|l| l.paths.iter()).find(|p| Path::new(p).is_dir()) {
+    if let Ok(libs) = libraries::list(&st.pool).await
+        && let Some(p) = libs.iter().flat_map(|l| l.paths.iter()).find(|p| Path::new(p).is_dir()) {
             return PathBuf::from(p);
         }
-    }
     if let Some(d) = st.config.media_directories.iter().find(|d| d.is_dir()) {
         return std::path::absolute(d).unwrap_or_else(|_| d.clone());
     }

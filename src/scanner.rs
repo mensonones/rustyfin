@@ -370,14 +370,12 @@ fn collect_media_files(dir: &Path, visitadas: &HashSet<PathBuf>) -> (Vec<PathBuf
                 let arquivo = e.file_type().is_file();
                 if (is_video || is_image || ext == "srt")
                     && (arquivo || (e.file_type().is_symlink() && e.path().is_file()))
-                {
-                    if let Some(parent) = e.path().parent() {
+                    && let Some(parent) = e.path().parent() {
                         listings
                             .entry(parent.to_path_buf())
                             .or_default()
                             .push(DirEntryInfo { path: e.path().to_path_buf(), is_file: true });
                     }
-                }
                 if arquivo && is_video {
                     files.push(e.into_path());
                 } else if arquivo && is_image {
@@ -421,12 +419,11 @@ fn completar_anos(arquivos: &mut [(PathBuf, Parsed)]) {
         }
     }
     for (caminho, item) in arquivos {
-        if let Kind::Episode { series, season, .. } = &item.kind {
-            if item.year.is_none() {
+        if let Kind::Episode { series, season, .. } = &item.kind
+            && item.year.is_none() {
                 let chave = (pasta_serie(caminho, series, *season), normalize_series_key(series));
                 item.year = anos.get(&chave).copied().flatten();
             }
-        }
     }
 }
 
@@ -572,15 +569,14 @@ pub async fn run_scan(pool: &DbPool, libraries: &[Library]) -> usize {
         }
     };
     all_dirs_ok &= verificacao.completa;
-    if all_dirs_ok {
-        if let Err(erro) = verificacao.mover(pool, &vistos).await {
+    if all_dirs_ok
+        && let Err(erro) = verificacao.mover(pool, &vistos).await {
             error!("{}", tf!(
                 "Falha ao reassociar arquivos movidos: {erro}",
                 "Failed to reassociate moved files: {erro}",
             ));
             all_dirs_ok = false;
         }
-    }
     for lote in lotes {
         indexar_lote(pool, lote).await;
     }
@@ -593,15 +589,14 @@ pub async fn run_scan(pool: &DbPool, libraries: &[Library]) -> usize {
     }
 
     // Só remove órfãos se todas as pastas foram lidas (evita apagar tudo com um drive desmontado).
-    if all_dirs_ok {
-        if let Err(e) = remove_missing(pool, &vistos).await {
+    if all_dirs_ok
+        && let Err(e) = remove_missing(pool, &vistos).await {
             error!("{}", tf!(
                 "Erro ao remover itens ausentes: {}",
                 "Error removing missing items: {}",
                 e,
             ));
         }
-    }
 
     info!("{}", tf!(
         "Varredura de mídia concluída ({} arquivos).",
@@ -669,13 +664,12 @@ async fn process_media_file(
         .map_or(0, |d| d.as_secs() as i64);
 
     let mut assets = find_local_assets(path, listings);
-    if let Kind::Episode { series, season, .. } = &parsed.kind {
-        if let Some((show_dir, season_dir)) = parser::artwork_dirs(path, series, *season) {
+    if let Kind::Episode { series, season, .. } = &parsed.kind
+        && let Some((show_dir, season_dir)) = parser::artwork_dirs(path, series, *season) {
             assets.series_poster = folder_image(folder_art, show_dir, SERIES_POSTERS);
             assets.series_backdrop = folder_image(folder_art, show_dir, FOLDER_BACKDROPS);
             assets.season_poster = season_dir.and_then(|dir| folder_image(folder_art, dir, SEASON_POSTERS));
         }
-    }
 
     let existing: Option<(String, i64, i64, bool)> =
         sqlx::query_as("SELECT id, size_bytes, modified_at, probed FROM items WHERE path = ?")
@@ -684,12 +678,11 @@ async fn process_media_file(
             .await?;
 
     // Atualiza arquivos auxiliares mesmo quando o vídeo já foi inspecionado e não mudou.
-    if let Some((_, old_size, old_mtime, probed)) = &existing {
-        if *old_size == size_bytes && *old_mtime == modified_at && *probed {
+    if let Some((_, old_size, old_mtime, probed)) = &existing
+        && *old_size == size_bytes && *old_mtime == modified_at && *probed {
             update_parsed(pool, &path_str, parsed, &assets, library_id.as_deref()).await?;
             return Ok(());
         }
-    }
 
     let item_id = if let Some((id, ..)) = existing {
         id

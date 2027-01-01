@@ -19,7 +19,7 @@ regras específicas deste servidor de mídia. As habilidades (*skills*) citadas 
 
 O `Cargo.toml` já adota estes padrões; mantenha-os em qualquer arquivo ou *crate* novo:
 
-- `edition = "2024"` e `rust-version = "1.85"`.
+- `edition = "2024"` e `rust-version = "1.94"` (SQLx 0.9.1).
 - `[lints.rust] unsafe_code = "warn"`.
 - `[lints.clippy] all = "warn"` e `pedantic = "warn"`.
 

@@ -178,14 +178,13 @@ pub async fn update(
     alteracoes: &Alteracoes<'_>,
 ) -> Result<Result<(), &'static str>, sqlx::Error> {
     let name = alteracoes.server_name.map(str::trim);
-    if let Some(n) = name {
-        if n.is_empty() || n.chars().count() > 64 || n.chars().any(char::is_control) {
+    if let Some(n) = name
+        && (n.is_empty() || n.chars().count() > 64 || n.chars().any(char::is_control)) {
             return Ok(Err(t!(
                 "Nome do servidor inválido (1 a 64 caracteres).",
                 "Invalid server name (1 to 64 characters).",
             )));
         }
-    }
     if alteracoes.scan_interval_secs.is_some_and(|s| s != 0 && !(10..=86_400).contains(&s)) {
         return Ok(Err(t!(
             "Intervalo do scan: 0 (desligado) ou de 10 a 86400 segundos.",

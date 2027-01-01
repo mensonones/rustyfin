@@ -238,7 +238,8 @@ async fn latest_response(
     }
     let where_sql = if conds.is_empty() { String::new() } else { format!("WHERE {}", conds.join(" AND ")) };
     let sql = format!("{SELECT_ITEM} {where_sql} ORDER BY i.created_at DESC, i.name ASC LIMIT ?");
-    let mut query = sqlx::query_as::<_, DbItemRow>(&sql).bind(&user.id);
+    // Escopo e library_clause geram SQL interno; IDs são sempre binds.
+    let mut query = sqlx::query_as::<_, DbItemRow>(sqlx::AssertSqlSafe(sql)).bind(&user.id);
     for b in &binds {
         query = query.bind(b);
     }
@@ -541,14 +542,16 @@ pub async fn fetch_scoped(
     let count_sql = format!(
         "SELECT COUNT(*) FROM items i LEFT JOIN playback_state p ON i.id = p.item_id AND p.user_id = ? {where_sql}"
     );
-    let mut count_q = sqlx::query_as::<_, (i64,)>(&count_sql).bind(&user.id);
+    // Condições e facetas geram SQL interno; todos os valores externos são binds.
+    let mut count_q = sqlx::query_as::<_, (i64,)>(sqlx::AssertSqlSafe(count_sql)).bind(&user.id);
     for b in &binds {
         count_q = count_q.bind(b);
     }
     let (total,) = count_q.fetch_one(pool).await.map_err(db_err)?;
 
     let list_sql = format!("{SELECT_ITEM} {where_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?");
-    let mut list_q = sqlx::query_as::<_, DbItemRow>(&list_sql).bind(&user.id);
+    // Somente ordenação de lista branca é adicionada às condições auditadas acima.
+    let mut list_q = sqlx::query_as::<_, DbItemRow>(sqlx::AssertSqlSafe(list_sql)).bind(&user.id);
     for b in &binds {
         list_q = list_q.bind(b);
     }
@@ -587,7 +590,8 @@ pub async fn get_item_by_id(
 ) -> Result<impl IntoResponse, StatusCode> {
     let id = normalize_id(&item_id);
     let sql = format!("{SELECT_ITEM} WHERE i.id = ?");
-    let row = sqlx::query_as::<_, DbItemRow>(&sql)
+    // SELECT_ITEM é constante e o ID é vinculado.
+    let row = sqlx::query_as::<_, DbItemRow>(sqlx::AssertSqlSafe(sql))
         .bind(&user.id)
         .bind(&id)
         .fetch_optional(&pool)
@@ -630,7 +634,8 @@ pub async fn fetch_dtos_by_ids(
     }
     let placeholders = vec!["?"; ids.len()].join(",");
     let sql = format!("{SELECT_ITEM} WHERE i.id IN ({placeholders})");
-    let mut q = sqlx::query_as::<_, DbItemRow>(&sql).bind(&user.id);
+    // Apenas a quantidade de placeholders varia; nenhum ID entra no texto SQL.
+    let mut q = sqlx::query_as::<_, DbItemRow>(sqlx::AssertSqlSafe(sql)).bind(&user.id);
     for id in ids {
         q = q.bind(id);
     }
@@ -741,11 +746,10 @@ fn embedded_streams(
     width: Option<i32>,
     height: Option<i32>,
 ) -> Vec<MediaStream> {
-    if let Some(parsed) = streams_json.and_then(|j| serde_json::from_str::<Vec<MediaStream>>(j).ok()) {
-        if !parsed.is_empty() {
+    if let Some(parsed) = streams_json.and_then(|j| serde_json::from_str::<Vec<MediaStream>>(j).ok())
+        && !parsed.is_empty() {
             return parsed;
         }
-    }
 
     let mut streams = Vec::new();
     if let Some(v) = video_codec {

@@ -317,11 +317,10 @@ pub async fn rename(pool: &DbPool, name: &str, new_name: &str) -> Result<(), Lib
         return Err(LibError::EmptyName);
     }
     let lib = get_by_name(pool, name).await?.ok_or(LibError::NotFound)?;
-    if let Some(other) = get_by_name(pool, new_name).await? {
-        if other.id != lib.id {
+    if let Some(other) = get_by_name(pool, new_name).await?
+        && other.id != lib.id {
             return Err(LibError::NameExists);
         }
-    }
     sqlx::query("UPDATE libraries SET name = ? WHERE id = ?")
         .bind(new_name)
         .bind(&lib.id)
@@ -334,8 +333,8 @@ async fn resolve_env_paths(config: &AppConfig) -> Vec<String> {
     let mut paths = Vec::new();
     for dir in &config.media_directories {
         // Pasta padrão (ex.: ./media) é criada na primeira execução; as demais precisam existir.
-        if !dir.exists() {
-            if let Err(e) = tokio::fs::create_dir_all(dir).await {
+        if !dir.exists()
+            && let Err(e) = tokio::fs::create_dir_all(dir).await {
                 warn!("{}", tf!(
                     "Não foi possível criar {}: {}",
                     "Could not create {}: {}",
@@ -344,13 +343,11 @@ async fn resolve_env_paths(config: &AppConfig) -> Vec<String> {
                 ));
                 continue;
             }
-        }
         let abs = std::path::absolute(dir).unwrap_or_else(|_| dir.clone());
-        if let Ok(p) = validate_path(&abs.to_string_lossy()) {
-            if !paths.contains(&p) {
+        if let Ok(p) = validate_path(&abs.to_string_lossy())
+            && !paths.contains(&p) {
                 paths.push(p);
             }
-        }
     }
     paths
 }

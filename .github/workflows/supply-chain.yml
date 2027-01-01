@@ -1,0 +1,71 @@
+name: Segurança da cadeia de suprimentos
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '13 6 * * 1'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      source_sha:
+        description: "Commit dos artefatos, verificado pelo workflow de release"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  auditoria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          path: fonte
+          persist-credentials: false
+      # Mantém a política do workflow atual inclusive ao compilar uma tag anterior.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: politica
+          persist-credentials: false
+      - name: Valida a origem antes de baixar crates
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
+        run: |
+          test "$(git -C fonte rev-parse HEAD)" = "$SOURCE_SHA"
+          python3 -m unittest discover -s politica/tools/ci -p 'test_*.py'
+          python3 politica/tools/ci/verificar-lock.py fonte/Cargo.lock
+      - name: Instala ferramentas fixadas por SHA-256
+        run: |
+          bash politica/tools/ci/instalar-ferramentas-seguranca.sh "$RUNNER_TEMP/security-bin"
+          echo "$RUNNER_TEMP/security-bin" >> "$GITHUB_PATH"
+      - name: Audita vulnerabilidades conhecidas (RustSec)
+        # Executa fora da árvore auditada, com lockfile explícito.
+        run: cargo audit --file fonte/Cargo.lock
+      - name: Baixa dependências com lockfile
+        working-directory: fonte
+        run: cargo fetch --locked
+      - name: Verifica origens da árvore de dependências
+        working-directory: fonte
+        run: cargo deny --locked --offline --config ../politica/deny.toml check sources
+      - name: Gera SBOM CycloneDX do projeto Rust
+        working-directory: fonte
+        env:
+          CARGO_NET_OFFLINE: "true"
+        run: |
+          cargo cyclonedx --format json --spec-version 1.5 --target all --all-features \
+            --override-filename rustyfin-rust.cdx
+          git diff --exit-code -- Cargo.toml Cargo.lock
+          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.5" and
+            (.components | type == "array" and length > 0)' rustyfin-rust.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rust-sbom
+          path: fonte/rustyfin-rust.cdx.json
+          if-no-files-found: error
