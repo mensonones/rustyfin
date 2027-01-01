@@ -248,6 +248,13 @@ impl Monitor {
         registros.atualizar_prioridade(&self.1);
     }
 
+    pub(super) async fn contagens(&self) -> (usize, usize) {
+        let mut registros = self.0.lock().await;
+        registros.limpar();
+        let pausados = registros.ativos.iter().filter(|a| a.dados.is_paused == Some(true)).count();
+        (registros.ativos.len() - pausados, pausados)
+    }
+
     pub(super) async fn listar(&self) -> HashMap<Chave, Reproducao> {
         let mut registros = self.0.lock().await;
         registros.limpar();

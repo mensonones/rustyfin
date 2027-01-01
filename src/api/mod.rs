@@ -205,6 +205,7 @@ pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::
         .layer(axum::middleware::from_fn(idioma_pedido))
         // Allow permissive CORS for web clients and cross-origin mobile apps
         .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn(crate::observabilidade::observar_http))
         // Span e eventos em INFO, inclusive com RUST_LOG=rustyfin=info.
         // Nunca registrar query string nem cabeçalhos de autenticação.
         .layer(

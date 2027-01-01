@@ -33,6 +33,16 @@ internal data class StatusServidor(
     val tmdbIdioma: String
 )
 
+internal data class DiagnosticoServidor(
+    val ram: Long?,
+    val cpu: Double?,
+    val discoLivre: Long?,
+    val cache: Long?,
+    val reproduzindo: Int,
+    val sessoesHls: Int,
+    val falhas: Long
+)
+
 internal data class SessaoCliente(
     val id: Long,
     val userName: String,
@@ -194,6 +204,25 @@ internal object PainelLocal {
             maxTranscodes = ff.optInt("maxTranscodes", 1),
             tmdbConfigurado = tmdb.optBoolean("configured", false),
             tmdbIdioma = tmdb.optString("language", "")
+        )
+    }
+
+    fun diagnostico(): DiagnosticoServidor {
+        val j = JSONObject(pedir(API + "diagnostico"))
+        val r = j.optJSONObject("resources") ?: JSONObject()
+        val sessoes = j.optJSONObject("sessions") ?: JSONObject()
+        fun bytes(chave: String): Long? =
+            if (r.isNull(chave)) null else r.optLong(chave, -1L).takeIf { it >= 0 }
+        val cpu = if (r.isNull("cpuPercent")) null else
+            r.optDouble("cpuPercent").takeIf { it.isFinite() && it >= 0 }
+        return DiagnosticoServidor(
+            ram = bytes("rssBytes"),
+            cpu = cpu,
+            discoLivre = bytes("diskFreeBytes"),
+            cache = bytes("regenerableCacheBytes"),
+            reproduzindo = sessoes.optInt("playing"),
+            sessoesHls = sessoes.optInt("hls"),
+            falhas = j.optLong("failureCount")
         )
     }
 

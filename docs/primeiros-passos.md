@@ -156,16 +156,18 @@ O esquema do banco é atualizado sozinho na subida. Confira a versão em `http:/
 
 ### Backup e restauração
 
-Tudo que o Rustyfin guarda (usuários, bibliotecas, progresso, favoritos, ajustes de legenda) está em
-`./data`. Seus vídeos não são tocados. Para fazer backup com o servidor parado:
+No Docker padrão, o banco, configurações, progresso, favoritos, arte e dados permanentes ficam em `./data`. Não inclua as bibliotecas de vídeo no diretório de backup. Com Python 3 e o código-fonte da versão 0.55.0 ou posterior, execute no host, **com o servidor parado**:
 
 ```bash
 docker compose stop rustyfin
-cp -r data data-backup-$(date +%F)
+python3 tools/backup.py create ./data ./data-backup
+python3 tools/backup.py verify ./data-backup
 docker compose start rustyfin
 ```
 
-Para restaurar, pare o servidor e copie o conteúdo de volta para `./data`. A partir da 0.53.0, avatares e legendas baixadas ficam em `data/cache.userdata` no Docker padrão (ou `userdata/` dentro de `RUSTYFIN_DATA_DIR`, quando definida). Preserve essa pasta junto com o banco e as legendas ao lado dos vídeos. **Antes de atualizar, faça backup de todo o diretório de dados, inclusive o cache antigo.** Após iniciar com sucesso e verificar as fotos e legendas migradas, o cache de miniaturas, legendas extraídas e sessões de vídeo pode ser limpo com o servidor parado. A migração deixa as cópias antigas no lugar. Se usar caminhos personalizados, mantenha `RUSTYFIN_USER_DATA_DIR` no volume persistente.
+Para recuperar, pare o servidor e execute `python3 tools/backup.py restore ./data-backup ./data-restored`. O destino deve ser novo; verifique a cópia, mantenha o diretório original como reserva e só então substitua o diretório de dados ou aponte a configuração para o restaurado. Preserve os caminhos absolutos usados pelo banco. A ferramenta inclui transações SQLite confirmadas no WAL, valida o banco e compara hashes SHA-256 dos arquivos; não criptografa nem autentica o manifesto. Trate a cópia como privada.
+
+A partir da 0.53.0, avatares e legendas baixadas vivem em `data/cache.userdata` no Docker padrão (ou `userdata/` dentro de `RUSTYFIN_DATA_DIR`). Preserve essa pasta e quaisquer diretórios externos definidos por `DATABASE_URL`, `RUSTYFIN_CACHE_DIR` e `RUSTYFIN_USER_DATA_DIR` separadamente, além das legendas ao lado dos vídeos. Para banco com outro nome relativo à origem, use `--database`. A ferramenta não segue links simbólicos. Não há importação/exportação nativa no Android; use apenas onde o diretório de dados esteja acessível com o servidor parado.
 
 ### Rodar sem Docker
 

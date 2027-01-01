@@ -607,7 +607,7 @@
 
   <section id="tab-status" role="tabpanel" aria-label="Diagnóstico" hidden>
     <h2 class="page-heading">Diagnóstico</h2>
-    <div id="statusGrid"></div>
+    <div id="statusGrid"><div id="statusResumo"></div><section id="diagRecursos" class="card"></section></div>
     <details class="card preflight" id="painelPreparos">
       <summary><strong>Versões recomendadas</strong></summary>
       <p class="hint">Conversões MP4 que apareceram em pelo menos duas sessões.
@@ -834,6 +834,28 @@ const IDIOMA = document.documentElement.lang === 'en' ? 'en' : 'pt';
 const LOCALE = IDIOMA === 'en' ? 'en' : 'pt-BR';
 // Português → inglês. A chave é o texto original; o que faltar aparece em português.
 const I18N = {
+  'Recursos e falhas recentes': 'Resources and recent failures',
+  'RAM do processo Rust': 'Rust process RAM',
+  'CPU do processo Rust (1 núcleo = 100%)': 'Rust process CPU (1 core = 100%)',
+  'Espaço livre no volume do cache': 'Free space on cache volume',
+  'Cache regenerável': 'Regenerable cache',
+  'Cache trickplay': 'Trickplay cache',
+  'Reproduções relatadas': 'Reported playbacks',
+  'Reproduções pausadas': 'Paused playbacks',
+  'Sessões HLS': 'HLS sessions',
+  'Eventos nesta execução': 'Events this run',
+  'Nenhuma falha registrada nesta execução.': 'No failures recorded this run.',
+  'Histórico em memória, sem conteúdo dos logs.': 'In-memory history, without log contents.',
+  'Amostras indisponíveis nesta plataforma aparecem como —.': 'Unavailable platform readings appear as —.',
+  'Varredura': 'Scan',
+  'Transcodificação': 'Transcoding',
+  'Banco de dados': 'Database',
+  'Reprodução': 'Playback',
+  'Administração': 'Administration',
+  'Aviso': 'Warning',
+  'Erro': 'Error',
+  'Diagnóstico de recursos indisponível.': 'Resource diagnostics unavailable.',
+
   'Administração': 'Administration',
   'Bibliotecas': 'Libraries',
   'Acervo': 'Collection',
@@ -2194,6 +2216,46 @@ function atualizarSaude(s) {
   $('saude').replaceChildren(...itens.map(([classe, nome, texto, destino]) => el('a', { className: ('chip ' + classe).trim(), href: destino },
     icone(nome), texto)));
 }
+let consultaRecursos;
+function atualizarRecursos() {
+  if (consultaRecursos) return consultaRecursos;
+  consultaRecursos = (async () => {
+    const caixa = $('diagRecursos');
+    try {
+      const d = await api('GET', '/admin/api/diagnostico');
+      const r = d.resources;
+      const bytes = n => n == null ? '—' : n === 0 ? '0 B' : tamanhoLegivel(n);
+      const cpu = r.cpuPercent == null ? '—' : r.cpuPercent.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + '%';
+      const categorias = { scan: 'Varredura', transcode: 'Transcodificação', cache: 'Cache',
+        metadata: 'Metadados', database: 'Banco de dados', playback: 'Reprodução',
+        admin: 'Administração', api: 'API' };
+      const linhas = d.failures.slice(0, 20).map(f => el('li', {},
+        el('strong', { textContent: t(categorias[f.categoria] || 'API') + ' · ' +
+          t(f.nivel === 'warning' ? 'Aviso' : 'Erro') + (f.status == null ? '' : ' · HTTP ' + f.status) }),
+        el('p', { className: 'hint', textContent: new Date(f.timestamp * 1000).toLocaleString(LOCALE) +
+          ' · ×' + numeroBr(f.vezes) })));
+      caixa.replaceChildren(
+        el('h3', { textContent: t('Recursos e falhas recentes') }),
+        el('dl', { className: 'metrics' },
+          metrica(t('RAM do processo Rust'), bytes(r.rssBytes)),
+          metrica(t('CPU do processo Rust (1 núcleo = 100%)'), cpu),
+          metrica(t('Espaço livre no volume do cache'), bytes(r.diskFreeBytes)),
+          metrica(t('Cache regenerável'), bytes(r.regenerableCacheBytes)),
+          metrica(t('Cache trickplay'), bytes(r.trickplayBytes)),
+          metrica(t('Reproduções relatadas'), d.sessions.playing),
+          metrica(t('Reproduções pausadas'), d.sessions.paused),
+          metrica(t('Sessões HLS'), d.sessions.hls),
+          metrica(t('Eventos nesta execução'), d.failureCount)),
+        el('p', { className: 'hint', textContent: t('Amostras indisponíveis nesta plataforma aparecem como —.') }),
+        el('p', { className: 'hint', textContent: t('Histórico em memória, sem conteúdo dos logs.') }),
+        linhas.length ? el('ul', {}, ...linhas) :
+          el('p', { className: 'hint', textContent: t('Nenhuma falha registrada nesta execução.') }));
+    } catch (_) {
+      caixa.replaceChildren(el('p', { className: 'hint', textContent: t('Diagnóstico de recursos indisponível.') }));
+    }
+  })().finally(() => { consultaRecursos = null; });
+  return consultaRecursos;
+}
 let consultaStatus;
 let varreduraSolicitada = false;
 let ultimoDiagnostico;
@@ -2205,6 +2267,7 @@ async function loadStatus() {
 }
 async function atualizarStatus() {
   const s = await api('GET', '/admin/api/status');
+  if (abaAtual?.dataset.tab === 'status') void atualizarRecursos();
   $('srv').textContent = 'v' + s.version;
   $('srv').title = t('{0}, porta {1}', s.serverName, s.port);
   atualizarSaude(s);
@@ -2228,7 +2291,7 @@ async function atualizarStatus() {
   if (ultimoDiagnostico === diagnostico) return s;
   ultimoDiagnostico = diagnostico;
   const detalhes = $('serverDetails')?.open;
-  $('statusGrid').replaceChildren(
+  $('statusResumo').replaceChildren(
     el('dl', { className: 'metrics' }, metrica(t('Filmes'), s.items.movies),
       metrica(t('Séries'), s.items.series), metrica(t('Episódios'), s.items.episodes),
       metrica(t('Bibliotecas'), s.libraries), metrica(t('Usuários'), s.users)),

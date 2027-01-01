@@ -22,6 +22,8 @@ jobs:
         run: cargo fetch --locked
       - name: Clippy sem avisos
         run: cargo clippy --frozen --all-targets -- -D warnings
+      - name: Testa backup e restauração offline
+        run: python3 -m unittest discover -s tools -p test_backup.py
       - name: Run Rust tests
         run: cargo test --frozen
 

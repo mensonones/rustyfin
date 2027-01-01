@@ -111,6 +111,7 @@ Usada por `/admin`. O painel abre em Bibliotecas, onde mostra a última varredur
 |---|---|
 | `GET /admin` | Página do painel; `/admin/favicon[-dark].png` e `/admin/logo[-dark].png` são os ícones (claro e escuro) |
 | `GET /admin/api/status` | Versão instalada do Rustyfin (`version`), contagens, `ffmpeg`, TMDB, descoberta, último scan e `scan.signaturesPending` (arquivos cujo hash ainda é calculado em segundo plano) |
+| `GET /admin/api/diagnostico` | Recursos locais, uptime, sessões e eventos recentes, sem conteúdo de logs |
 | `GET /admin/api/acervo?busca=&biblioteca=&problema=&pagina=&porPagina=` | Filmes e episódios, 50 por página por padrão (`porPagina` de 10 a 200), com `selos` por título (metadados, capa, legenda, assinatura, analisado) e um `resumo` com as contagens do acervo inteiro. `busca` procura no título, na série e no caminho; `biblioteca` é o ID; `problema` é `metadados`, `capa`, `legenda`, `assinatura` ou `analise`. A busca, o filtro e a paginação rodam no servidor, nunca sobre dados já baixados. Valores inválidos respondem 400 e biblioteca inexistente, 404 |
 | `GET /admin/api/acervo/{id}/capa` | Capa do título para as miniaturas do painel, sem token: imagem local, do TMDB ou um quadro do vídeo. Aceita `maxWidth`, `maxHeight` e `quality` |
 | `GET /admin/api/preparos` | Lista conversões MP4 sugeridas e estado do preparo |
@@ -155,3 +156,9 @@ Para desvio progressivo, use `modo: "doisPontos"` e os campos `originalAMs`, `co
 `originalBMs` e `corrigidoBMs`. Se a origem mudar desde a consulta, a escrita retorna HTTP 409.
 
 
+
+## Observabilidade local (0.55.0+)
+
+`GET /admin/api/diagnostico` usa a mesma proteção do painel e responde com `Cache-Control: no-store`. Inclui `uptimeSeconds`, `resources` (`rssBytes`, `cpuPercent`, `diskFreeBytes`, `regenerableCacheBytes`, `trickplayBytes`), `sessions` (`playing`, `paused`, `hls`), `playbackPriority`, `failureCount`, `failures` e `historyLimit`. CPU é do processo (100% = um núcleo), não do FFmpeg; a primeira amostra e métricas não suportadas são `null`. Cache pode mostrar a última leitura ociosa; disco refere-se ao volume do cache. Sessões são relatos recentes e sessões HLS mantidas pelo servidor, não uma contagem exata de espectadores.
+
+`failures` apresenta até 128 grupos, do mais recente ao mais antigo, com `timestamp` (Unix em segundos), `categoria`, `nivel`, `status` (HTTP ou `null`) e `vezes`. Eventos consecutivos iguais em até 60 s são agregados. `failureCount` é o total de eventos, não incidentes únicos. Somente categorias predefinidas de WARN/ERROR emitidos pelo filtro de logs e HTTP 5xx; sem mensagens, URLs, tokens ou IDs. Histórico volátil, sem telemetria externa.

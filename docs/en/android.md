@@ -158,7 +158,7 @@ The server starts automatically on port **`8097`** with the variables recommende
 
 On the app screen (Material Design 3 interface with 5 tabs):
 
-- **Home:** start/stop controls, server address updated automatically when switching Wi-Fi/Ethernet (tap to copy or use **Share**), **QR Code** to connect other devices, library overview (movies, shows, episodes, users), and battery/temperature/encoder status.
+- **Home:** start/stop controls, server address updated automatically when switching Wi-Fi/Ethernet (tap to copy or use **Share**), **QR Code** to connect other devices, library overview (movies, shows, episodes, users), and battery/temperature/encoder status. As of 0.55.0, also shows Rustyfin process RSS/CPU, free disk, regenerable cache and playback/HLS/event counts; unavailable values appear as “—”. Categorized history is on the web Diagnostics tab.
 - **Libraries:** every library in `/admin`, with **Scan now**, **New library** creation, and multi-folder management (**Add folder**, **Replace** with confirmation, and **Remove**), rename and delete libraries (with confirmation; media files are not deleted).
 - **Catalog:** paginated browsing (20 titles), search by title, series or path, library and missing-data filters, episode grouping by series and technical details. Displays existing cover and backdrop artwork when available; tap a thumbnail to open it fullscreen, then close with the X or Back. Does not load videos or fetch artwork from external providers.
 - **Sessions:** connected devices, transcoding summary, and **Disconnect** / **Disconnect all** controls.

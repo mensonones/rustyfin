@@ -303,4 +303,7 @@
     <string name="playback_reason_subtitle">Legenda de imagem precisa ser incorporada.</string>
     <string name="playback_reason_subtitle_unavailable">Legenda de imagem exige conversão indisponível.</string>
     <string name="playback_reason_unknown">Outro motivo da decisão de reprodução.</string>
+    <string name="diagnostics_resource_format">Processo Rust: RAM %1$s · CPU %2$s\nLivre no volume do cache: %3$s · Cache recriável: %4$s</string>
+    <string name="diagnostics_session_format">Reproduções relatadas: %1$d · HLS: %2$d · Eventos: %3$d</string>
+    <string name="diagnostics_unavailable">Diagnóstico de recursos indisponível</string>
 </resources>

@@ -35,10 +35,11 @@ pub struct AdminState {
     pub config: Arc<AppConfig>,
     pub pool: DbPool,
     pub scan: ScanTrigger,
+    pub(crate) amostrador: Arc<crate::observabilidade::Amostrador>,
 }
 
 pub fn router(config: Arc<AppConfig>, pool: DbPool, scan: ScanTrigger) -> Router {
-    let state = AdminState { config, pool, scan };
+    let state = AdminState { config, pool, scan, amostrador: Arc::default() };
     Router::new()
         .route("/admin", get(page))
         .route("/admin/", get(page))
@@ -47,6 +48,7 @@ pub fn router(config: Arc<AppConfig>, pool: DbPool, scan: ScanTrigger) -> Router
         .route("/admin/logo.png", get(logo))
         .route("/admin/logo-dark.png", get(logo_dark))
         .route("/admin/api/status", get(status))
+        .route("/admin/api/diagnostico", get(diagnostico))
         .route("/admin/api/reproducao/perfis", get(super::reproducao_admin::listar_perfis))
         .route("/admin/api/reproducao/titulos", get(super::reproducao_admin::buscar_titulos))
         .route("/admin/api/reproducao/simular", post(super::reproducao_admin::simular))
@@ -649,6 +651,16 @@ async fn desligar(ConnectInfo(addr): ConnectInfo<SocketAddr>) -> StatusCode {
 async fn scan_now(State(st): State<AdminState>) -> StatusCode {
     library::request_scan_now(&st.scan);
     StatusCode::NO_CONTENT
+}
+
+async fn diagnostico(
+    State(st): State<AdminState>,
+    Extension(monitor): Extension<super::monitor_reproducao::Monitor>,
+) -> Response {
+    let (reproduzindo, pausados) = monitor.contagens().await;
+    ([(header::CACHE_CONTROL, "no-store")], Json(
+        st.amostrador.snapshot(&st.config, reproduzindo, pausados).await,
+    )).into_response()
 }
 
 async fn status(State(st): State<AdminState>) -> Response {

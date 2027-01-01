@@ -7,6 +7,7 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    rustyfin::observabilidade::iniciar();
     // Initialize logging
     tracing_subscriber::registry()
         .with(
@@ -14,6 +15,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 .unwrap_or_else(|_| "rustyfin=info,tower_http=debug".into()),
         )
         .with(tracing_subscriber::fmt::layer())
+        .with(rustyfin::observabilidade::Camada)
         .init();
 
     info!("{}", t!(
