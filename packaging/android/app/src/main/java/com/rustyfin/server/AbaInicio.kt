@@ -37,6 +37,7 @@ internal class AbaInicio(
     private lateinit var statUsers: TextView
     private lateinit var deviceStatusText: TextView
     private lateinit var diagnosticoText: TextView
+    private lateinit var scanAviso: TextView
     private lateinit var thermalBanner: TextView
 
     private var ultimaUrlQr: String? = null
@@ -166,6 +167,12 @@ internal class AbaInicio(
             textSize = 12f
         }
         cartao.addView(diagnosticoText)
+        scanAviso = rotuloPequeno("").apply {
+            setTextColor(Color.parseColor(TelaServidor.AMBAR))
+            setPadding(0, dp(10), 0, 0)
+            visibility = View.GONE
+        }
+        cartao.addView(scanAviso)
 
         thermalBanner = TextView(this).apply {
             text = getString(R.string.thermal_warning)
@@ -302,6 +309,10 @@ internal class AbaInicio(
             getString(R.string.diagnostics_resource_format, bytes(d.ram), cpu, bytes(d.discoLivre), bytes(d.cache)) +
                 "\n" + getString(R.string.diagnostics_session_format, d.reproduzindo, d.sessoesHls, d.falhas)
         } ?: getString(R.string.diagnostics_unavailable)
+        scanAviso.visibility = if (ativo && status?.scanCompleto == false) View.VISIBLE else View.GONE
+        val indisponiveis = status?.scanRaizesIndisponiveis ?: 0
+        scanAviso.text = getString(R.string.scan_incomplete_warning) +
+            if (indisponiveis > 0) " " + getString(R.string.scan_unavailable_roots, indisponiveis) else ""
         thermalBanner.text = getString(
             if (RustyfinService.pausaTermicaAtiva) R.string.thermal_paused else R.string.thermal_warning
         )

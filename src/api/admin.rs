@@ -686,7 +686,9 @@ async fn status(State(st): State<AdminState>) -> Response {
         .fetch_one(&st.pool)
         .await
         .unwrap_or(0);
-    let (running, pending, last_finished, last_files) = library::scan_status();
+    let (running, pending) = library::scan_em_andamento();
+    let ultimo = library::ultimo_scan();
+    let anterior = ultimo.unwrap_or_default();
     let rt = settings::snapshot();
 
     Json(json!({
@@ -708,7 +710,14 @@ async fn status(State(st): State<AdminState>) -> Response {
         "tmdb": { "configured": rt.tmdb_api_key.is_some(), "language": rt.tmdb_language },
         "items": { "movies": count_of("Movie"), "episodes": count_of("Episode"), "series": series.0 },
         "libraries": libs,
-        "scan": { "running": running, "pending": pending, "lastFinished": last_finished, "lastFiles": last_files, "signaturesPending": assinaturas_pendentes }
+        "scan": {
+            "running": running, "pending": pending,
+            "lastFinished": anterior.fim, "lastFiles": anterior.resultado.arquivos,
+            "lastComplete": ultimo.map(|s| s.resultado.completo),
+            "unavailableRoots": anterior.resultado.raizes_indisponiveis,
+            "requireMarker": crate::scanner::exigir_marcador(),
+            "signaturesPending": assinaturas_pendentes
+        }
     }))
     .into_response()
 }

@@ -3,6 +3,16 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.57.0] - 2027-01-01
+
+### Adicionado
+- Proteção opcional de mídia removível: `RUSTYFIN_SCAN_REQUIRE_MARKER=1` exige um arquivo regular `.rustyfin-media` em cada raiz de biblioteca. Uma raiz sem marcador não é varrida nem por uma biblioteca ancestral; raízes são revalidadas antes da reassociação e da limpeza. O serviço OpenWrt aceita `require_marker '1'` (opt-in).
+- Diagnóstico da última varredura: resultado completo/incompleto, quantidade de raízes indisponíveis e estado da proteção no painel web e na API; aviso de varredura incompleta (incluindo raízes indisponíveis) na aba Início do Android.
+
+### Corrigido
+- Erros nas tarefas de indexação agora impedem a remoção de itens ausentes naquele ciclo. O scan anterior incompleto não é apresentado como sucesso.
+- APK Android: versionName 0.57.0 e versionCode 28, preservando a assinatura de atualização.
+
 ## [0.56.0] - 2027-01-01
 
 ### Adicionado

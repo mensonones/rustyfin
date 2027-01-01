@@ -56,6 +56,10 @@ The `linux-aarch64-musl` package (ARM64, static ELF) may work on Linux systems w
 
 6. Stop with `/etc/init.d/rustyfin stop` before unmounting; disable with `/etc/init.d/rustyfin disable`. To update, stop first, preserve the data directory and make an [offline backup](configuration.md). Removing the service does not require deleting media or configuration.
 
+## Additional protection against drive disconnects
+
+From v0.57.0, set `option require_marker '1'` in `/etc/config/rustyfin` **after** creating `.rustyfin-media` in every actually mounted media root (e.g. `touch /mnt/rustyfin/media/.rustyfin-media`). Restart the service. The option is disabled by default to avoid blocking existing installations without markers. See [removable media protection](configuration.md#protecting-removable-and-network-media) for details and limitations.
+
 ## Pending validation
 
 CI: the ARM64 musl build checks ELF architecture and absence of dynamic loader/libraries, starts the server, probes synthetic media with a simulated FFprobe, negotiates Direct Play, confirms HTTP 206/Range and ensures FFmpeg is never called. procd is tested with simulated functions. Boot, USB mounts, actual resource use, long playback and routing impact still require real OpenWrt hardware.

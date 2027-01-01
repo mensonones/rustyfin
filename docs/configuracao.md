@@ -64,6 +64,7 @@ Essa opção só muda a versão anunciada aos clientes. O painel mostra a versã
 | `RUSTYFIN_DIRECT_PLAY_ONLY` | `false` | Modo opt-in que impede executar FFmpeg, inclusive remux/transcode, miniaturas e conversão de legendas; FFprobe continua ativo |
 | `RUSTYFIN_DB_MAX_CONNECTIONS` | `10` | Limite de conexões SQLite (2 a 10, valores inválidos usam o padrão) |
 | `RUSTYFIN_SCAN_CONCURRENCY` | núcleos (2 a 8) | Arquivos analisados em paralelo (`ffprobe`), valor explícito de 1 a 32; timeout de 60 segundos por análise |
+| `RUSTYFIN_SCAN_REQUIRE_MARKER` | `false` | Se ativado, exige o arquivo regular `.rustyfin-media` em cada raiz para proteger o catálogo contra desmontagens |
 | `RUSTYFIN_WATCH` | `true` | Monitora as pastas por eventos do sistema de arquivos. O scan periódico continua como reserva, útil em unidades de rede |
 
 ### Reprodução
@@ -189,3 +190,12 @@ Veja também [reprodução](reproducao.md#legendas).
 - `ffmpeg` e `ffprobe`: duração, codecs, trilhas, miniaturas, legendas, remux e transcode. Sem eles, o servidor continua
   em Direct Play e os campos de mídia ficam vazios.
 - `curl`: consultas ao TMDB e download de imagens.
+
+
+## Proteção de mídia removível e de rede
+
+Para armazenamento que pode desaparecer deixando o diretório do ponto de montagem ainda existente, habilite `RUSTYFIN_SCAN_REQUIRE_MARKER=1` antes de iniciar o servidor. Com cada unidade/compartilhamento realmente montado, crie um arquivo regular vazio chamado `.rustyfin-media` diretamente em **cada raiz de mídia configurada** (inclusive raízes aninhadas), por exemplo `touch /mnt/media/.rustyfin-media`. Não deixe o marcador no diretório subjacente quando a unidade estiver desmontada. O conteúdo do marcador não importa; links simbólicos não são aceitos.
+
+Sem marcador ou acesso à raiz, o Rustyfin pula a pasta (inclusive na varredura de uma raiz ancestral) e suspende a remoção automática de órfãos e a reassociação quando a enumeração está incompleta. Revalida as raízes antes da reassociação, antes de indexar cada raiz e antes da limpeza. Outras raízes disponíveis ainda podem ser indexadas; erros de indexação também bloqueiam a limpeza. Ao reconectar a unidade correta, faça um novo scan. Uma exclusão real continua sendo processada se o marcador e todas as raízes permanecerem disponíveis.
+
+O modo é opt-in para instalações existentes, configurável por ambiente ou pela opção `require_marker` do serviço OpenWrt. Os painéis Android e web avisam sobre scans incompletos mesmo sem o modo; o Android ainda não possui controle nativo para habilitá-lo. O último resultado da API administrativa reinicia com o serviço. É uma proteção por melhor esforço, não um snapshot de sistema de arquivos nem substituto de backup: uma desconexão entre verificações ou um marcador em volume incorreto pode não ser identificada.

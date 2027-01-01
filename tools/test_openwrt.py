@@ -23,7 +23,7 @@ config_get() {
     export "$1=$value"
 }
 config_get_bool() {
-    case "$3" in enabled) export "$1=$ENABLED" ;; discovery) export "$1=0" ;; esac
+    case "$3" in enabled) export "$1=$ENABLED" ;; discovery) export "$1=0" ;; require_marker) export "$1=$REQUIRE_MARKER" ;; esac
 }
 montado() { [ "$MOUNTED" = 1 ]; }
 id() { printf '%s\n' "$UID_MOCK"; }
@@ -59,7 +59,7 @@ class OpenWrtTests(unittest.TestCase):
                                                         f'data="{root}/data"\n\texe="{root}/bin/rustyfin"'))
             env = {**os.environ, "ROOT": "/mnt/rustyfin", "HOST_IP": "127.0.0.1",
                    "PORT": "8097", "SERVER_ID": "a1" * 16, "PASSWORD": "",
-                   "ENABLED": "1", "MOUNTED": "1", "UID_MOCK": "1000", **overrides}
+                   "ENABLED": "1", "MOUNTED": "1", "UID_MOCK": "1000", "REQUIRE_MARKER": "0", **overrides}
             return subprocess.run(["sh", "-c", MOCK, "test", str(script)],
                                   env=env, text=True, capture_output=True)
 
@@ -80,6 +80,11 @@ class OpenWrtTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result)
                 self.assertNotIn("OPEN", result.stdout)
 
+    def test_marker_opt_in(self):
+        result = self.run_service(REQUIRE_MARKER="1")
+        self.assertEqual(result.returncode, 0, result)
+        self.assertIn("arg:RUSTYFIN_SCAN_REQUIRE_MARKER=1", result.stdout)
+
     def test_local_and_lan(self):
         for overrides in [{}, {"HOST_IP": "192.168.1.2", "PASSWORD": "test-only"}]:
             with self.subTest(overrides=overrides):
@@ -88,7 +93,7 @@ class OpenWrtTests(unittest.TestCase):
                 for line in ("param:user\narg:rustyfin", "arg:RUSTYFIN_DIRECT_PLAY_ONLY=1",
                              "arg:RUSTYFIN_DB_MAX_CONNECTIONS=4", "arg:RUSTYFIN_SCAN_CONCURRENCY=1",
                              "arg:RUSTYFIN_CACHE_MAX_BYTES=67108864", "arg:TOKIO_WORKER_THREADS=2",
-                             "arg:RUSTYFIN_WATCH=0", "arg:RUSTYFIN_SCAN_INTERVAL_SECS=0",
+                             "arg:RUSTYFIN_SCAN_REQUIRE_MARKER=0", "arg:RUSTYFIN_WATCH=0", "arg:RUSTYFIN_SCAN_INTERVAL_SECS=0",
                              "param:respawn\narg:3600\narg:10\narg:3", "CLOSE"):
                     self.assertIn(line, result.stdout)
 

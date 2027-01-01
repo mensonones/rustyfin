@@ -56,6 +56,10 @@ O exemplo `packaging/embedded/rustyfin.env.example` funciona também em Linux co
 
 6. Pare com `/etc/init.d/rustyfin stop` antes de desmontar; desabilite com `/etc/init.d/rustyfin disable`. Para atualizar o binário, pare primeiro, preserve o diretório de dados e faça [backup offline](configuracao.md). Não remova arquivos de configuração ou a mídia para desinstalar o serviço.
 
+## Proteção adicional contra desconexão do disco
+
+A partir da v0.57.0, configure `option require_marker '1'` em `/etc/config/rustyfin` **depois** de criar `.rustyfin-media` dentro de cada raiz de mídia realmente montada (ex.: `touch /mnt/rustyfin/media/.rustyfin-media`). Reinicie o serviço. A opção não vem ligada para evitar bloquear instalações existentes sem marcador. Veja detalhes, aviso no painel e limites em [proteção de mídia removível](configuracao.md#proteção-de-mídia-removível-e-de-rede).
+
 ## Validação pendente
 
 CI: o build ARM64 musl verifica arquitetura e ausência de loader/bibliotecas dinâmicas, inicia o servidor, analisa mídia de teste via FFprobe simulado, negocia Direct Play, confirma HTTP 206/Range e verifica que FFmpeg nunca é invocado. O serviço procd é testado com funções simuladas. Ainda é necessário validar boot, montagem USB, consumo real, reprodução prolongada e impacto no roteamento em OpenWrt físico.
