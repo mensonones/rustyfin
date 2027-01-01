@@ -38,8 +38,49 @@ internal data class SessaoCliente(
     val userName: String,
     val client: String,
     val device: String,
-    val lastUsed: Long
+    val lastUsed: Long,
+    val reproducao: ReproducaoCliente? = null
 )
+
+internal data class ReproducaoCliente(
+    val titulo: String,
+    val modo: String,
+    val protocolo: String,
+    val origemModo: String,
+    val posicao: Long?,
+    val duracao: Long?,
+    val pausado: Boolean?,
+    val video: String,
+    val audio: String,
+    val bitrate: Long?,
+    val plano: String,
+    val motivos: List<String>
+) {
+    companion object {
+        fun ler(p: JSONObject): ReproducaoCliente {
+            fun texto(obj: JSONObject?, chave: String): String =
+                if (obj == null || obj.isNull(chave)) "" else obj.optString(chave)
+            fun numero(chave: String): Long? =
+                if (p.isNull(chave)) null else p.optLong(chave).takeIf { it >= 0 }
+            val plano = p.optJSONObject("plano")
+            val motivos = plano?.optJSONArray("motivos")
+            return ReproducaoCliente(
+                titulo = texto(p, "titulo"),
+                modo = texto(p, "modo"),
+                protocolo = texto(p, "protocolo"),
+                origemModo = texto(p, "origemModo"),
+                posicao = numero("positionTicks"),
+                duracao = numero("durationTicks"),
+                pausado = if (p.isNull("isPaused")) null else p.optBoolean("isPaused"),
+                video = texto(p, "videoCodec"),
+                audio = texto(p, "audioCodec"),
+                bitrate = numero("sourceBitrate"),
+                plano = texto(plano, "modo"),
+                motivos = List(motivos?.length() ?: 0) { motivos?.optString(it).orEmpty() }
+            )
+        }
+    }
+}
 
 internal data class UsuarioResumo(
     val id: String,
@@ -244,7 +285,8 @@ internal object PainelLocal {
                 userName = s.optString("userName", "-"),
                 client = s.optString("client", ""),
                 device = s.optString("device", ""),
-                lastUsed = s.optLong("lastUsed", 0L)
+                lastUsed = s.optLong("lastUsed", 0L),
+                reproducao = s.optJSONObject("playback")?.let { ReproducaoCliente.ler(it) }
             )
         }
     }

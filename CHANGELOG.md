@@ -3,6 +3,11 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.51.0] - 2026-12-31
+
+### Adicionado
+- **Monitoramento de reprodução:** painel web e aba Sessões do Android exibem título, posição, duração, estado, codecs e bitrate estimado do arquivo, modo relatado pelo cliente ou observado em requisições de mídia bem-sucedidas, e o plano negociado com seus motivos. Identifica Direct Play, Remux, transcodificação e versão preparada. Atualiza a cada cinco segundos com a tela de sessões aberta. Uma reprodução recente por token, mantida em memória por até dois minutos sem relatos; o fim da reprodução a remove. Sem alterações ao FFmpeg, à estratégia de energia ou ao pipeline de streaming.
+
 ## [0.50.0] - 2026-12-31
 
 ### Adicionado

@@ -487,6 +487,7 @@ mod tests {
             item_id: Some("filme".into()),
             position_ticks: Some(0),
             is_paused: Some(pausado),
+            play_method: None,
             play_session_id: Some(sessao.into()),
             audio_stream_index: None,
             subtitle_stream_index: None,

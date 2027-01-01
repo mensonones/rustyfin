@@ -132,7 +132,9 @@ Usada por `/admin`. O painel abre em Bibliotecas, onde mostra a última varredur
 | `POST /admin/api/quickconnect/authorize` | Autoriza um código de Quick Connect para um usuário (`code`, `userId`); só da rede local |
 | `POST /admin/api/users/{id}/playback` | Preferências de áudio e legenda (`audioLanguage`, `playDefaultAudio`, `subtitleLanguage`, `subtitleMode`) |
 | `POST/DELETE /admin/api/users/{id}/avatar` | Foto de perfil (corpo: bytes da imagem) |
-| `GET /admin/api/sessions`, `DELETE /admin/api/sessions[/{id}]` | Dispositivos conectados; encerrar uma ou todas as sessões |
+| `GET /admin/api/sessions`, `DELETE /admin/api/sessions[/{id}]` | Dispositivos conectados e reprodução recente (objeto `playback`, ou `null`); encerrar uma ou todas as sessões |
+
+**Monitor de reprodução:** `playback` inclui `titulo`, `itemId`, `positionTicks`, `durationTicks`, `isPaused`, `videoCodec`, `audioCodec`, `sourceBitrate`, `modo` (`direct_play`, `remux`, `transcode`, `preparado` ou `null`), `protocolo`, `origemModo` (`servidor` ou `cliente`) e `plano` (decisão negociada, não confirmação). O bitrate estima o arquivo original em bits/s, não a taxa de rede. Requer relatos de início/progresso; a última reprodução por token expira após 120 s sem relatos. Sem histórico persistente.
 
 Erros de validação devolvem `400` com `{"Message": "..."}`.
 

@@ -1680,3 +1680,76 @@ async fn painel_recusa_outra_origem_e_host_falso() {
     let vazio = [("authorization", "Basic QWRtaW46")]; // Admin:
     assert_eq!(get_de(&aberto.app, rota, "192.168.1.9:5000", &vazio).await, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
+    let s = server("monitor-reproducao").await;
+    let config = test_config(&s.dir);
+    let pool = db::init_db(&config.database_url).await.unwrap();
+    let token = login(&s.app, "Admin").await;
+    let outro = login(&s.app, "Admin").await;
+    let item = "aabbcc";
+    let arquivo = s.dir.join("filme.mkv");
+    std::fs::write(&arquivo, b"video de teste").unwrap();
+    sqlx::query(
+        "INSERT INTO items (id, name, path, media_type, container, video_codec, audio_codec, \
+         duration_ticks, size_bytes) VALUES (?, 'Filme', ?, 'Movie', 'mkv', 'h264', 'aac', \
+         1000000000, 100000000)",
+    )
+    .bind(item).bind(arquivo.to_str().unwrap()).execute(&pool).await.unwrap();
+
+    let (status, plano) = call(
+        &s.app, Method::POST, &format!("/Items/{item}/PlaybackInfo"), Some(&token),
+        Some(json!({})),
+    ).await;
+    assert_eq!(status, StatusCode::OK);
+    let sessao = plano["PlaySessionId"].as_str().unwrap();
+    let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
+    assert!(lista.as_array().unwrap().iter().all(|s| s["playback"].is_null()));
+
+    let relato = json!({
+        "ItemId": item, "PlaySessionId": sessao, "PositionTicks": 100000000,
+        "IsPaused": false,
+    });
+    assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing", Some(&token),
+        Some(relato.clone())).await.0, StatusCode::NO_CONTENT);
+    let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
+    let a = lista.as_array().unwrap().iter().find(|s| !s["playback"].is_null()).unwrap();
+    assert_eq!(a["playback"]["titulo"], "Filme");
+    assert!(a["playback"]["modo"].is_null(), "plano não confirma modo");
+    assert!(a["playback"]["plano"].is_object());
+    assert_eq!(a["playback"]["sourceBitrate"], 8_000_000);
+    assert_eq!(lista.as_array().unwrap().iter().filter(|s| !s["playback"].is_null()).count(), 1);
+    assert!(!lista.to_string().contains(&token));
+    assert!(!lista.to_string().contains(&outro));
+
+    let rota = format!("/Videos/{item}/stream?PlaySessionId={sessao}");
+    assert_eq!(corpo(&s.app, Method::GET, &rota, Some(&token), None).await.0, StatusCode::OK);
+    let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
+    let a = lista.as_array().unwrap().iter().find(|s| !s["playback"].is_null()).unwrap();
+    assert_eq!(a["playback"]["modo"], "direct_play");
+    assert_eq!(a["playback"]["origemModo"], "servidor");
+    assert_eq!(a["playback"]["protocolo"], "HTTP");
+
+    let pausa = json!({
+        "ItemId": item, "PlaySessionId": sessao, "PositionTicks": 200000000,
+        "IsPaused": true, "PlayMethod": "Transcode",
+    });
+    assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing/Progress", Some(&token),
+        Some(pausa)).await.0, StatusCode::NO_CONTENT);
+    let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
+    let a = lista.as_array().unwrap().iter().find(|s| !s["playback"].is_null()).unwrap();
+    assert_eq!(a["playback"]["modo"], "direct_play");
+    assert_eq!(a["playback"]["positionTicks"], 200_000_000);
+    assert_eq!(a["playback"]["isPaused"], true);
+
+    // Um Stopped de outro token não apaga a reprodução exibida.
+    assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing/Stopped", Some(&outro),
+        Some(relato.clone())).await.0, StatusCode::NO_CONTENT);
+    let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
+    assert!(lista.as_array().unwrap().iter().any(|s| !s["playback"].is_null()));
+    assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing/Stopped", Some(&token),
+        Some(relato)).await.0, StatusCode::NO_CONTENT);
+    let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
+    assert!(lista.as_array().unwrap().iter().all(|s| s["playback"].is_null()));
+}

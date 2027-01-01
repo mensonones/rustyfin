@@ -658,8 +658,9 @@ async fn lookup_token_with_ttl(pool: &DbPool, token: &str, ttl_secs: i64) -> Res
 }
 
 /// Dispositivo conectado (um token). O token em si nunca sai do servidor.
-#[derive(Debug, sqlx::FromRow)]
+#[derive(sqlx::FromRow)]
 pub struct SessionRow {
+    pub(crate) token: String,
     pub id: i64,
     pub user_id: String,
     pub user_name: String,
@@ -672,7 +673,7 @@ pub struct SessionRow {
 
 pub async fn list_sessions(pool: &DbPool) -> Result<Vec<SessionRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT t.rowid AS id, t.user_id, u.name AS user_name, t.client, t.device, t.device_id, \
+        "SELECT t.token, t.rowid AS id, t.user_id, u.name AS user_name, t.client, t.device, t.device_id, \
                 t.created_at, t.last_used \
          FROM access_tokens t JOIN users u ON u.id = t.user_id ORDER BY t.last_used DESC",
     )

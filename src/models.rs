@@ -405,6 +405,7 @@ pub struct PlaybackProgressReport {
     pub item_id: Option<String>,
     pub position_ticks: Option<i64>,
     pub is_paused: Option<bool>,
+    pub play_method: Option<serde_json::Value>,
     pub play_session_id: Option<String>,
     pub audio_stream_index: Option<i32>,
     pub subtitle_stream_index: Option<i32>,

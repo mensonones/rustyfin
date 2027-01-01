@@ -19,7 +19,7 @@ use axum::{
     middleware::{from_fn_with_state, Next},
     response::{Html, IntoResponse, Response},
     routing::{get, post},
-    Json, Router,
+    Extension, Json, Router,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
@@ -445,7 +445,11 @@ fn user_json(u: &users::User) -> Value {
     })
 }
 
-async fn sessions_list(State(st): State<AdminState>) -> Response {
+async fn sessions_list(
+    State(st): State<AdminState>,
+    Extension(monitor): Extension<super::monitor_reproducao::Monitor>,
+) -> Response {
+    let ativas = monitor.listar().await;
     match users::list_sessions(&st.pool).await {
         Ok(rows) => Json(
             rows.iter()
@@ -459,6 +463,7 @@ async fn sessions_list(State(st): State<AdminState>) -> Response {
                         "deviceId": s.device_id,
                         "createdAt": s.created_at,
                         "lastUsed": s.last_used,
+                        "playback": super::monitor_reproducao::Monitor::para_token(&ativas, &s.token),
                     })
                 })
                 .collect::<Vec<_>>(),

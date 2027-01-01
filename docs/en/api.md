@@ -140,7 +140,9 @@ given in the description.
 | `POST /admin/api/quickconnect/authorize` | Authorizes a Quick Connect code for a user (`code`, `userId`); local network only |
 | `POST /admin/api/users/{id}/playback` | Audio and subtitle preferences (`audioLanguage`, `playDefaultAudio`, `subtitleLanguage`, `subtitleMode`) |
 | `POST/DELETE /admin/api/users/{id}/avatar` | Profile picture (body: the image bytes) |
-| `GET /admin/api/sessions`, `DELETE /admin/api/sessions[/{id}]` | Connected devices; end one or all sessions |
+| `GET /admin/api/sessions`, `DELETE /admin/api/sessions[/{id}]` | Connected devices and recent playback (`playback` object or `null`); end one or all sessions |
+
+**Playback monitor:** `playback` includes `titulo` (title), `itemId`, `positionTicks`, `durationTicks`, `isPaused`, `videoCodec`, `audioCodec`, `sourceBitrate`, `modo` (`direct_play`, `remux`, `transcode`, `preparado` or `null`), `protocolo`, `origemModo` (`servidor` for server or `cliente` for client) and `plano` (negotiated plan, not confirmation). Bitrate estimates the source file in bits/s, not network throughput. Requires playing/progress reports; the latest playback per token expires after 120 s without reports. No persistent history.
 
 Validation errors return `400` with `{"Message": "..."}`.
 

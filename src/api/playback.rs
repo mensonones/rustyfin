@@ -3,7 +3,8 @@ use crate::{
         auth::{CurrentCreds, CurrentUser},
         items::{build_streams, sql_legendas_manuais},
         preparos::{self, Preparos},
-        reproducao_admin::Perfis,
+        reproducao_admin::{self, Perfis},
+        monitor_reproducao::Monitor,
         shows::normalize_id,
     },
     db::DbPool,
@@ -23,10 +24,10 @@ pub(super) struct FonteReproducao {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) container: Option<String>,
-    duration_ticks: Option<i64>,
+    pub(super) duration_ticks: Option<i64>,
     size_bytes: Option<i64>,
     pub(super) video_codec: Option<String>,
-    audio_codec: Option<String>,
+    pub(super) audio_codec: Option<String>,
     width: Option<i32>,
     height: Option<i32>,
     streams_json: Option<String>,
@@ -140,6 +141,7 @@ pub(super) async fn get_playback_info(
     CurrentUser(user): CurrentUser,
     CurrentCreds(creds): CurrentCreds,
     Extension(perfis): Extension<Perfis>,
+    Extension(monitor): Extension<Monitor>,
     Path(item_id): Path<String>,
     payload: Option<Json<PlaybackInfoRequest>>,
 ) -> Result<impl IntoResponse, StatusCode> {
@@ -154,6 +156,7 @@ pub(super) async fn get_playback_info(
     let ffmpeg_ok = transcode::can_transcode();
     let avaliacao = fonte.avaliar(&req, &streams, ffmpeg_ok);
     perfis.registrar(&creds.device, &req, &fonte, &avaliacao).await;
+    let diagnostico = reproducao_admin::resultado(&avaliacao);
     let Avaliacao { plano, motivos, legenda_queimada, .. } = avaliacao;
     tracing::debug!(item = fonte.id, ?motivos, ?plano, "{}", t!(
         "Decisão de reprodução",
@@ -166,6 +169,7 @@ pub(super) async fn get_playback_info(
         }
     }
     let play_session_id = Uuid::new_v4().simple().to_string();
+    monitor.negociar(&creds, &fonte.id, &play_session_id, diagnostico).await;
     let bitrate = fonte.bitrate();
     // Se o cliente informou faixas explícitas num episódio, lembra a escolha para os próximos episódios da série.
     if req.audio_stream_index.is_some() || req.subtitle_stream_index.is_some() {
@@ -243,10 +247,13 @@ pub(super) async fn report_playing(
     State(pool): State<DbPool>,
     CurrentUser(user): CurrentUser,
     Extension(preparos): Extension<Preparos>,
+    CurrentCreds(creds): CurrentCreds,
+    Extension(monitor): Extension<Monitor>,
     payload: Option<Json<PlaybackProgressReport>>,
 ) -> impl IntoResponse {
     if let Some(Json(p)) = payload {
         preparos.relatar(&user.id, &p, false).await;
+        monitor.relatar(&pool, &user, &creds, &p).await;
         if let Some(item_id) = p.item_id.as_deref() {
             if p.audio_stream_index.is_some() || p.subtitle_stream_index.is_some() {
                 registrar_faixas_por_item(&pool, &user.id, item_id, p.audio_stream_index, p.subtitle_stream_index).await;
@@ -269,9 +276,12 @@ pub(super) async fn report_progress(
     State(pool): State<DbPool>,
     CurrentUser(user): CurrentUser,
     Extension(preparos): Extension<Preparos>,
+    CurrentCreds(creds): CurrentCreds,
+    Extension(monitor): Extension<Monitor>,
     Json(payload): Json<PlaybackProgressReport>,
 ) -> impl IntoResponse {
     preparos.relatar(&user.id, &payload, false).await;
+    monitor.relatar(&pool, &user, &creds, &payload).await;
     let audio_idx = payload.audio_stream_index;
     let sub_idx = payload.subtitle_stream_index;
     if let Some(item_id) = payload.item_id {
@@ -297,9 +307,12 @@ pub(super) async fn report_stopped(
     State(pool): State<DbPool>,
     CurrentUser(user): CurrentUser,
     Extension(preparos): Extension<Preparos>,
+    CurrentCreds(creds): CurrentCreds,
+    Extension(monitor): Extension<Monitor>,
     Json(payload): Json<PlaybackProgressReport>,
 ) -> impl IntoResponse {
     preparos.relatar(&user.id, &payload, true).await;
+    monitor.parar(&creds, &payload).await;
     // Parou de assistir: libera o ffmpeg e a vaga de transcodificação na hora (em vez de esperar os 90 s ociosos).
     if let Some(play_session) = payload.play_session_id.as_deref() {
         crate::transcode::stop_play_session(play_session).await;
