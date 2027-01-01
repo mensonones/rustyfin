@@ -53,7 +53,7 @@ jobs:
         run: cargo fetch --locked
       - name: Verifica origens da árvore de dependências
         working-directory: fonte
-        run: cargo deny --locked --offline check --config ../politica/deny.toml sources
+        run: cargo deny --locked --offline --config ../politica/deny.toml check sources
       - name: Gera SBOM CycloneDX do projeto Rust
         working-directory: fonte
         env:
