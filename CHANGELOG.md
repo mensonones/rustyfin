@@ -3,6 +3,15 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.58.0] - 2027-01-01
+
+### Corrigido
+- Stream progressivo: confirma a saída inicial do FFmpeg antes de responder HTTP 200. Para transcodificação por hardware, guarda até 16 KiB e tenta `libx264` uma vez se o início falhar ou exceder 20 s, depois de confirmar a saída do processo anterior e sem liberar a vaga. Não altera o Direct Play nem converte remux em transcode.
+- Falha do FFmpeg após o início do stream progressivo passa a interromper o corpo HTTP com erro (sem misturar um segundo contêiner). O cliente precisa reconectar para recuperar uma falha após a entrega da saída inicial.
+- HLS: confirma a saída do processo antes de reiniciar, remover ou ceder a sessão. Limpeza em segundo plano só opera em diretórios renomeados; falha de renomeação bloqueia o início de EVENT com pasta antiga, em vez de apagá-la em paralelo.
+- HLS EVENT: uma nova solicitação de playlist pode repetir uma vez uma execução que falhou antes de gerar a playlist. Não reinicia silenciosamente playlists já publicadas. O fallback VOD para software sobrevive a uma nova consulta à mesma playlist.
+- APK Android: versionName 0.58.0 e versionCode 29.
+
 ## [0.57.0] - 2027-01-01
 
 ### Adicionado

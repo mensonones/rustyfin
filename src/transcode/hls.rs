@@ -1,6 +1,7 @@
 use std::{
     collections::{hash_map::DefaultHasher, HashMap},
     hash::{Hash, Hasher},
+    io,
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
@@ -16,7 +17,7 @@ use tokio::{
 use tracing::{info, warn};
 
 use super::{TranscodeParams, SpawnError, Settings, HLS_SEGMENT_SECS, build_args, HdrToneMap, Container, HLS_IDLE};
-use super::process::{acquire_slot, settings};
+use super::process::{acquire_slot, encerrar, settings};
 
 static SESSIONS: OnceLock<Mutex<HashMap<String, HlsSession>>> = OnceLock::new();
 
@@ -27,31 +28,48 @@ fn sessions() -> &'static Mutex<HashMap<String, HlsSession>> {
 
 static LIXO: AtomicU64 = AtomicU64::new(0);
 
-/// Tira a pasta de uma sessão do caminho da chave sem esperar para apagá-la: renomeia (rápido e atômico) para um nome
-/// único e apaga o conteúdo em segundo plano. Assim a limpeza nunca alcança a pasta de uma sessão nova que reutilize a
-/// mesma chave, e quem chama pode estar com a trava das sessões sem bloquear os outros espectadores por causa de uma
-/// árvore com milhares de segmentos. Chame com a trava das sessões ainda em mãos, para a troca não ser ultrapassada.
-async fn descartar_pasta(dir: &Path) {
+/// Tira a pasta do caminho da chave antes de apagar em segundo plano. Se o rename falhar,
+/// preserva a pasta e impede o início de uma nova sessão EVENT naquele caminho.
+async fn descartar_pasta(dir: &Path) -> io::Result<()> {
     let numero = LIXO.fetch_add(1, Ordering::Relaxed);
     let base = dir.file_name().map_or_else(|| "sessao".into(), |n| n.to_string_lossy().into_owned());
     let destino = dir.with_file_name(format!("{base}.apagar-{numero}"));
-    let alvo = if tokio::fs::rename(dir, &destino).await.is_ok() {
-        destino
-    } else if tokio::fs::metadata(dir).await.is_ok() {
-        // Não deu para renomear (no Windows, enquanto o ffmpeg ainda segura um arquivo): apaga no lugar, em segundo plano.
-        dir.to_path_buf()
-    } else {
-        return;
-    };
-    tokio::spawn(async move {
-        if let Err(erro) = tokio::fs::remove_dir_all(&alvo).await {
-            warn!("{}", tf!(
-                "Falha ao limpar a pasta de sessão HLS {}: {erro}",
-                "Failed to clean the HLS session folder {}: {erro}",
-                alvo.display()
-            ));
+    descartar_pasta_para(dir, destino).await
+}
+
+async fn descartar_pasta_para(dir: &Path, destino: PathBuf) -> io::Result<()> {
+    match tokio::fs::rename(dir, &destino).await {
+        Ok(()) => {
+            tokio::spawn(async move {
+                if let Err(erro) = tokio::fs::remove_dir_all(&destino).await {
+                    warn!("{}", tf!(
+                        "Falha ao limpar a pasta HLS {}: {erro}",
+                        "Failed to clean HLS folder {}: {erro}",
+                        destino.display()
+                    ));
+                }
+            });
+            Ok(())
         }
-    });
+        // Sem rename, nunca apague no caminho onde outra sessão pode escrever.
+        Err(erro) if erro.kind() == io::ErrorKind::NotFound => {
+            match tokio::fs::metadata(dir).await {
+                Err(ausente) if ausente.kind() == io::ErrorKind::NotFound => Ok(()),
+                _ => Err(erro),
+            }
+        }
+        Err(erro) => Err(erro),
+    }
+}
+
+async fn limpar_pasta(dir: &Path) {
+    if let Err(erro) = descartar_pasta(dir).await {
+        warn!("{}", tf!(
+            "Falha ao limpar a pasta HLS {}: {erro}",
+            "Failed to clean HLS folder {}: {erro}",
+            dir.display()
+        ));
+    }
 }
 
 struct HlsSession {
@@ -63,6 +81,19 @@ struct HlsSession {
     start_seg: u32,
     /// `PlaySessionId` do cliente: permite encerrar o ffmpeg quando o app avisa que parou de assistir.
     play_session: Option<String>,
+    /// Sessões EVENT que falharam antes da playlist podem ser iniciadas mais uma vez.
+    reiniciada: bool,
+}
+
+/// Retira a sessão só depois de confirmar que o ffmpeg saiu. Se não sair no prazo,
+/// mantém a sessão e a vaga no mapa, evitando duas instâncias escrevendo os mesmos segmentos.
+async fn retirar_sessao(
+    map: &mut HashMap<String, HlsSession>, key: &str,
+) -> Result<Option<HlsSession>, SpawnError> {
+    if let Some(sess) = map.get_mut(key) {
+        encerrar(&mut sess.child).await.map_err(|e| SpawnError::Io(e.to_string()))?;
+    }
+    Ok(map.remove(key))
 }
 
 /// Como (re)criar uma sessão HLS VOD: guardada além da vida do ffmpeg, para que um segmento pedido
@@ -94,7 +125,10 @@ async fn acquire_or_evict(map: &mut HashMap<String, HlsSession>) -> Result<Owned
         other => return other,
     }
     let victim = pick_victim(map.iter().map(|(k, s)| (k, s.last_access.elapsed())));
-    let Some(old) = victim.and_then(|k| map.remove(&k)) else {
+    let Some(key) = victim else {
+        return Err(SpawnError::Busy);
+    };
+    let Some(old) = retirar_sessao(map, &key).await? else {
         return Err(SpawnError::Busy);
     };
     info!("{}", tf!(
@@ -102,11 +136,9 @@ async fn acquire_or_evict(map: &mut HashMap<String, HlsSession>) -> Result<Owned
         "Transcode limit full: stopped session {} gives up its slot",
         old.dir.display()
     ));
-    let HlsSession { dir, mut child, permit, .. } = old;
-    let _ = child.start_kill();
+    let HlsSession { dir, permit, .. } = old;
     drop(permit);
-    // Só renomeia aqui (quem chama segura a trava das sessões): apagar a árvore inteira atrasaria os outros espectadores.
-    descartar_pasta(&dir).await;
+    limpar_pasta(&dir).await;
     acquire_slot()
 }
 
@@ -122,8 +154,9 @@ pub async fn shutdown() {
         map.drain().map(|(_, s)| s).collect()
     };
     for mut s in todas {
-        let _ = s.child.start_kill();
-        let _ = tokio::fs::remove_dir_all(&s.dir).await;
+        if encerrar(&mut s.child).await.is_ok() {
+            let _ = tokio::fs::remove_dir_all(&s.dir).await;
+        }
     }
 }
 
@@ -137,14 +170,22 @@ pub async fn stop_play_session(play_session: &str) {
         .map(|(k, _)| k.clone())
         .collect();
     // A pasta sai do caminho da chave ainda com a trava: uma sessão recriada logo depois não perde os arquivos.
-    for mut s in keys.iter().filter_map(|k| map.remove(k)) {
-        let _ = s.child.start_kill();
-        descartar_pasta(&s.dir).await;
-        info!("{}", tf!(
-            "Sessão HLS encerrada a pedido do cliente: {}",
-            "HLS session closed at the client's request: {}",
-            s.dir.display(),
-        ));
+    for key in keys {
+        match retirar_sessao(&mut map, &key).await {
+            Ok(Some(s)) => {
+                limpar_pasta(&s.dir).await;
+                info!("{}", tf!(
+                    "Sessão HLS encerrada a pedido do cliente: {}",
+                    "HLS session closed at the client's request: {}",
+                    s.dir.display(),
+                ));
+            }
+            Ok(None) => {}
+            Err(erro) => warn!("{}", tf!(
+                "Falha ao encerrar sessão HLS: {erro:?}",
+                "Failed to stop HLS session: {erro:?}"
+            )),
+        }
     }
 }
 
@@ -168,7 +209,7 @@ pub async fn start_vod(
     play_session: Option<&str>,
 ) -> Result<(), SpawnError> {
     let s = settings()?;
-    let recipe = Recipe {
+    let mut recipe = Recipe {
         input: input.to_path_buf(),
         params: params.clone(),
         created: Instant::now(),
@@ -176,6 +217,8 @@ pub async fn start_vod(
         software: false,
     };
     let mut map = sessions().lock().await;
+    // Uma nova consulta à mesma playlist não deve reativar um encoder que já falhou.
+    recipe.software = recipes().lock().await.get(key).is_some_and(|r| r.software);
     if let Some(sess) = map.get_mut(key) {
         sess.last_access = Instant::now();
     } else {
@@ -189,8 +232,9 @@ pub async fn start_vod(
 /// Guarda a receita mantendo o conjunto limitado: expira as velhas, troca as da mesma reprodução (`PlaySessionId`: um
 /// app só assiste a um fluxo por vez, e trocar de qualidade ou de faixa gera outra chave) e, passando de `max`,
 /// descarta as mais antigas. O tamanho não depende de quantos clientes cheguem nem de quão rápido.
-fn registrar_receita(r: &mut HashMap<String, Recipe>, key: &str, nova: Recipe, max: usize) {
+fn registrar_receita(r: &mut HashMap<String, Recipe>, key: &str, mut nova: Recipe, max: usize) {
     r.retain(|_, v| v.created.elapsed() < RECIPE_TTL);
+    nova.software |= r.get(key).is_some_and(|anterior| anterior.software);
     if let Some(ps) = &nova.play_session {
         r.retain(|k, v| k == key || v.play_session.as_ref() != Some(ps));
     }
@@ -210,13 +254,7 @@ async fn restart_vod(
     seg: u32,
     s: &Settings,
 ) -> Result<(), SpawnError> {
-    let permit = match map.remove(key) {
-        Some(mut old) => {
-            let _ = old.child.start_kill();
-            old.permit.take()
-        }
-        None => None,
-    };
+    let permit = retirar_sessao(map, key).await?.and_then(|old| old.permit);
     let permit = match permit {
         Some(p) => p,
         None => acquire_or_evict(map).await?,
@@ -255,6 +293,7 @@ async fn restart_vod(
             permit: Some(permit),
             start_seg: seg,
             play_session: recipe.play_session.clone(),
+            reiniciada: false,
         },
     );
     Ok(())
@@ -486,18 +525,52 @@ pub fn rewrite_playlist(content: &str, prefix: &str) -> String {
     out
 }
 
+fn pode_reiniciar_event(caiu: bool, reiniciada: bool, publicada: bool) -> bool {
+    caiu && !reiniciada && !publicada
+}
+
+/// Se a leitura falhar por outro motivo que não ausência, não presuma que a playlist não existe.
+async fn playlist_publicada(dir: &Path) -> Result<bool, SpawnError> {
+    for nome in ["main.m3u8", "main_high.m3u8", "main_low.m3u8"] {
+        match tokio::fs::metadata(dir.join(nome)).await {
+            Ok(_) => return Ok(true),
+            Err(erro) if erro.kind() == io::ErrorKind::NotFound => {}
+            Err(erro) => return Err(SpawnError::Io(erro.to_string())),
+        }
+    }
+    Ok(false)
+}
+
 /// Garante que existe um ffmpeg HLS para a sessão (inicia se necessário).
 pub async fn ensure_hls(key: &str, input: &Path, p: &TranscodeParams, play_session: Option<&str>) -> Result<(), SpawnError> {
     let s = settings()?;
     let mut map = sessions().lock().await;
+    let mut reiniciada = false;
     if let Some(sess) = map.get_mut(key) {
         sess.last_access = Instant::now();
-        return Ok(());
+        let caiu = exited_with_error(&sess.child.try_wait());
+        // Depois de publicar uma playlist EVENT, não reinicie silenciosamente a linha do tempo
+        // (o cliente pode estar tocando segmentos antigos). Só recupere uma falha inicial.
+        if !caiu || sess.reiniciada {
+            return Ok(());
+        }
+        if !pode_reiniciar_event(caiu, sess.reiniciada, playlist_publicada(&sess.dir).await?) {
+            return Ok(());
+        }
+        reiniciada = true;
+        warn!("{}", t!(
+            "Sessão HLS falhou antes da playlist; tentando uma vez novamente.",
+            "HLS session failed before the playlist; retrying once."
+        ));
     }
 
-    let permit = acquire_or_evict(&mut map).await?;
+    let anterior = retirar_sessao(&mut map, key).await?.and_then(|old| old.permit);
+    let permit = match anterior {
+        Some(permit) => permit,
+        None => acquire_or_evict(&mut map).await?,
+    };
     let dir = s.work_dir.join(key);
-    descartar_pasta(&dir).await;
+    descartar_pasta(&dir).await.map_err(|e| SpawnError::Io(e.to_string()))?;
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|e| SpawnError::Io(e.to_string()))?;
@@ -527,6 +600,7 @@ pub async fn ensure_hls(key: &str, input: &Path, p: &TranscodeParams, play_sessi
             permit: Some(permit),
             start_seg: 0,
             play_session: play_session.map(str::to_owned),
+            reiniciada,
         },
     );
     Ok(())
@@ -562,7 +636,7 @@ pub(super) async fn reaper() {
         {
             let mut map = sessions().lock().await;
             for sess in map.values_mut() {
-                if sess.permit.is_some() && !matches!(sess.child.try_wait(), Ok(None)) {
+                if sess.permit.is_some() && matches!(sess.child.try_wait(), Ok(Some(_))) {
                     sess.permit = None; // ffmpeg terminou: libera a vaga
                 }
             }
@@ -572,9 +646,13 @@ pub(super) async fn reaper() {
                 .map(|(k, _)| k.clone())
                 .collect();
             for k in keys {
-                if let Some(mut s) = map.remove(&k) {
-                    let _ = s.child.start_kill();
-                    descartar_pasta(&s.dir).await;
+                match retirar_sessao(&mut map, &k).await {
+                    Ok(Some(s)) => limpar_pasta(&s.dir).await,
+                    Ok(None) => {}
+                    Err(erro) => warn!("{}", tf!(
+                        "Falha ao encerrar sessão HLS ociosa: {erro:?}",
+                        "Failed to stop idle HLS session: {erro:?}"
+                    )),
                 }
             }
         }
@@ -648,7 +726,7 @@ mod tests {
         std::fs::create_dir_all(&pasta).unwrap();
         std::fs::write(pasta.join("seg_00000.ts"), b"velho").unwrap();
 
-        descartar_pasta(&pasta).await;
+        descartar_pasta(&pasta).await.unwrap();
         // O caminho da chave fica livre na hora: uma sessão nova pode usá-lo já.
         assert!(!pasta.exists());
         std::fs::create_dir_all(&pasta).unwrap();
@@ -670,6 +748,70 @@ mod tests {
         assert_eq!(sobras(), 0, "a pasta renomeada foi apagada");
         assert_eq!(std::fs::read(pasta.join("seg_00000.ts")).unwrap(), b"novo");
         let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    #[tokio::test]
+    async fn falha_no_rename_preserva_o_caminho_e_recusa_a_limpeza() {
+        let raiz = std::env::temp_dir().join(format!("rf-hls-{}", uuid::Uuid::new_v4()));
+        let pasta = raiz.join("sessao");
+        let destino = raiz.join("destino-ja-ocupado");
+        tokio::fs::create_dir_all(&pasta).await.unwrap();
+        tokio::fs::create_dir_all(&destino).await.unwrap();
+        tokio::fs::write(pasta.join("seg_00000.ts"), b"velho").await.unwrap();
+        tokio::fs::write(destino.join("existente"), b"preservar").await.unwrap();
+
+        // Um diretório de destino não vazio impede a renomeação.
+        assert!(descartar_pasta_para(&pasta, destino.clone()).await.is_err());
+        tokio::task::yield_now().await;
+        assert_eq!(tokio::fs::read(pasta.join("seg_00000.ts")).await.unwrap(), b"velho");
+        assert_eq!(tokio::fs::read(destino.join("existente")).await.unwrap(), b"preservar");
+        tokio::fs::remove_dir_all(&raiz).await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn retirar_sessao_confirma_saida_antes_de_devolver_a_vaga() {
+        let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
+        let child = Command::new("sh").args(["-c", "exec sleep 10"])
+            .kill_on_drop(true).spawn().unwrap();
+        let mut map = HashMap::from([("sessao".into(), HlsSession {
+            dir: PathBuf::from("x"),
+            last_access: Instant::now(),
+            child,
+            permit: Some(sem.clone().try_acquire_owned().unwrap()),
+            start_seg: 0,
+            play_session: None,
+            reiniciada: false,
+        })]);
+        let mut sess = retirar_sessao(&mut map, "sessao").await.unwrap().unwrap();
+        assert!(sess.child.try_wait().unwrap().is_some());
+        assert!(map.is_empty());
+        assert_eq!(sem.available_permits(), 0);
+        drop(sess);
+        assert_eq!(sem.available_permits(), 1);
+    }
+
+    #[tokio::test]
+    async fn event_so_repete_falha_inicial_uma_vez() {
+        let raiz = std::env::temp_dir().join(format!("rf-event-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&raiz).await.unwrap();
+        assert!(!playlist_publicada(&raiz).await.unwrap());
+        assert!(pode_reiniciar_event(true, false, false));
+        assert!(!pode_reiniciar_event(false, false, false));
+        assert!(!pode_reiniciar_event(true, true, false));
+        tokio::fs::write(raiz.join("main.m3u8"), b"#EXTM3U").await.unwrap();
+        assert!(!pode_reiniciar_event(true, false, playlist_publicada(&raiz).await.unwrap()));
+        tokio::fs::remove_dir_all(&raiz).await.unwrap();
+    }
+
+    #[test]
+    fn consultar_playlist_nao_desfaz_o_fallback_da_gpu() {
+        let mut r = HashMap::new();
+        let mut anterior = receita(Some("p1"));
+        anterior.software = true;
+        registrar_receita(&mut r, "a", anterior, 3);
+        registrar_receita(&mut r, "a", receita(Some("p1")), 3);
+        assert!(r["a"].software);
     }
 
     #[test]

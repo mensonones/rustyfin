@@ -42,12 +42,14 @@ Quando o perfil do cliente pede HLS, a entrega é por `master.m3u8` → `main.m3
   avanço fica limitado ao trecho já gerado.
 - **ABR:** quando o HLS recodifica um vídeo com 360 pixels de altura ou mais e há 2 Mbps ou mais para o vídeo, o player
   recebe duas qualidades (original e metade da altura) para adaptar o bitrate. As duas saem de um único processo.
-- Sessões HLS ociosas são encerradas após 90 segundos e apagadas.
+- Sessões HLS ociosas são encerradas após 90 segundos e apagadas. O servidor confirma a saída do processo antes de reutilizar a vaga/pasta. A limpeza de uma pasta renomeada ocorre em segundo plano. Se a renomeação falhar, a pasta é preservada e uma nova sessão EVENT naquele caminho é recusada até ser possível limpá-la. Uma nova consulta à playlist pode repetir uma falha inicial de EVENT uma vez, apenas se nenhuma playlist foi gerada.
 
 ## Stream progressivo
 
 Perfis que não usam HLS recebem um stream progressivo (MKV, MP4 fragmentado ou TS) por pipe. O processo morre junto com
-a conexão do cliente.
+a conexão do cliente. Cada tentativa tem até 20 s para produzir a saída inicial, antes do HTTP 200. Um encoder de hardware pode reservar até 16 KiB de saída inicial, para detectar uma falha mesmo se o contêiner já começou a escrever cabeçalhos. Se falhar e o processo tiver terminado, tenta `libx264` uma vez com a mesma vaga e parâmetros. Remux nunca muda para transcode.
+
+Depois de enviar bytes ao cliente, não é possível trocar o encoder no mesmo corpo HTTP: uma falha interrompe o stream e o cliente precisa de uma nova requisição. Não há timeout durante a reprodução normal.
 
 ## Legendas
 
@@ -153,7 +155,7 @@ decodificação com um vídeo de exemplo; se ela falhar, a GPU só codifica.
 
 **Se a GPU falhar no meio da reprodução:** quando o ffmpeg com GPU encerra com erro numa sessão HLS, o servidor refaz a sessão em
 software (`libx264`) no mesmo ponto, registra um aviso no log e o player recebe o segmento sem perceber (só demora um pouco
-mais). O stream progressivo (fora do HLS, pouco usado) não tem essa volta automática.
+mais). No stream progressivo, a volta automática para software existe apenas no início, antes de enviar bytes (ver acima).
 
 **Opções:** `RUSTYFIN_VIDEO_ENCODER=h264_vaapi` força o VAAPI, e `h264_qsv` usa o Quick Sync (no Linux o VAAPI é o caminho mais
 simples, com o mesmo resultado em GPU Intel). Se o encoder escolhido não funcionar, o servidor registra o motivo e volta para
