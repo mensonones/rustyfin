@@ -433,12 +433,14 @@ fn scan_concurrency() -> usize {
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
         .filter(|n| *n > 0)
-        .map(|n| n.min(32))
-        .unwrap_or_else(|| {
-            std::thread::available_parallelism()
-                .map_or(2, std::num::NonZero::get)
-                .clamp(2, 8)
-        })
+        .map_or_else(
+            || {
+                std::thread::available_parallelism()
+                    .map_or(2, std::num::NonZero::get)
+                    .clamp(2, 8)
+            },
+            |n| n.min(32),
+        )
 }
 
 struct Lote {
