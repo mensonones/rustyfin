@@ -30,10 +30,13 @@ jobs:
         run: cargo test --frozen
 
       - name: Instala FFmpeg e FFprobe do Ubuntu
-        timeout-minutes: 5
+        # O mirror do Ubuntu pode demorar: 81 pacotes no runner que não traz FFmpeg.
+        timeout-minutes: 30
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg
+          fi
           ffmpeg -version
           ffprobe -version
       - name: Testa harness de benchmark nativo
