@@ -39,6 +39,9 @@ jobs:
           fi
           ffmpeg -version
           ffprobe -version
+      - name: Testa miniaturas econômicas com FFmpeg real
+        timeout-minutes: 2
+        run: cargo test --frozen --lib trickplay::tests::gera_folha_economica_com_ffmpeg_real -- --ignored --exact
       - name: Testa harness de benchmark nativo
         run: python3 -m unittest discover -s tools/bench -p test_native.py
       - name: Compila binário para benchmark

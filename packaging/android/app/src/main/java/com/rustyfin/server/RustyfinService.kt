@@ -82,6 +82,7 @@ class RustyfinService : Service() {
         const val KEY_WEB_DIR = "web_dir"
         const val KEY_JELLYFIN_VERSION = "jellyfin_version"
         const val KEY_VIDEO_ENCODER = "video_encoder"
+        private const val KEY_TRICKPLAY_ECONOMICO = "trickplay_economico"
         const val DEFAULT_MEDIA_DIRS = "/sdcard/Movies,/sdcard/Download"
         private const val INTERVALO_ENERGIA_MS = 30_000L
         private const val INTERVALO_SAUDE_MS = 30_000L
@@ -205,6 +206,17 @@ class RustyfinService : Service() {
             contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_VIDEO_ENCODER, encoder.trim().ifEmpty { "libx264" })
+                .apply()
+        }
+
+        fun lerTrickplayEconomico(contexto: Context): Boolean =
+            contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_TRICKPLAY_ECONOMICO, false)
+
+        fun salvarTrickplayEconomico(contexto: Context, ativo: Boolean) {
+            contexto.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_TRICKPLAY_ECONOMICO, ativo)
                 .apply()
         }
 
@@ -448,7 +460,7 @@ class RustyfinService : Service() {
                 env["RUSTYFIN_PORT"] = PORTA.toString()
                 env["RUSTYFIN_SERVER_ID"] = serverId
                 env["RUSTYFIN_SERVER_NAME"] = "Rustyfin Mobile"
-                env["RUSTYFIN_TRICKPLAY"] = "0"
+                env.putAll(PoliticaTrickplay.variaveis(lerTrickplayEconomico(this)))
                 env["RUSTYFIN_MAX_TRANSCODES"] = modo.maxTranscodes.toString()
                 env["RUSTYFIN_SCAN_INTERVAL_SECS"] = modo.scanIntervalSecs.toString()
                 env["RUSTYFIN_VIDEO_ENCODER"] = lerVideoEncoder(this)

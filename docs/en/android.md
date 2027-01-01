@@ -147,7 +147,7 @@ adb shell am start -n com.rustyfin.server/.MainActivity
 
 The server starts automatically on port **`8097`** with the variables recommended for a smartphone:
 
-- `RUSTYFIN_TRICKPLAY=0` (avoids generating hundreds of seek thumbnails in the background)
+- `RUSTYFIN_TRICKPLAY=0` by default (avoids generating hundreds of seek thumbnails in the background). Starting with v0.60.0, while the server is stopped, **Settings → Battery & performance → Enable seek thumbnails** opts into 160 px every 30 s and a 64 MiB budget for new generations. This setting persists and applies on the next start. Generation can still consume CPU/battery and heat the device; leave it off if battery life is the priority. Disabling preserves previous sheets. Physical validation of battery use and client previews is still pending.
 - `RUSTYFIN_MAX_TRANSCODES=1` (limits simultaneous transcodes on the CPU)
 - `RUSTYFIN_MEDIA_DIRS=/sdcard/Movies,/sdcard/Download` (editable with the visual picker in the app)
 

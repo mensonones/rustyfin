@@ -1307,19 +1307,26 @@ async fn trickplay_aparece_no_item_e_as_folhas_so_com_login() {
     let pool = db::init_db(&test_config(&s.dir).database_url).await.unwrap();
     let info = json!({ "320": { "Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10,
                                  "ThumbnailCount": 721, "Interval": 10000, "Bandwidth": 2000 } });
+    let economico = json!({ "160": { "Width": 160, "Height": 90, "TileWidth": 10,
+        "TileHeight": 10, "ThumbnailCount": 24, "Interval": 30000, "Bandwidth": 100 } });
     sqlx::query(
         "INSERT INTO items (id, name, path, media_type, duration_ticks, trickplay_json) VALUES
          ('ab12cd', 'Com miniaturas', '/m/a.mkv', 'Movie', 7200000000, ?),
          ('ef34ab', 'Ainda sem', '/m/b.mkv', 'Movie', 7200000000, NULL),
-         ('cd56ef', 'Falhou', '/m/c.mkv', 'Movie', 7200000000, '{}')",
+         ('cd56ef', 'Falhou', '/m/c.mkv', 'Movie', 7200000000, '{}'),
+         ('aa22bb', 'Perfil econômico', '/m/d.mkv', 'Movie', 7200000000, ?)",
     )
     .bind(info.to_string())
+    .bind(economico.to_string())
     .execute(&pool)
     .await
     .unwrap();
     let pasta = s.dir.join("cache").join("trickplay").join("ab12cd").join("320");
     std::fs::create_dir_all(&pasta).unwrap();
     std::fs::write(pasta.join("0.jpg"), b"folha0").unwrap();
+    let pasta_eco = s.dir.join("cache").join("trickplay").join("aa22bb").join("160");
+    std::fs::create_dir_all(&pasta_eco).unwrap();
+    std::fs::write(pasta_eco.join("0.jpg"), b"folha-eco").unwrap();
     let token = login(&s.app, "Admin").await;
 
     // O item anuncia as folhas por fonte de mídia (o ID do próprio item) e largura.
@@ -1327,6 +1334,11 @@ async fn trickplay_aparece_no_item_e_as_folhas_so_com_login() {
     assert_eq!(item["Trickplay"]["ab12cd"]["320"]["ThumbnailCount"], 721);
     assert_eq!(item["Trickplay"]["ab12cd"]["320"]["Interval"], 10000);
     assert_eq!(item["MediaSources"][0]["Id"], "ab12cd", "a chave do Trickplay é o ID da fonte de mídia");
+    let (_, item_eco) = call(&s.app, Method::GET, "/Items/aa22bb", Some(&token), None).await;
+    assert_eq!(item_eco["Trickplay"]["aa22bb"], economico);
+    let (status, bytes) = corpo(&s.app, Method::GET,
+        "/Videos/aa22bb/Trickplay/160/0.jpg", Some(&token), None).await;
+    assert_eq!((status, bytes.as_ref()), (StatusCode::OK, b"folha-eco".as_ref()));
     for id in ["ef34ab", "cd56ef"] {
         let (_, v) = call(&s.app, Method::GET, &format!("/Items/{id}"), Some(&token), None).await;
         assert!(v.get("Trickplay").is_none(), "{id}: sem folhas, nada a anunciar");
@@ -1342,6 +1354,7 @@ async fn trickplay_aparece_no_item_e_as_folhas_so_com_login() {
     for rota in [
         "/Videos/ab12cd/Trickplay/320/1.jpg", "/Videos/ab12cd/Trickplay/640/0.jpg", "/Videos/ab12cd/Trickplay/320/x.jpg",
         "/Videos/ab12cd/Trickplay/320/0.png", "/Videos/ef34ab/Trickplay/320/0.jpg", "/Videos/naoexiste/Trickplay/320/0.jpg",
+        "/Videos/aa22bb/Trickplay/320/0.jpg", "/Videos/ab12cd/Trickplay/160/0.jpg",
     ] {
         let (status, _) = corpo(&s.app, Method::GET, rota, Some(&token), None).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{rota}");

@@ -86,6 +86,8 @@ This setting only changes the version reported to clients. The panel shows the i
 | `RUSTYFIN_ADMIN_PASSWORD` | empty | Extra panel password (HTTP Basic, any user name). Useful before creating an administrator with a password |
 | `RUSTYFIN_TRUSTED_PROXIES` | empty | IPs or networks (comma-separated) of the reverse proxies the server trusts to learn the client's real IP (`192.168.1.10` or `172.28.0.10`, the exact proxy IP, not the whole network). Without it, requests with `X-Forwarded-For` are treated as coming from the internet. See [reverse proxy](reverse-proxy.md) |
 | `RUSTYFIN_TRICKPLAY` | `true` | `0` turns off generation of [seek thumbnails](playback.md#seek-thumbnails-trickplay) |
+| `RUSTYFIN_TRICKPLAY_WIDTH` | `320` | Width of new thumbnails, 160 or 320 px. |
+| `RUSTYFIN_TRICKPLAY_INTERVAL_SECS` | `10` | Whole-second interval between 5 and 60 s for new thumbnails. |
 | `RUSTYFIN_QUICK_CONNECT` | `true` | `0` turns off [Quick Connect](users-and-security.md#quick-connect) (signing in on the TV with a code) |
 | `RUSTYFIN_IMAGENS_ANONIMAS` | `true` | Covers and backdrops open without a token for local network clients (required for Moonfin on Samsung TVs). `false` requires a token for images, and covers disappear in apps that do not send one. See [users and security](users-and-security.md) |
 | `RUSTYFIN_TOKEN_TTL_DAYS` | `0` (never) | Days without use before a device loses its sign-in and goes back to the login screen |

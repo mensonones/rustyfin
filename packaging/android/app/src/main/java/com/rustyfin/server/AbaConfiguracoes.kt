@@ -20,6 +20,7 @@ internal class AbaConfiguracoes(
     private val aoSelecionarModo: (ModoEnergia) -> Unit,
     private val aoPedirIsencaoBateria: () -> Unit,
     private val aoSelecionarEncoder: (String) -> Unit,
+    private val aoSelecionarTrickplay: (Boolean) -> Unit,
     private val aoEscolherPastaWeb: () -> Unit,
     private val aoLimparPastaWeb: () -> Unit,
     private val aoEscolherVersaoCompat: (String) -> Unit,
@@ -37,6 +38,7 @@ internal class AbaConfiguracoes(
     private lateinit var btnEncSw: TextView
     private lateinit var btnEncHw: TextView
     private lateinit var encoderDescricao: TextView
+    private lateinit var btnTrickplay: TextView
     private lateinit var locksStatus: TextView
     private lateinit var thermalStatus: TextView
     private lateinit var bateriaStatus: TextView
@@ -181,6 +183,16 @@ internal class AbaConfiguracoes(
             setPadding(0, 0, 0, dp(8))
         }
         c.addView(encoderDescricao)
+
+        c.addView(rotuloPequeno(getString(R.string.trickplay_mobile_hint)).apply {
+            setPadding(0, dp(4), 0, dp(6))
+        })
+        btnTrickplay = botao(
+            getString(R.string.trickplay_mobile_enable), TelaServidor.Estilo.CONTORNO, compacto = true
+        ) { aoSelecionarTrickplay(!RustyfinService.lerTrickplayEconomico(this)) }
+        c.addView(btnTrickplay, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        })
 
         c.addView(locksStatus)
         c.addView(thermalStatus)
@@ -370,6 +382,11 @@ internal class AbaConfiguracoes(
         val usaHw = encPreferido == "auto" || encPreferido == "h264_mediacodec"
         aplicarEstilo(btnEncSw, if (!usaHw) TelaServidor.Estilo.PRIMARIO else TelaServidor.Estilo.TONAL)
         aplicarEstilo(btnEncHw, if (usaHw) TelaServidor.Estilo.PRIMARIO else TelaServidor.Estilo.TONAL)
+        btnTrickplay.text = getString(
+            if (RustyfinService.lerTrickplayEconomico(this)) R.string.trickplay_mobile_disable
+            else R.string.trickplay_mobile_enable
+        )
+        btnTrickplay.habilitar(RustyfinService.estado == RustyfinService.Estado.PARADO)
         locksStatus.text = RustyfinService.textoLocks(this)
         val isento = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         bateriaStatus.text = getString(

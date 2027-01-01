@@ -211,6 +211,12 @@ class MainActivity : TelaServidor() {
                     aplicarCompatibilidadeEReiniciar(getString(R.string.hw_accel_saved))
                 }
             },
+            aoSelecionarTrickplay = { ativo ->
+                if (RustyfinService.estado == RustyfinService.Estado.PARADO) {
+                    RustyfinService.salvarTrickplayEconomico(this, ativo)
+                    refreshUi()
+                }
+            },
             aoEscolherPastaWeb = { pickWebDirLauncher.launch(null) },
             aoLimparPastaWeb = {
                 RustyfinService.salvarWebDir(this, "")

@@ -3,6 +3,19 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.60.0] - 2027-01-01
+
+### Adicionado
+- Trickplay com largura configurável de 160 ou 320 px e intervalo de 5 a 60 segundos, via `RUSTYFIN_TRICKPLAY_WIDTH` e `RUSTYFIN_TRICKPLAY_INTERVAL_SECS`. Padrões de 320 px/10 s mantidos; parâmetros inválidos usam o padrão e emitem aviso.
+- Android: opção de miniaturas ao avançar nas configurações, alterável com o servidor parado. Perfil de 160 px/30 s e orçamento de 64 MiB para novas gerações, desativado por padrão para preservar bateria. O modo Direct Play embarcado continua sem FFmpeg.
+- Testes de perfil e contrato Jellyfin para larguras diferentes, smoke com FFmpeg real na CI e testes da política Android. Conjuntos anunciados anteriormente são mantidos; as opções afetam novas gerações.
+
+### Corrigido
+- Altura anunciada da miniatura arredondada para o múltiplo de dois mais próximo, alinhada à escala do FFmpeg (inclusive 160 px).
+
+### Atualizado
+- APK Android: versionName 0.60.0 e versionCode 31.
+
 ## [0.59.0] - 2027-01-01
 
 ### Adicionado

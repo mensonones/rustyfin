@@ -252,9 +252,24 @@ escolheu nada nas bibliotecas de [anime](anime.md) recebe áudio japonês e lege
 ## Miniaturas ao avançar (trickplay)
 
 Ao arrastar a barra de progresso, os apps do Jellyfin mostram a cena de cada posição. O Rustyfin gera essas miniaturas
-sozinho: **uma a cada 10 segundos**, de 320 pixels de largura, em folhas de 10 x 10 miniaturas (JPEG), guardadas em
-`<cache>/trickplay/<id>/320/`. Os detalhes do item as anunciam em `Trickplay`, e as folhas saem em
-`GET /Videos/{id}/Trickplay/320/{n}.jpg`.
+sozinho: por padrão, **uma a cada 10 segundos**, de 320 pixels de largura, em folhas de 10 x 10 miniaturas (JPEG),
+guardadas em `<cache>/trickplay/<id>/<largura>/`. Os detalhes anunciam a largura e o intervalo reais em `Trickplay`;
+as folhas saem em `GET /Videos/{id}/Trickplay/{largura}/{n}.jpg`.
+
+A partir da v0.60.0, é possível optar por um perfil menor nas novas gerações (por exemplo, em um NAS Linux):
+
+```sh
+RUSTYFIN_TRICKPLAY_WIDTH=160
+RUSTYFIN_TRICKPLAY_INTERVAL_SECS=30
+RUSTYFIN_TRICKPLAY_MAX_BYTES=67108864
+```
+
+Configure as variáveis no ambiente do serviço (no Docker, no `.env`) e reinicie o servidor. A largura aceita
+160 ou 320 px; o intervalo aceita inteiros entre 5 e 60 s. Valores inválidos usam o padrão de cada opção.
+Uma miniatura de 160 px tem cerca de 1/4 dos pixels da de 320 px na mesma proporção; em 30 s há 1/3 das
+miniaturas de 10 s. O ganho real de espaço/CPU depende do vídeo e da compressão e não foi medido em aparelhos.
+Os conjuntos já anunciados continuam válidos, com seus parâmetros originais; não são recalculados só por mudar
+a configuração. O modo Direct Play exclusivo impede novas gerações, mesmo com essas variáveis.
 
 - **Em segundo plano e sem atrapalhar quem assiste:** depois de cada varredura, o servidor gera os títulos pendentes, **um por
   vez**, com uma thread do ffmpeg (só quadros-chave, o que é rápido), e **espera enquanto houver sessão de transcodificação**.
@@ -263,7 +278,8 @@ sozinho: **uma a cada 10 segundos**, de 320 pixels de largura, em folhas de 10 x
   dois minutos não ganham miniaturas.
 - **Sempre em sincronia com o arquivo:** se o arquivo é trocado (tamanho ou duração diferentes), as folhas são apagadas e
   refeitas; se só mudou de pasta, são mantidas. Pastas de títulos que deixaram de existir são limpas.
-- **Espaço:** cerca de 3 a 8 MB por hora de vídeo, conforme o conteúdo. `RUSTYFIN_TRICKPLAY=0` desliga a geração.
+- **Espaço:** no perfil padrão, cerca de 3 a 8 MB por hora de vídeo, conforme o conteúdo. A cota limita
+  novas gerações, não apaga conjuntos existentes. `RUSTYFIN_TRICKPLAY=0` desliga a geração.
 - Um título em que o ffmpeg falhou (ou sem vídeo) fica sem miniaturas até o arquivo mudar; o motivo aparece no log como
   "Miniaturas de avanço ... não geradas".
 
