@@ -47,6 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     transcode::init(&config).await;
     discovery::spawn(config.clone());
+    rustyfin::cache::iniciar(config.clone());
 
     // Scan inicial + periódico + sob demanda (/Library/Refresh), com metadados TMDB opcionais
     let scan_trigger: library::ScanTrigger = Arc::new(tokio::sync::Notify::new());

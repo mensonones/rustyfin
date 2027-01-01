@@ -652,12 +652,17 @@ async fn processar(
 /// Baixa as legendas pt-BR que faltam. Chamada depois de cada varredura; não faz nada se o recurso
 /// estiver desligado.
 pub async fn baixar_pendentes(pool: &DbPool, dados: &Path) {
+    baixar_pendentes_com_recursos(pool, dados, &crate::recursos::Recursos::new(false)).await;
+}
+
+pub async fn baixar_pendentes_com_recursos(pool: &DbPool, dados: &Path, recursos: &crate::recursos::Recursos) {
     if let Some(c) = Credenciais::atuais() {
-        baixar_pendentes_com(pool, dados, &c).await;
+        baixar_pendentes_com(pool, dados, &c, recursos).await;
     }
 }
 
-async fn baixar_pendentes_com(pool: &DbPool, dados: &Path, c: &Credenciais) {
+async fn baixar_pendentes_com(pool: &DbPool, dados: &Path, c: &Credenciais, recursos: &crate::recursos::Recursos) {
+    recursos.esperar_ocioso().await;
     if agora() < PAUSADO_ATE.load(Ordering::Relaxed) {
         return;
     }
@@ -716,6 +721,7 @@ async fn baixar_pendentes_com(pool: &DbPool, dados: &Path, c: &Credenciais) {
         if n > 0 {
             tokio::time::sleep(ESPERA_ENTRE_ITENS).await;
         }
+        recursos.esperar_ocioso().await;
         match processar(pool, dados, c, &sessao, p).await {
             Ok(baixou) => baixadas += usize::from(baixou),
             Err(Erro::Cota) => {
@@ -1021,7 +1027,7 @@ mod tests {
             senha: Some("s".into()),
             url,
         };
-        baixar_pendentes_com(&pool, &base.join("cache"), &c).await;
+        baixar_pendentes_com(&pool, &base.join("cache"), &c, &crate::recursos::Recursos::new(false)).await;
 
         let ao_lado = midia.join("Bleach - S01E021.pt-BR.srt");
         assert_eq!(

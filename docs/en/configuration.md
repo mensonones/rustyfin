@@ -58,6 +58,8 @@ This setting only changes the version reported to clients. The panel shows the i
 | `RUSTYFIN_MEDIA_DIRS` | `/media`, the user's Videos, `./media` | Comma-separated media folders. **Only used on the first run**, to create the "Movies" and "Shows" libraries; after that the database is the source of truth |
 | `RUSTYFIN_CACHE_DIR` | `./cache` | Thumbnails, resized images, extracted subtitles, pictures and HLS sessions |
 | `RUSTYFIN_USER_DATA_DIR` | `DATA_DIR/userdata` or sibling `<cache>.userdata` | Profile pictures and downloaded subtitles. Must be separate from the cache; include in backups |
+| `RUSTYFIN_CACHE_MAX_BYTES` | `536870912` (512 MiB) | Soft quota for video thumbnails, resized images and extracted subtitles. Cleanup every 5 minutes when idle, oldest modification first; `0` disables cleanup |
+| `RUSTYFIN_TRICKPLAY_MAX_BYTES` | `536870912` (512 MiB) | Budget for new seek thumbnails; existing advertised sets are preserved. `0` disables new generation |
 | `RUSTYFIN_SCAN_INTERVAL_SECS` | `300` | Periodic automatic scan (`0` turns it off; `POST /Library/Refresh` always works). Editable in the panel |
 | `RUSTYFIN_SCAN_CONCURRENCY` | cores (2 to 8) | Files analyzed in parallel (`ffprobe`), explicit values 1 to 32; maximum 60 seconds per probe |
 | `RUSTYFIN_WATCH` | `true` | Watches folders for file system events. The periodic scan stays as a fallback, useful on network drives |
@@ -66,6 +68,7 @@ This setting only changes the version reported to clients. The panel shows the i
 
 | Variable | Default | Description |
 |---|---|---|
+| `RUSTYFIN_PRIORITIZE_PLAYBACK` | `true` | Cooperatively defer background work during playback; `false` disables prioritization |
 | `RUSTYFIN_FFMPEG` | `ffmpeg` | ffmpeg executable |
 | `RUSTYFIN_MAX_TRANSCODES` | automatic | Simultaneous transcodes; extra ones get a 503. With no value (here or in the panel) the server derives it from the hardware: **4 with a GPU**, otherwise **half the CPUs, from 2 to 8** (honors Docker's `--cpus`). A value saved in the panel wins over the environment |
 | `RUSTYFIN_VIDEO_ENCODER` | `auto` | Video encoder: `auto` (Intel/AMD GPU through VAAPI when available, otherwise `libx264`), `libx264`, `h264_vaapi`, `h264_qsv` (experimental). See [hardware acceleration](playback.md#hardware-acceleration) |

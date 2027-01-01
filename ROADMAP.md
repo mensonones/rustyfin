@@ -47,6 +47,7 @@
 
 - [x] Limitar o número de tarefas do scanner e interromper FFprobe bloqueado após 60 segundos.
 - [x] Separar fotos de perfil e legendas baixadas dos caches descartáveis, com migração dos arquivos referenciados.
+- [x] Priorizar a reprodução sobre operações automáticas pesadas e limitar caches recriáveis; impedir excesso de geração de trickplay.
 
 ### Fase 2b: Autoscan & Metadados Online
 - [x] Scan automático periódico (`RUSTYFIN_SCAN_INTERVAL_SECS`), por eventos de arquivo e sob demanda (`POST /Library/Refresh`, `/Items/{id}/Refresh`).

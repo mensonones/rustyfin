@@ -427,6 +427,7 @@ type PendingRow = (String, String, String, Option<i32>, Option<String>, Option<i
 const TMDB_CONCURRENCY: usize = 6;
 
 pub async fn enrich_pending(pool: &DbPool, config: &AppConfig) {
+    config.recursos.esperar_ocioso().await;
     let Some(key) = crate::settings::tmdb_api_key() else {
         return;
     };
@@ -485,25 +486,33 @@ pub async fn enrich_pending(pool: &DbPool, config: &AppConfig) {
         }
     }
 
-    let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(TMDB_CONCURRENCY));
     let config = std::sync::Arc::new(config.clone());
     let key = std::sync::Arc::new(key);
     let mut tasks = tokio::task::JoinSet::new();
+    let mut found = 0;
+    let mut abortar = false;
     for batch in batches {
-        let (pool, config, key, gate) = (pool.clone(), config.clone(), key.clone(), gate.clone());
+        if tasks.len() >= TMDB_CONCURRENCY
+            && let Some(Ok((n, abort))) = tasks.join_next().await {
+            found += n;
+            if abort {
+                abortar = true;
+                break;
+            }
+        }
+        config.recursos.esperar_ocioso().await;
+        let (pool, config, key) = (pool.clone(), config.clone(), key.clone());
         tasks.spawn(async move {
-            let Ok(_permit) = gate.acquire_owned().await else {
-                return (0, false);
-            };
             process_batch(&pool, &config, &key, batch).await
         });
     }
-    let mut found = 0;
+    if abortar {
+        tasks.abort_all();
+    }
     while let Some(res) = tasks.join_next().await {
         if let Ok((n, abort)) = res {
             found += n;
             if abort {
-                // Chave recusada ou sem rede: não adianta continuar este ciclo.
                 tasks.abort_all();
             }
         }
@@ -526,6 +535,7 @@ async fn process_batch(
     let mut stored_series: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     for (id, kind, name, year, series, season, episode, series_id) in rows {
+        config.recursos.esperar_ocioso().await;
         let mut show_info: Option<Info> = None;
         let result = if kind == "Episode" {
             match (series, season, episode) {
@@ -660,6 +670,7 @@ async fn enrich_extras(pool: &DbPool, config: &AppConfig, key: &str) {
         ("series", shows, "tv", "credits,content_ratings,videos"),
     ] {
         for (id, tmdb_id) in rows {
+            config.recursos.esperar_ocioso().await;
             let v = match get_json(
                 config,
                 key,
@@ -720,6 +731,7 @@ async fn enrich_seasons(pool: &DbPool, config: &AppConfig, key: &str) {
     let lang_owned = crate::settings::tmdb_language();
     let lang = lang_owned.as_str();
     for (season_id, season, tmdb_id) in rows {
+        config.recursos.esperar_ocioso().await;
         let path = format!("/tv/{tmdb_id}/season/{season}");
         let poster = match get_json(config, key, &path, &[("language", lang)]).await {
             Ok(v) => non_empty(v.get("poster_path")),
@@ -759,6 +771,7 @@ async fn enrich_colecoes(pool: &DbPool, config: &AppConfig, key: &str) {
     ));
     let lang = crate::settings::tmdb_language();
     for (id, tmdb_id) in pendentes {
+        config.recursos.esperar_ocioso().await;
         let v = match get_json(config, key, &format!("/collection/{tmdb_id}"), &[("language", lang.as_str())]).await {
             Ok(v) => v,
             // 404: fica só com o nome que veio no filme.

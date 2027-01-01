@@ -3,6 +3,18 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.54.0] - 2027-01-01
+
+### Adicionado
+- Prioridade cooperativa para a reprodução (Direct Play, remux, HLS e versões preparadas): novos lotes de scan, hash, metadados e geração em segundo plano aguardam a reprodução; o trickplay interrompe a geração em andamento e tenta novamente quando ocioso. Sem mudar codecs ou o transporte de mídia.
+- Cota de cache recriável (miniaturas de vídeo, imagens redimensionadas e legendas extraídas): limpeza periódica por idade de modificação, com padrão de 512 MiB. Preserva arquivos recentes, dados permanentes, arte referenciada no banco e sessões de vídeo.
+- Orçamento separado de 512 MiB para novas folhas de trickplay; não remove conjuntos válidos anunciados no banco. Geração parcial acima do orçamento é descartada e permanece pendente.
+- Variáveis `RUSTYFIN_PRIORITIZE_PLAYBACK`, `RUSTYFIN_CACHE_MAX_BYTES` e `RUSTYFIN_TRICKPLAY_MAX_BYTES`.
+
+### Corrigido
+- Evita pré-gerações de capas sobrepostas e limita a fila de tarefas TMDB.
+- APK Android: versionName 0.54.0 e versionCode 25, preservando a assinatura de atualização.
+
 ## [0.53.0] - 2027-01-01
 
 ### Corrigido
