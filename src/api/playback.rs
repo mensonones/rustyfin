@@ -140,8 +140,7 @@ pub(super) async fn get_playback_info(
     Extension(preparos): Extension<Preparos>,
     CurrentUser(user): CurrentUser,
     CurrentCreds(creds): CurrentCreds,
-    Extension(perfis): Extension<Perfis>,
-    Extension(monitor): Extension<Monitor>,
+    (Extension(perfis), Extension(monitor)): (Extension<Perfis>, Extension<Monitor>),
     Path(item_id): Path<String>,
     payload: Option<Json<PlaybackInfoRequest>>,
 ) -> Result<impl IntoResponse, StatusCode> {

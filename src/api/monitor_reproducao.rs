@@ -379,7 +379,8 @@ mod tests {
         let agora = Instant::now();
         r.observacoes.push_back(Observacao {
             chave: chave("token"), item: "a".into(), sessao: None, modo: Modo::Remux,
-            protocolo: "HLS", instante: agora - VALIDADE - Duration::from_secs(1),
+            protocolo: "HLS",
+            instante: agora.checked_sub(VALIDADE + Duration::from_secs(1)).unwrap(),
         });
         r.limpar();
         assert!(r.observacoes.is_empty());
