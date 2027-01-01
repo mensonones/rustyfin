@@ -274,6 +274,8 @@ pub enum MotivoReproducao {
     CombinacaoIncompativel,
     LegendaDeImagem,
     LegendaDeImagemSemConversao,
+    LegendaEstilizada,
+    LegendaEstilizadaSemConversao,
 }
 
 pub fn decide(

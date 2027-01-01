@@ -58,9 +58,21 @@ After bytes have been sent, the encoder cannot be switched within the same HTTP 
 | `.srt` file next to the video (`Movie.srt` or `Movie.pt-BR.srt`) | External track, detected during the scan. `Movie.pt-BR.srt` (also `.pt`, `.por`, `.pob`) takes priority and is announced as Portuguese |
 | Embedded text (SRT, ASS, mov_text, WebVTT) | Extracted by `ffmpeg` on demand as SRT, VTT or ASS and cached; announced as `External` |
 | Embedded image (PGS, DVD) | **Burned into the video** when selected, which forces a transcode |
+| Embedded ASS/SSA (full styling) | **Burned into video** only when the client requests `SubtitleProfiles.Method=Encode` and FFmpeg provides the libass `subtitles` filter |
 
 The subtitle route is `/Videos/{id}/{source}/Subtitles/{n}/Stream.{srt|vtt|ass}`. Forced tracks and each track's title
 are reported to the apps.
+
+Styled ASS/SSA is opt-in and requires video decode, filter, and encode. It preserves the
+styling and fonts available to libass, restores the original timeline after a seek, and validates
+the subtitle track against the authorized item. Without libass, the server does not advertise
+`DeliveryMethod=Encode` for ASS/SSA; external delivery remains available. The Android bundled
+FFmpeg does not currently include libass; its build and validation remain a separate step.
+The initial implementation is for embedded ASS/SSA, not ASS sidecars.
+
+Experimental probe: `python tools/ci/smoke-ass-burn.py` creates synthetic tracks and checks
+styled pixels after seeking in a filename that needs filter escaping. Run Rust tests and
+validate real HLS in Docker before releasing.
 
 ### pt-BR subtitles from OpenSubtitles
 

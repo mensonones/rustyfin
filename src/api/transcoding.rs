@@ -62,6 +62,32 @@ async fn item_input(pool: &DbPool, user: &AuthUser, id: &str) -> Result<ItemInpu
         .ok_or(StatusCode::NOT_FOUND)
 }
 
+/// Confere a faixa no item autorizado antes de criar filtros ou iniciar `FFmpeg`.
+fn configurar_legenda(
+    params: &mut TranscodeParams, input: &ItemInput,
+) -> Result<(), StatusCode> {
+    let Some(indice) = params.burn_subtitle else {
+        return Ok(());
+    };
+    if params.video_copy {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    match transcode::burn_track(input.streams_json.as_deref(), indice) {
+        Some(transcode::BurnTrack::Bitmap) => Ok(()),
+        Some(transcode::BurnTrack::Styled(ordinal)) => {
+            if !transcode::can_burn_styled_subtitles() {
+                return Err(StatusCode::NOT_IMPLEMENTED);
+            }
+            if !std::path::Path::new(&input.path).is_absolute() {
+                return Err(StatusCode::BAD_REQUEST);
+            }
+            params.styled_subtitle_ordinal = Some(ordinal);
+            Ok(())
+        }
+        None => Err(StatusCode::BAD_REQUEST),
+    }
+}
+
 /// Stream progressivo (`/Videos/{id}/stream.{ext}?transcode=...`).
 /// `Ok(None)` quando a requisição não pede transcodificação (segue o Direct Play).
 pub async fn try_progressive(
@@ -85,6 +111,7 @@ pub async fn try_progressive(
         .unwrap_or(Container::Mkv);
     let mut params = TranscodeParams::from_query(query, container, false).ok_or(StatusCode::BAD_REQUEST)?;
     let input = item_input(pool, user, id).await?;
+    configurar_legenda(&mut params, &input)?;
     if !params.video_copy {
         params.tone_map_hdr = transcode::tone_map_hdr(input.streams_json.as_deref());
         let hw = transcode::hw_source(std::path::Path::new(&input.path), input.streams_json.as_deref()).await;
@@ -151,8 +178,9 @@ pub async fn hls_master(
     Path(id): Path<String>,
     Query(mut q): Query<HashMap<String, String>>,
 ) -> Result<Response, StatusCode> {
-    let params = TranscodeParams::from_query(&q, Container::Ts, true).ok_or(StatusCode::BAD_REQUEST)?;
-    item_input(&pool, &user, &id).await?;
+    let mut params = TranscodeParams::from_query(&q, Container::Ts, true).ok_or(StatusCode::BAD_REQUEST)?;
+    let input = item_input(&pool, &user, &id).await?;
+    configurar_legenda(&mut params, &input)?;
     remover_tokens(&mut q);
     let query = serde_urlencoded::to_string(&q).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let token = token_url(creds.token.as_deref())?;
@@ -210,6 +238,7 @@ async fn hls_playlist(
     };
     let id = normalize_id(&id);
     let input = item_input(&pool, &user, &id).await?;
+    configurar_legenda(&mut params, &input)?;
     if !params.video_copy {
         params.tone_map_hdr = transcode::tone_map_hdr(input.streams_json.as_deref());
         let hw = transcode::hw_source(std::path::Path::new(&input.path), input.streams_json.as_deref()).await;

@@ -3,6 +3,16 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [Não publicado] — proposta experimental
+
+### Adicionado
+- Renderização de ASS/SSA embutida solicitada explicitamente por perfil de legenda
+  `Encode`, com detecção do filtro `subtitles` do FFmpeg/libass.
+- O servidor valida a faixa no item autorizado, calcula sua ordem relativa e conserva
+  a linha do tempo após seek HLS. O caminho vem do acervo, com escape em dois níveis.
+- Sem o filtro, não anuncia ASS/SSA incorporada; extração externa continua disponível.
+  O FFmpeg Android atual não inclui libass; build/validação nesse alvo ficam pendentes.
+
 ## [0.60.0] - 2027-01-01
 
 ### Adicionado
