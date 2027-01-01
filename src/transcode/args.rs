@@ -127,7 +127,7 @@ pub fn hw_decode_probe_args(hw: Hw, encoder: &str, device: &str, sample: &Path) 
     a
 }
 
-/// O filtro usa dois níveis de escape (opção e grafo), mesmo com Command::args.
+/// O filtro usa dois níveis de escape (opção e grafo), mesmo com `Command::args`.
 /// A origem é o caminho do item autorizado, não um parâmetro de filtro enviado pelo cliente.
 fn escapar_caminho_legenda(input: &Path) -> String {
     fn escapar(valor: &str, especiais: &str) -> String {

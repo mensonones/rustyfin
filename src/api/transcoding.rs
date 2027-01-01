@@ -62,7 +62,7 @@ async fn item_input(pool: &DbPool, user: &AuthUser, id: &str) -> Result<ItemInpu
         .ok_or(StatusCode::NOT_FOUND)
 }
 
-/// Confere a faixa no item autorizado antes de criar filtros ou iniciar FFmpeg.
+/// Confere a faixa no item autorizado antes de criar filtros ou iniciar `FFmpeg`.
 fn configurar_legenda(
     params: &mut TranscodeParams, input: &ItemInput,
 ) -> Result<(), StatusCode> {

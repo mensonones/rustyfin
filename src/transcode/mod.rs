@@ -360,7 +360,7 @@ pub fn can_transcode() -> bool {
     SETTINGS.get().is_some_and(|s| s.available)
 }
 
-/// Só anuncia burn-in estilizado se o FFmpeg realmente tiver o filtro libass.
+/// Só anuncia burn-in estilizado se o `FFmpeg` realmente tiver o filtro libass.
 pub fn can_burn_styled_subtitles() -> bool {
     SETTINGS.get().is_some_and(|s| s.available && s.styled_subtitles)
 }
