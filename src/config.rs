@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
 pub struct AppConfig {
@@ -14,6 +14,8 @@ pub struct AppConfig {
     pub web_dir: Option<PathBuf>,
     /// Cache de miniaturas geradas via ffmpeg.
     pub cache_dir: PathBuf,
+    /// Fotos de perfil e legendas baixadas que não podem ser descartadas com o cache.
+    pub user_data_dir: PathBuf,
     /// Intervalo do scan automático em segundos (0 = só no início e via /Library/Refresh).
     pub scan_interval_secs: u64,
     /// Monitora as pastas por eventos do sistema de arquivos (além do polling).
@@ -70,6 +72,15 @@ fn data_dir_from_env() -> Option<PathBuf> {
     Some(dir)
 }
 
+fn user_data_dir_padrao(data_dir: Option<&Path>, cache_dir: &Path) -> PathBuf {
+    if let Some(dir) = data_dir {
+        return dir.join("userdata");
+    }
+    let mut nome = cache_dir.file_name().unwrap_or_else(|| std::ffi::OsStr::new("cache")).to_os_string();
+    nome.push(".userdata");
+    cache_dir.with_file_name(nome)
+}
+
 /// Se o valor for inválido, devolve o padrão no erro para a carga registrar o aviso.
 fn versao_jellyfin(valor: Option<&str>, com_web: bool) -> Result<&str, &'static str> {
     // O SDK 0.12 do jellyfin-web 10.11.11 exige pelo menos 10.10.0.
@@ -123,6 +134,11 @@ impl AppConfig {
             |_| data_dir.as_ref().map_or_else(|| PathBuf::from("./cache"), |dir| dir.join("cache")),
             PathBuf::from,
         );
+        let user_data_dir = std::env::var("RUSTYFIN_USER_DATA_DIR")
+            .ok()
+            .map(|dir| PathBuf::from(dir.trim()))
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .unwrap_or_else(|| user_data_dir_padrao(data_dir.as_deref(), &cache_dir));
         let web_dir = std::env::var("RUSTYFIN_WEB_DIR")
             .ok()
             .map(|dir| PathBuf::from(dir.trim()))
@@ -230,6 +246,7 @@ impl AppConfig {
             media_directories,
             web_dir,
             cache_dir,
+            user_data_dir,
             scan_interval_secs,
             watch_enabled,
             discovery_enabled,
@@ -274,6 +291,12 @@ mod tests {
             assert_eq!(versao_jellyfin(Some(entrada), false), Err("10.9.0"), "{entrada}");
             assert_eq!(versao_jellyfin(Some(entrada), true), Err("10.10.0"), "{entrada}");
         }
+    }
+
+    #[test]
+    fn dados_dos_usuarios_ficam_fora_do_cache() {
+        assert_eq!(user_data_dir_padrao(Some(Path::new("data")), Path::new("data/cache")), PathBuf::from("data/userdata"));
+        assert_eq!(user_data_dir_padrao(None, Path::new("data/cache")), PathBuf::from("data/cache.userdata"));
     }
 
     #[test]

@@ -45,6 +45,9 @@
 - [x] Reaproveitar a listagem de cada pasta durante a varredura ao localizar vídeos, capas e legendas. Isso evita repetir leituras em pastas com muitos arquivos e em montagens lentas.
 - [x] Agrupar episódios com e sem ano da mesma série quando a associação for inequívoca. Manter separadas séries homônimas de anos distintos.
 
+- [x] Limitar o número de tarefas do scanner e interromper FFprobe bloqueado após 60 segundos.
+- [x] Separar fotos de perfil e legendas baixadas dos caches descartáveis, com migração dos arquivos referenciados.
+
 ### Fase 2b: Autoscan & Metadados Online
 - [x] Scan automático periódico (`RUSTYFIN_SCAN_INTERVAL_SECS`), por eventos de arquivo e sob demanda (`POST /Library/Refresh`, `/Items/{id}/Refresh`).
 - [x] Provider TMDB opcional (`TMDB_API_KEY`): sinopse, nota, gêneros, ano, título localizado e posters/backdrops com cache em disco; episódios usam nome/sinopse/still do episódio.

@@ -15,7 +15,7 @@
 //!   ID do TMDB, só vale uma legenda feita para este mesmo arquivo (o hash precisa bater);
 //! - legendas traduzidas por máquina ou por IA e as que só traduzem trechos em outro idioma são
 //!   descartadas;
-//! - a legenda vai para `Filme.pt-BR.srt`, ao lado do vídeo, ou para o cache quando a pasta é só de
+//! - a legenda vai para `Filme.pt-BR.srt`, ao lado do vídeo, ou para os dados permanentes quando a pasta é só de
 //!   leitura;
 //! - sem resultado, o item é consultado de novo depois de 7 dias; com a cota do dia esgotada (HTTP
 //!   406), a busca para até a virada do dia em UTC, quando o `OpenSubtitles` renova a cota.
@@ -423,18 +423,18 @@ async fn escrever(destino: &Path, texto: &str) -> bool {
     false
 }
 
-/// Ao lado do vídeo; se a pasta não aceitar (montagem só de leitura), no cache. Devolve o caminho e
-/// se é o do cache.
-async fn gravar(video: &Path, cache: &Path, item_id: &str, texto: &str) -> Option<(PathBuf, bool)> {
+/// Ao lado do vídeo; se a pasta não aceitar (montagem só de leitura), nos dados permanentes. Devolve o caminho e
+/// se é o dos dados permanentes.
+async fn gravar(video: &Path, dados: &Path, item_id: &str, texto: &str) -> Option<(PathBuf, bool)> {
     if let Some(ao_lado) = caminho_ao_lado(video)
         && escrever(&ao_lado, texto).await {
             return Some((ao_lado, false));
         }
-    let pasta = cache.join("legendas");
+    let pasta = dados.join("legendas");
     tokio::fs::create_dir_all(&pasta).await.ok()?;
-    let no_cache = pasta.join(format!("{item_id}.{SUFIXO}.srt"));
-    let _ = tokio::fs::remove_file(&no_cache).await;
-    escrever(&no_cache, texto).await.then_some((no_cache, true))
+    let em_dados = pasta.join(format!("{item_id}.{SUFIXO}.srt"));
+    let _ = tokio::fs::remove_file(&em_dados).await;
+    escrever(&em_dados, texto).await.then_some((em_dados, true))
 }
 
 async fn registrar(
@@ -457,13 +457,13 @@ async fn registrar(
     Ok(())
 }
 
-/// Liga a legenda ao item. Só a cópia do cache fica em `legendas_ptbr.arquivo`: a que está ao lado
+/// Liga a legenda ao item. Só a cópia dos dados permanentes fica em `legendas_ptbr.arquivo`: a que está ao lado
 /// do vídeo o scan encontra sozinho, e se alguém apagá-la ela não volta.
 async fn anexar(
     pool: &DbPool,
     item: &str,
     legenda: &Path,
-    no_cache: bool,
+    em_dados: bool,
 ) -> Result<(), sqlx::Error> {
     let caminho = legenda.to_string_lossy();
     sqlx::query("UPDATE items SET subtitle_path = ? WHERE id = ?")
@@ -471,10 +471,10 @@ async fn anexar(
         .bind(item)
         .execute(pool)
         .await?;
-    registrar(pool, item, "baixada", no_cache.then_some(caminho.as_ref())).await
+    registrar(pool, item, "baixada", em_dados.then_some(caminho.as_ref())).await
 }
 
-/// Esquece os itens que saíram do catálogo (e apaga as cópias deles no cache).
+/// Esquece os itens que saíram do catálogo (e apaga as cópias deles nos dados permanentes).
 async fn limpar_orfas(pool: &DbPool) -> Result<(), sqlx::Error> {
     let arquivos: Vec<(String,)> = sqlx::query_as(
         "SELECT arquivo FROM legendas_ptbr
@@ -561,7 +561,7 @@ async fn alvo_de(p: &Pendente) -> Alvo {
 /// Busca e baixa a legenda de um item. `Ok(true)` quando baixou.
 async fn processar(
     pool: &DbPool,
-    cache: &Path,
+    dados: &Path,
     c: &Credenciais,
     sessao: &Sessao,
     p: &Pendente,
@@ -623,7 +623,7 @@ async fn processar(
         registrar(pool, &p.id, "erro", None).await.map_err(banco)?;
         return Ok(false);
     }
-    let Some((destino, no_cache)) = gravar(&video, cache, &p.id, &texto).await else {
+    let Some((destino, em_dados)) = gravar(&video, dados, &p.id, &texto).await else {
         warn!(
             "{}",
             tf!(
@@ -635,7 +635,7 @@ async fn processar(
         registrar(pool, &p.id, "erro", None).await.map_err(banco)?;
         return Ok(false);
     };
-    anexar(pool, &p.id, &destino, no_cache)
+    anexar(pool, &p.id, &destino, em_dados)
         .await
         .map_err(banco)?;
     info!(
@@ -651,13 +651,13 @@ async fn processar(
 
 /// Baixa as legendas pt-BR que faltam. Chamada depois de cada varredura; não faz nada se o recurso
 /// estiver desligado.
-pub async fn baixar_pendentes(pool: &DbPool, cache: &Path) {
+pub async fn baixar_pendentes(pool: &DbPool, dados: &Path) {
     if let Some(c) = Credenciais::atuais() {
-        baixar_pendentes_com(pool, cache, &c).await;
+        baixar_pendentes_com(pool, dados, &c).await;
     }
 }
 
-async fn baixar_pendentes_com(pool: &DbPool, cache: &Path, c: &Credenciais) {
+async fn baixar_pendentes_com(pool: &DbPool, dados: &Path, c: &Credenciais) {
     if agora() < PAUSADO_ATE.load(Ordering::Relaxed) {
         return;
     }
@@ -716,7 +716,7 @@ async fn baixar_pendentes_com(pool: &DbPool, cache: &Path, c: &Credenciais) {
         if n > 0 {
             tokio::time::sleep(ESPERA_ENTRE_ITENS).await;
         }
-        match processar(pool, cache, c, &sessao, p).await {
+        match processar(pool, dados, c, &sessao, p).await {
             Ok(baixou) => baixadas += usize::from(baixou),
             Err(Erro::Cota) => {
                 pausar_ate_amanha();

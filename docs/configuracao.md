@@ -53,12 +53,13 @@ Essa opção só muda a versão anunciada aos clientes. O painel mostra a versã
 
 | Variável | Padrão | Descrição |
 |---|---|---|
-| `RUSTYFIN_DATA_DIR` | vazio | Pasta única para o banco (`rustyfin.db`) e o cache (`cache/`), criada se não existir. Pensada para a [instalação direta](instalacao-nativa.md) e serviços. Sem ela, valem `./rustyfin.db` e `./cache` (a pasta de onde o servidor foi iniciado) |
+| `RUSTYFIN_DATA_DIR` | vazio | Pasta única para o banco (`rustyfin.db`), cache (`cache/`) e dados permanentes (`userdata/`), criada se não existir. Pensada para a [instalação direta](instalacao-nativa.md) e serviços. Sem ela, valem `./rustyfin.db` e `./cache` (a pasta de onde o servidor foi iniciado) |
 | `DATABASE_URL` | `sqlite://rustyfin.db?mode=rwc` | Banco SQLite (modo WAL) |
 | `RUSTYFIN_MEDIA_DIRS` | `/media`, Vídeos do usuário, `./media` | Pastas de mídia separadas por vírgula. **Só vale na primeira execução**, para criar as bibliotecas "Filmes" e "Séries"; depois o banco é a fonte da verdade |
 | `RUSTYFIN_CACHE_DIR` | `./cache` | Miniaturas, imagens redimensionadas, legendas extraídas, fotos e sessões HLS |
+| `RUSTYFIN_USER_DATA_DIR` | `DATA_DIR/userdata` ou pasta irmã `<cache>.userdata` | Fotos de perfil e legendas baixadas. Deve ficar fora do cache; preserve no backup |
 | `RUSTYFIN_SCAN_INTERVAL_SECS` | `300` | Scan automático periódico (`0` desliga; `POST /Library/Refresh` sempre funciona). Editável no painel |
-| `RUSTYFIN_SCAN_CONCURRENCY` | núcleos (2 a 8) | Arquivos analisados em paralelo (`ffprobe`) |
+| `RUSTYFIN_SCAN_CONCURRENCY` | núcleos (2 a 8) | Arquivos analisados em paralelo (`ffprobe`), valor explícito de 1 a 32; timeout de 60 segundos por análise |
 | `RUSTYFIN_WATCH` | `true` | Monitora as pastas por eventos do sistema de arquivos. O scan periódico continua como reserva, útil em unidades de rede |
 
 ### Reprodução

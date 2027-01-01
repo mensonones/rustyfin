@@ -219,7 +219,7 @@ pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send 
     add_column_if_missing(&pool, "series", "anilist_checked_at", "INTEGER").await?;
     // Legendas pt-BR do OpenSubtitles: a última consulta de cada item (`baixada`,
     // `sem_resultado` ou `erro`) e, quando a pasta do vídeo não aceitou o arquivo, o caminho
-    // da cópia no cache (o scan a reaproveita).
+    // da cópia nos dados permanentes (o scan a reaproveita).
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS legendas_ptbr (
             item_id TEXT PRIMARY KEY,
@@ -281,7 +281,7 @@ pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send 
     .execute(&pool)
     .await?;
     // `is_hidden` era o perfil oculto, removido na 0.30.0: a coluna fica no banco, sem uso. Foto de perfil: nome do
-    // arquivo em cache/avatars.
+    // arquivo em userdata/avatars.
     add_column_if_missing(&pool, "users", "is_hidden", "BOOLEAN NOT NULL DEFAULT 0").await?;
     add_column_if_missing(&pool, "users", "avatar", "TEXT").await?;
     sqlx::query("CREATE INDEX IF NOT EXISTS idx_tokens_user ON access_tokens(user_id)")

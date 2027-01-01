@@ -102,6 +102,8 @@ Copy-Item target\aarch64-linux-android\release\rustyfin packaging\android\app\sr
 
 ---
 
+**Data in updates (0.53.0+):** profile photos and downloaded subtitles move from the old cache to `files/data/userdata` in the app’s private storage. The first startup copies the referenced files without deleting the originals. Update the APK in place; do not clear app data or delete the old cache before verifying the migration.
+
 ## 4. (Optional) Bundling `ffmpeg` and `ffprobe` for thumbnails, analysis and remux
 
 Without `ffmpeg`/`ffprobe`, Rustyfin works in **Direct Play**, but videos stay *"not analyzed"* and clients such as

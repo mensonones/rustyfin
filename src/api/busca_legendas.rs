@@ -129,7 +129,7 @@ pub async fn baixar(
         Ok(id) => id,
         Err(s) => return s.into_response(),
     };
-    match manual::baixar(&pool, &config.cache_dir, &id, &legenda).await {
+    match manual::baixar(&pool, &config.user_data_dir, &id, &legenda).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(f) => resposta(f),
     }

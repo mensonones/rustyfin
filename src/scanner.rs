@@ -10,7 +10,7 @@ use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
-    time::UNIX_EPOCH,
+    time::{Duration, UNIX_EPOCH},
 };
 use tokio::process::Command;
 use tracing::{error, info, warn};
@@ -433,6 +433,7 @@ fn scan_concurrency() -> usize {
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
         .filter(|n| *n > 0)
+        .map(|n| n.min(32))
         .unwrap_or_else(|| {
             std::thread::available_parallelism()
                 .map_or(2, std::num::NonZero::get)
@@ -504,21 +505,32 @@ async fn coletar_lotes(libraries: &[Library]) -> (Vec<Lote>, bool) {
     (lotes, all_dirs_ok)
 }
 
+// Mantém no JoinSet apenas as tarefas em execução ou prontas para coleta.
+async fn aguardar_tarefa(tasks: &mut tokio::task::JoinSet<()>) {
+    if let Some(Err(erro)) = tasks.join_next().await {
+        warn!("{}", tf!("Falha na tarefa do scanner: {erro}", "Scanner task failed: {erro}"));
+    }
+}
+
+async fn aguardar_vaga(tasks: &mut tokio::task::JoinSet<()>, limite: usize) {
+    while tasks.len() >= limite {
+        aguardar_tarefa(tasks).await;
+    }
+}
+
 async fn indexar_lote(pool: &DbPool, lote: Lote) {
     // ffprobe domina o custo: processa vários arquivos ao mesmo tempo (limitado).
     let refs = Arc::new(lote.refs);
-    let gate = Arc::new(tokio::sync::Semaphore::new(scan_concurrency()));
+    let limite = scan_concurrency();
     let folder_art = Arc::new(lote.folder_art);
     let listings = Arc::new(lote.listings);
     let mut tasks = tokio::task::JoinSet::new();
     for (path, parsed) in lote.arquivos {
-        let (pool, refs, gate) = (pool.clone(), refs.clone(), gate.clone());
+        aguardar_vaga(&mut tasks, limite).await;
+        let (pool, refs) = (pool.clone(), refs.clone());
         let folder_art = folder_art.clone();
         let listings = listings.clone();
         tasks.spawn(async move {
-            let Ok(_permit) = gate.acquire_owned().await else {
-                return;
-            };
             if let Err(err) =
                 process_media_file(
                     &pool, &path, &parsed, &refs, &folder_art, &listings,
@@ -533,7 +545,9 @@ async fn indexar_lote(pool: &DbPool, lote: Lote) {
             }
         });
     }
-    while tasks.join_next().await.is_some() {}
+    while !tasks.is_empty() {
+        aguardar_tarefa(&mut tasks).await;
+    }
 }
 
 /// Varre as pastas de todas as bibliotecas e devolve quantos arquivos de vídeo foram vistos.
@@ -815,14 +829,31 @@ async fn update_parsed(
     Ok(())
 }
 
-async fn probe_file(path: &Path) -> Option<MediaMetadata> {
-    let output = Command::new(crate::transcode::ffprobe_path())
-        .args(["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters"])
-        .arg(path)
-        .kill_on_drop(true)
-        .output()
+const FFPROBE_TIMEOUT: Duration = Duration::from_secs(60);
+
+async fn executar_probe(mut comando: Command, limite: Duration) -> std::io::Result<std::process::Output> {
+    tokio::time::timeout(limite, comando.kill_on_drop(true).output())
         .await
-        .ok()?;
+        .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))?
+}
+
+async fn probe_file(path: &Path) -> Option<MediaMetadata> {
+    let mut comando = Command::new(crate::transcode::ffprobe_path());
+    comando.args(["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters"])
+        .arg(path);
+    let output = match executar_probe(comando, FFPROBE_TIMEOUT).await {
+        Ok(output) => output,
+        Err(erro) => {
+            if erro.kind() == std::io::ErrorKind::TimedOut {
+                warn!("{}", tf!(
+                    "Tempo limite do ffprobe excedido para {}. Nova tentativa no próximo scan.",
+                    "ffprobe timed out for {}. Will retry on the next scan.",
+                    path.display(),
+                ));
+            }
+            return None;
+        }
+    };
 
     if !output.status.success() {
         return None;
@@ -969,6 +1000,42 @@ fn parse_ffprobe(stdout: &[u8]) -> Option<MediaMetadata> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn quantidade_de_tarefas_do_scanner_e_limitada() {
+        let mut tasks = tokio::task::JoinSet::new();
+        let concluidas = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let limite = 3;
+        for _ in 0..100 {
+            aguardar_vaga(&mut tasks, limite).await;
+            let concluidas = concluidas.clone();
+            tasks.spawn(async move {
+                tokio::task::yield_now().await;
+                concluidas.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            });
+            assert!(tasks.len() <= limite);
+        }
+        while !tasks.is_empty() {
+            aguardar_tarefa(&mut tasks).await;
+        }
+        assert_eq!(concluidas.load(std::sync::atomic::Ordering::Relaxed), 100);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn probe_interrompe_processo_lento_e_aceita_processo_rapido() {
+        let mut lento = Command::new("sh");
+        lento.args(["-c", "exec sleep 5"]);
+        let erro = executar_probe(lento, Duration::from_millis(50)).await.unwrap_err();
+        assert_eq!(erro.kind(), std::io::ErrorKind::TimedOut);
+
+        let mut rapido = Command::new("sh");
+        rapido.args(["-c", "printf ok"]);
+        let saida = executar_probe(rapido, Duration::from_secs(5)).await.unwrap();
+        assert!(saida.status.success());
+        assert_eq!(saida.stdout, b"ok");
+    }
+
 
     #[test]
     fn completa_ano_so_na_mesma_pasta_e_sem_conflito() {

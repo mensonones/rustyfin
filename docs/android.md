@@ -88,6 +88,8 @@ Copy-Item target\aarch64-linux-android\release\rustyfin packaging\android\app\sr
 
 ---
 
+**Dados nas atualizações (0.53.0+):** fotos de perfil e legendas baixadas passam do cache antigo para `files/data/userdata` no armazenamento privado do app. A primeira inicialização copia os arquivos referenciados sem apagar os originais. Atualize o APK por cima; não limpe os dados do app nem apague o cache antigo antes de verificar a migração.
+
 ## 4. (Opcional) Embutir `ffmpeg` e `ffprobe` para miniaturas, análise e remux
 
 Sem `ffmpeg`/`ffprobe`, o Rustyfin funciona em **Direct Play**, mas os vídeos ficam como *"Não analisado"* e clientes como o Moonfin não recebem `ImageTags` / `BackdropImageTags`. Para habilitar análise completa, miniaturas (`/Items/{id}/Images/Primary`) e remux/transcode:

@@ -53,12 +53,13 @@ This setting only changes the version reported to clients. The panel shows the i
 
 | Variable | Default | Description |
 |---|---|---|
-| `RUSTYFIN_DATA_DIR` | empty | Single folder for the database (`rustyfin.db`) and the cache (`cache/`), created if missing. Meant for the [native install](native-install.md) and services. Without it, `./rustyfin.db` and `./cache` are used (the folder the server was started from) |
+| `RUSTYFIN_DATA_DIR` | empty | Single folder for the database (`rustyfin.db`), cache (`cache/`), and user data (`userdata/`), created if missing. Meant for the [native install](native-install.md) and services. Without it, `./rustyfin.db` and `./cache` are used (the folder the server was started from) |
 | `DATABASE_URL` | `sqlite://rustyfin.db?mode=rwc` | SQLite database (WAL mode) |
 | `RUSTYFIN_MEDIA_DIRS` | `/media`, the user's Videos, `./media` | Comma-separated media folders. **Only used on the first run**, to create the "Movies" and "Shows" libraries; after that the database is the source of truth |
 | `RUSTYFIN_CACHE_DIR` | `./cache` | Thumbnails, resized images, extracted subtitles, pictures and HLS sessions |
+| `RUSTYFIN_USER_DATA_DIR` | `DATA_DIR/userdata` or sibling `<cache>.userdata` | Profile pictures and downloaded subtitles. Must be separate from the cache; include in backups |
 | `RUSTYFIN_SCAN_INTERVAL_SECS` | `300` | Periodic automatic scan (`0` turns it off; `POST /Library/Refresh` always works). Editable in the panel |
-| `RUSTYFIN_SCAN_CONCURRENCY` | cores (2 to 8) | Files analyzed in parallel (`ffprobe`) |
+| `RUSTYFIN_SCAN_CONCURRENCY` | cores (2 to 8) | Files analyzed in parallel (`ffprobe`), explicit values 1 to 32; maximum 60 seconds per probe |
 | `RUSTYFIN_WATCH` | `true` | Watches folders for file system events. The periodic scan stays as a fallback, useful on network drives |
 
 ### Playback

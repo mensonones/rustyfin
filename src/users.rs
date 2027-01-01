@@ -88,7 +88,7 @@ pub struct User {
     pub is_disabled: bool,
     pub all_libraries: bool,
     /// Fora da lista de perfis da tela de login (o login digitando o nome continua valendo).
-    /// Nome do arquivo da foto de perfil em `<cache>/avatars`.
+    /// Nome do arquivo da foto de perfil em `<userdata>/avatars`.
     pub avatar: Option<String>,
     /// IDs das bibliotecas permitidas (só relevante se `all_libraries` for falso).
     pub libraries: Vec<String>,

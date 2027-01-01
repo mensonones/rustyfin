@@ -79,16 +79,23 @@ UUIDs v5 do nome (e do ano, quando há) normalizado.
 | `resized/` | Imagens redimensionadas sob demanda |
 | `tmdb/` | Imagens baixadas do TMDB (inclui fotos de pessoas) |
 | `subs/` | Legendas extraídas |
+| `transcodes/` | Sessões HLS (apagadas ao iniciar e quando ociosas) |
+
+## Dados permanentes (`RUSTYFIN_USER_DATA_DIR`)
+
+| Pasta | Conteúdo |
+|---|---|
 | `legendas/` | Legendas do OpenSubtitles: as escolhidas nos apps (`manuais/`) e as automáticas de pastas só de leitura |
 | `avatars/` | Fotos de perfil dos usuários |
-| `transcodes/` | Sessões HLS (apagadas ao iniciar e quando ociosas) |
+
+A partir da 0.53.0, esses arquivos são copiados do cache antigo na inicialização, sem apagar as cópias anteriores. Preserve o banco e a pasta de dados permanentes no backup.
 
 ## Varredura
 
 1. `library::spawn_autoscan` roda a cada intervalo, ao iniciar, sob demanda (`/Library/Refresh`) e quando o *watcher*
    detecta mudanças de arquivo.
 2. `scanner::run_scan` lista os vídeos de cada pasta (em `spawn_blocking`) e processa vários arquivos em paralelo
-   (`ffprobe`). Arquivos inalterados (tamanho e data) só atualizam nome e imagens.
+   (`ffprobe`), com número limitado de tarefas e timeout de 60 segundos por análise. Arquivos inalterados (tamanho e data) só atualizam nome e imagens.
 3. Antes de descartar itens ausentes, o scanner tenta reconhecer arquivos movidos pelo conteúdo. Só reconcilia
    caminhos ou remove itens após uma varredura completa, para preservar o catálogo se uma pasta ficar indisponível.
 4. Depois, `metadata::enrich_pending` busca o TMDB (em lotes paralelos) e as miniaturas ausentes são geradas em

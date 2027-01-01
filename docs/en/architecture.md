@@ -82,16 +82,23 @@ normalized name (and year, when there is one).
 | `resized/` | Images resized on demand |
 | `tmdb/` | Images downloaded from TMDB (including people's pictures) |
 | `subs/` | Extracted subtitles |
+| `transcodes/` | HLS sessions (deleted at startup and when idle) |
+
+## Permanent user data (`RUSTYFIN_USER_DATA_DIR`)
+
+| Folder | Content |
+|---|---|
 | `legendas/` | OpenSubtitles subtitles: those picked in the apps (`manuais/`) and automatic ones for read-only folders |
 | `avatars/` | Users' profile pictures |
-| `transcodes/` | HLS sessions (deleted at startup and when idle) |
+
+From 0.53.0, these files are copied from the old cache at startup, leaving the old copies intact. Keep both the database and user-data directory in backups.
 
 ## Scan
 
 1. `library::spawn_autoscan` runs at every interval, at startup, on demand (`/Library/Refresh`) and when the watcher
    detects file changes.
 2. `scanner::run_scan` lists the videos in each folder (in `spawn_blocking`) and processes several files in parallel
-   (`ffprobe`). Unchanged files (size and date) only update their name and images.
+   (`ffprobe`), with a bounded number of tasks and a 60-second timeout per probe. Unchanged files (size and date) only update their name and images.
 3. Before discarding missing items, the scanner tries to recognize moved files by their content. It only reconciles paths
    or removes items after a full scan, to keep the catalog if a folder becomes unavailable.
 4. Then `metadata::enrich_pending` queries TMDB (in parallel batches) and missing thumbnails are generated in the

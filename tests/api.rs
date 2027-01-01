@@ -27,6 +27,7 @@ fn test_config(dir: &std::path::Path) -> AppConfig {
         media_directories: Vec::new(),
         web_dir: None,
         cache_dir: dir.join("cache"),
+        user_data_dir: dir.join("userdata"),
         scan_interval_secs: 0,
         watch_enabled: false,
         discovery_enabled: false,

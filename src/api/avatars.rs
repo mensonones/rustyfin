@@ -1,6 +1,6 @@
 //! Foto de perfil: `GET/POST/DELETE /Users/{id}/Images/Primary` (como o Jellyfin) e as rotas do painel.
 //!
-//! O arquivo fica em `<cache>/avatars/<id>-<carimbo>.<ext>`; o banco guarda só o nome, então a URL
+//! O arquivo fica em `<userdata>/avatars/<id>-<carimbo>.<ext>`; o banco guarda só o nome, então a URL
 //! nunca escolhe um caminho em disco. O corpo do POST é a imagem (bytes) ou o texto em base64, que é
 //! como o Jellyfin Web a envia.
 
@@ -52,7 +52,7 @@ pub fn decode_body(body: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn avatars_dir(config: &AppConfig) -> PathBuf {
-    config.cache_dir.join("avatars")
+    config.user_data_dir.join("avatars")
 }
 
 /// O ID entra no nome do arquivo: só hexadecimal (nunca `..` nem separadores de pasta).
