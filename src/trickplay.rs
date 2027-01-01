@@ -66,7 +66,7 @@ impl Perfil {
         ))
     }
 
-    /// Arredonda para o múltiplo de dois mais próximo, como scale=largura:-2 do FFmpeg.
+    /// Arredonda para o múltiplo de dois mais próximo, como `scale=largura:-2` do `FFmpeg`.
     fn altura(self, video_largura: Option<i32>, video_altura: Option<i32>) -> u32 {
         match (video_largura, video_altura) {
             (Some(l), Some(a)) if l > 0 && a > 0 => {
