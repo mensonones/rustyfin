@@ -315,7 +315,8 @@ jobs:
           "$SDK_MGR" "platforms;android-36" "build-tools;35.0.0" "ndk;27.1.12297006"
           rustup target add aarch64-linux-android
       - name: Baixa as dependências Rust (Android)
-        run: cargo fetch --locked --target aarch64-linux-android
+        # O cross-build também usa dependências do host; baixa todos os alvos do lockfile.
+        run: cargo fetch --locked
       - name: Compila Rustyfin para Android arm64 (16 KB, Cargo offline)
         run: |
           NDK="$ANDROID_HOME/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin"

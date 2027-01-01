@@ -13,6 +13,9 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças
 - Cargo baixa dependências com lockfile antes de compilar com `--frozen` no Windows, macOS e Android. Linux mantém o container sem rede. O modo offline do Cargo não isola a rede de scripts de build; Gradle e FFmpeg ainda têm etapas online. Sem alteração da estratégia de streaming.
 - APK Android: versionName 0.52.0 e versionCode 23, preservando a assinatura de atualização.
 
+### Corrigido
+- Build nativo Rust do APK: pré-download de todos os alvos do Cargo.lock para evitar crates ausentes no cross-build offline. A CI de PR também compila o binário Android arm64 com o NDK e o alinhamento de 16 KB da release.
+
 ## [0.51.0] - 2026-12-31
 
 ### Adicionado

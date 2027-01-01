@@ -22,6 +22,9 @@ from malicious code or unknown vulnerabilities. Rustyfin does not run these tool
   The script verifies each asset before extracting or running the executable.
   When updating, check the official release asset and digest and review the change in a PR.
 - Crate download (`cargo fetch --locked`) is separated from compilation (`cargo build --frozen`).
+  Android fetches dependencies for all targets in the lockfile, including those needed by the host
+  during cross-compilation. PR CI builds and links the arm64 binary with the same NDK and 16 KB
+  alignment as release, without signing or secrets.
   Linux installs Rust 1.94.0 into the digest-pinned image during preparation and retains
   Docker `--network none` and read-only sources. Windows, macOS and the Android Rust build
   use Cargo offline mode, not an operating-system network sandbox. Build scripts can still open

@@ -6,11 +6,25 @@ on:
     paths:
       - 'packaging/android/**'
       - '.github/workflows/android-tests.yml'
+      - '.github/workflows/release.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - '.cargo/**'
+      - 'src/**'
+      - 'tools/ci/verificar-lock.py'
   push:
     branches: [main]
     paths:
       - 'packaging/android/**'
       - '.github/workflows/android-tests.yml'
+      - '.github/workflows/release.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - '.cargo/**'
+      - 'src/**'
+      - 'tools/ci/verificar-lock.py'
   workflow_dispatch:
 
 permissions:
@@ -39,3 +53,40 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > packaging/android/local.properties
       - name: Compila código Android e executa testes unitários
         run: gradle -p packaging/android :app:testDebugUnitTest --no-daemon
+
+  # Exercita a compilação e o linker nativos da release sem assinatura, APK ou segredos.
+  native:
+    name: Rust Android arm64 (16 KB, Cargo offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Confere origem do Cargo.lock
+        run: python3 tools/ci/verificar-lock.py Cargo.lock
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Instala NDK e target Rust Android
+        run: |
+          SDK_MGR="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDK_MGR" --licenses > /dev/null 2>&1 || true
+          "$SDK_MGR" "ndk;27.1.12297006"
+          rustup target add aarch64-linux-android
+      - name: Baixa as dependências Rust (Android)
+        # O cross-build também usa dependências do host; baixa todos os alvos do lockfile.
+        run: cargo fetch --locked
+      - name: Compila Rustyfin para Android arm64 (16 KB, Cargo offline)
+        run: |
+          NDK="$ANDROID_HOME/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK/aarch64-linux-android28-clang"
+          export CC_aarch64_linux_android="$NDK/aarch64-linux-android28-clang"
+          export AR_aarch64_linux_android="$NDK/llvm-ar"
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+          cargo build --release --frozen --target aarch64-linux-android --bin rustyfin
+      - name: Confere binário e lockfile
+        run: |
+          test -s target/aarch64-linux-android/release/rustyfin
+          git diff --exit-code -- Cargo.toml Cargo.lock
