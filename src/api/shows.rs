@@ -177,7 +177,8 @@ async fn fetch_virtual(
     let order_sql = order.join(", ");
 
     let count_sql = format!("SELECT COUNT(*) FROM ({base})");
-    let mut count_q = sqlx::query_as::<_, (i64,)>(&count_sql)
+    // Chave, expressões de facetas e condições são internas; valores são binds.
+    let mut count_q = sqlx::query_as::<_, (i64,)>(sqlx::AssertSqlSafe(count_sql))
         .bind(&user.id)
         .bind(&user.id);
     for b in &binds {
@@ -186,7 +187,8 @@ async fn fetch_virtual(
     let (total,) = count_q.fetch_one(pool).await?;
 
     let list_sql = format!("SELECT * FROM ({base}) ORDER BY {order_sql} LIMIT ? OFFSET ?");
-    let mut list_q = sqlx::query_as::<_, VRow>(&list_sql)
+    // A ordenação é uma lista branca; as condições são as mesmas da contagem.
+    let mut list_q = sqlx::query_as::<_, VRow>(sqlx::AssertSqlSafe(list_sql))
         .bind(&user.id)
         .bind(&user.id);
     for b in &binds {
@@ -367,7 +369,8 @@ async fn resolve_virtual_art(
         valores = binds;
     }
     sql.push_str(" ORDER BY i.season_number, i.episode_number, i.id LIMIT 1");
-    let mut consulta = sqlx::query_as(&sql).bind(id);
+    // Coluna de biblioteca estática e placeholders, sem interpolar IDs.
+    let mut consulta = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(id);
     for valor in valores {
         consulta = consulta.bind(valor);
     }
@@ -465,7 +468,8 @@ pub async fn get_next_up(
         sql.push_str(c);
     }
     sql.push_str(" ORDER BY i.series_id, i.season_number, i.episode_number, i.name");
-    let mut query = sqlx::query_as::<_, Row>(&sql).bind(&user.id);
+    // SQL interno e placeholders; série, usuário e bibliotecas são binds.
+    let mut query = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(sql)).bind(&user.id);
     if let Some(ref s) = raw {
         query = query.bind(s);
     }

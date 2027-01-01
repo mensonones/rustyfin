@@ -682,8 +682,12 @@ async fn enrich_extras(pool: &DbPool, config: &AppConfig, key: &str) {
                 crate::colecoes::ligar(pool, &id, parsed.colecao.as_ref()).await;
             }
             let extra = serde_json::to_string(&parsed).unwrap_or_else(|_| "{}".into());
-            let sql = format!("UPDATE {table} SET extra = ? WHERE id = ?");
-            let _ = sqlx::query(&sql).bind(extra).bind(&id).execute(pool).await;
+            let sql = if table == "items" {
+                "UPDATE items SET extra = ? WHERE id = ?"
+            } else {
+                "UPDATE series SET extra = ? WHERE id = ?"
+            };
+            let _ = sqlx::query(sql).bind(extra).bind(&id).execute(pool).await;
         }
     }
 }

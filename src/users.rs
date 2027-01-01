@@ -117,7 +117,7 @@ impl AuthUser {
     }
 
     /// Cláusula SQL (`col IN (?, ?)`) e valores para restringir uma consulta às bibliotecas do usuário.
-    pub fn library_clause(&self, column: &str) -> Option<(String, Vec<String>)> {
+    pub fn library_clause(&self, column: &'static str) -> Option<(String, Vec<String>)> {
         let list = self.allowed_libraries.as_ref()?;
         if list.is_empty() {
             return Some(("0 = 1".to_string(), Vec::new()));
@@ -257,8 +257,6 @@ pub async fn salvar_preferencias(
     Ok(())
 }
 
-const USER_COLS: &str = "id, name, password_hash, is_admin, is_disabled, all_libraries, avatar";
-
 async fn build_users(pool: &DbPool, rows: Vec<UserRow>) -> Result<Vec<User>, sqlx::Error> {
     let access: Vec<(String, String)> =
         sqlx::query_as("SELECT user_id, library_id FROM user_libraries").fetch_all(pool).await?;
@@ -285,14 +283,20 @@ async fn build_users(pool: &DbPool, rows: Vec<UserRow>) -> Result<Vec<User>, sql
 
 pub async fn list(pool: &DbPool) -> Result<Vec<User>, sqlx::Error> {
     let rows: Vec<UserRow> =
-        sqlx::query_as(&format!("SELECT {USER_COLS} FROM users ORDER BY name COLLATE NOCASE"))
+        sqlx::query_as(
+            "SELECT id, name, password_hash, is_admin, is_disabled, all_libraries, avatar \
+             FROM users ORDER BY name COLLATE NOCASE",
+        )
             .fetch_all(pool)
             .await?;
     build_users(pool, rows).await
 }
 
 pub async fn get(pool: &DbPool, id: &str) -> Result<Option<User>, sqlx::Error> {
-    let rows: Vec<UserRow> = sqlx::query_as(&format!("SELECT {USER_COLS} FROM users WHERE id = ?"))
+    let rows: Vec<UserRow> = sqlx::query_as(
+        "SELECT id, name, password_hash, is_admin, is_disabled, all_libraries, avatar \
+         FROM users WHERE id = ?",
+    )
         .bind(id)
         .fetch_all(pool)
         .await?;
@@ -301,7 +305,10 @@ pub async fn get(pool: &DbPool, id: &str) -> Result<Option<User>, sqlx::Error> {
 
 async fn get_row_by_name(pool: &DbPool, name: &str) -> Result<Option<(UserRow,)>, sqlx::Error> {
     let row: Option<UserRow> =
-        sqlx::query_as(&format!("SELECT {USER_COLS} FROM users WHERE name = ? COLLATE NOCASE"))
+        sqlx::query_as(
+            "SELECT id, name, password_hash, is_admin, is_disabled, all_libraries, avatar \
+             FROM users WHERE name = ? COLLATE NOCASE",
+        )
             .bind(name.trim())
             .fetch_optional(pool)
             .await?;

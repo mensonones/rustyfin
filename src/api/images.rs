@@ -124,11 +124,12 @@ pub(super) async fn arte_existente_para_painel(
         "fundo" => "i.backdrop_path, i.tmdb_backdrop, i.series_backdrop_path, s.backdrop, NULL, NULL",
         _ => return Err(StatusCode::BAD_REQUEST),
     };
-    let row: Option<Arte> = sqlx::query_as(&format!(
+    // colunas foi selecionada de duas expressões estáticas; item_id é bind.
+    let row: Option<Arte> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {colunas} FROM items i LEFT JOIN series s ON s.id = i.series_id
          LEFT JOIN season_art sa ON sa.season_id = i.season_id
          WHERE i.id = ? AND i.media_type IN ('Movie', 'Episode')"
-    ))
+    )))
     .bind(normalize_id(item_id))
     .fetch_optional(pool)
     .await
