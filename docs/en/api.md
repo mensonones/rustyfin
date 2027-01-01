@@ -118,7 +118,7 @@ given in the description.
 | Route | Description |
 |---|---|
 | `GET /admin` | Panel page; `/admin/favicon[-dark].png` and `/admin/logo[-dark].png` are the icons (light and dark) |
-| `GET /admin/api/status` | Installed Rustyfin version (`version`), counts, `ffmpeg`, TMDB, discovery, last scan and `scan.signaturesPending` (files whose hash is still being computed in the background) |
+| `GET /admin/api/status` | Installed Rustyfin version (`version`), counts, `ffmpeg`, TMDB, discovery, last scan (`lastComplete`: null before the first result; `unavailableRoots`: inaccessible roots or missing markers; `requireMarker`: protection enabled), `scan.signaturesPending` (pending hashes) |
 | `GET /admin/api/diagnostico` | Local resources, uptime, sessions and recent events, without log contents |
 | `GET /admin/api/acervo?busca=&biblioteca=&problema=&pagina=&porPagina=` | Collection (`acervo`): movies and episodes, 50 per page by default (`porPagina`, per page, from 10 to 200), with `selos` (badges) per title (metadata, cover, subtitle, fingerprint, analyzed) and a `resumo` (summary) with counts for the whole collection. `busca` (search) looks in the title, the show and the path; `biblioteca` (library) is the ID; `problema` (problem) is `metadados`, `capa`, `legenda`, `assinatura` or `analise` (metadata, cover, subtitle, fingerprint, analysis). Search, filtering and paging run on the server, never on data already downloaded. Invalid values answer 400 and a nonexistent library, 404 |
 | `GET /admin/api/acervo/{id}/capa` | The title's cover (`capa`) for the panel's thumbnails, without a token: local image, TMDB or a video frame. Accepts `maxWidth`, `maxHeight` and `quality` |

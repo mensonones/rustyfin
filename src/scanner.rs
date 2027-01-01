@@ -444,26 +444,80 @@ fn scan_concurrency() -> usize {
         )
 }
 
+const MARCADOR_RAIZ: &str = ".rustyfin-media";
+
+pub(crate) fn exigir_marcador() -> bool {
+    std::env::var("RUSTYFIN_SCAN_REQUIRE_MARKER").is_ok_and(|v| {
+        matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+    })
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ResultadoScan {
+    pub arquivos: usize,
+    pub completo: bool,
+    pub raizes_indisponiveis: usize,
+}
+
 struct Lote {
+    raiz: PathBuf,
     arquivos: Vec<(PathBuf, Parsed)>,
     refs: Vec<LibRef>,
     folder_art: FolderArt,
     listings: DirListings,
 }
 
-async fn coletar_lotes(libraries: &[Library], recursos: &Recursos) -> (Vec<Lote>, bool) {
+struct RaizesScan {
+    exigir_marcador: bool,
+    indisponiveis: HashSet<PathBuf>,
+}
+
+impl RaizesScan {
+    async fn verificar(&mut self, dir: &Path) -> bool {
+        let pasta = tokio::fs::metadata(dir).await.is_ok_and(|m| m.is_dir());
+        let marcador = !self.exigir_marcador || tokio::fs::symlink_metadata(dir.join(MARCADOR_RAIZ))
+            .await.is_ok_and(|m| m.is_file());
+        if pasta && marcador {
+            return true;
+        }
+        if self.indisponiveis.insert(dir.to_path_buf()) {
+            if pasta {
+                warn!("{}", tf!(
+                    "Marcador de mídia ausente em {}: catálogo preservado.",
+                    "Media marker missing in {}: catalog preserved.",
+                    dir.display(),
+                ));
+            } else {
+                warn!("{}", tf!(
+                    "Pasta indisponível, ignorada neste scan: {}",
+                    "Folder unavailable, skipped in this scan: {}",
+                    dir.display(),
+                ));
+            }
+        }
+        false
+    }
+
+    async fn revalidar(&mut self, raizes: &[(PathBuf, Vec<LibRef>)]) -> bool {
+        let mut completas = true;
+        for (dir, _) in raizes {
+            completas &= self.verificar(dir).await;
+        }
+        completas
+    }
+}
+
+async fn coletar_lotes(
+    raizes: &[(PathBuf, Vec<LibRef>)], recursos: &Recursos, estado: &mut RaizesScan,
+) -> (Vec<Lote>, bool) {
     let mut lotes = Vec::new();
     let mut all_dirs_ok = true;
     let mut visitadas = HashSet::new();
-    for (dir, refs) in libraries::scan_roots(libraries) {
+    for (dir, refs) in raizes {
         recursos.esperar_ocioso().await;
-        // Pasta ausente (drive desmontado, erro de digitação): não cria nada e preserva os itens.
-        if !dir.is_dir() {
-            warn!("{}", tf!(
-                "Pasta indisponível, ignorada neste scan: {}",
-                "Folder unavailable, skipped in this scan: {}",
-                dir.display(),
-            ));
+        // Uma raiz inacessível não deve ser atravessada por outra raiz ancestral.
+        if !estado.verificar(dir).await {
+            visitadas.insert(dir.clone());
             all_dirs_ok = false;
             continue;
         }
@@ -504,55 +558,64 @@ async fn coletar_lotes(libraries: &[Library], recursos: &Recursos) -> (Vec<Lote>
             (path, parsed)
         }).collect();
         completar_anos(&mut arquivos);
-        lotes.push(Lote { arquivos, refs, folder_art, listings });
+        lotes.push(Lote { raiz: dir.clone(), arquivos, refs: refs.clone(), folder_art, listings });
     }
     (lotes, all_dirs_ok)
 }
 
 // Mantém no JoinSet apenas as tarefas em execução ou prontas para coleta.
-async fn aguardar_tarefa(tasks: &mut tokio::task::JoinSet<()>) {
-    if let Some(Err(erro)) = tasks.join_next().await {
-        warn!("{}", tf!("Falha na tarefa do scanner: {erro}", "Scanner task failed: {erro}"));
+async fn aguardar_tarefa(tasks: &mut tokio::task::JoinSet<bool>) -> bool {
+    match tasks.join_next().await {
+        Some(Ok(completa)) => completa,
+        Some(Err(erro)) => {
+            warn!("{}", tf!("Falha na tarefa do scanner: {erro}", "Scanner task failed: {erro}"));
+            false
+        }
+        None => true,
     }
 }
 
-async fn aguardar_vaga(tasks: &mut tokio::task::JoinSet<()>, limite: usize) {
+async fn aguardar_vaga(tasks: &mut tokio::task::JoinSet<bool>, limite: usize) -> bool {
+    let mut completa = true;
     while tasks.len() >= limite {
-        aguardar_tarefa(tasks).await;
+        completa &= aguardar_tarefa(tasks).await;
     }
+    completa
 }
 
-async fn indexar_lote(pool: &DbPool, lote: Lote, recursos: &Recursos) {
+async fn indexar_lote(pool: &DbPool, lote: Lote, recursos: &Recursos) -> bool {
     // ffprobe domina o custo: processa vários arquivos ao mesmo tempo (limitado).
     let refs = Arc::new(lote.refs);
     let limite = scan_concurrency();
     let folder_art = Arc::new(lote.folder_art);
     let listings = Arc::new(lote.listings);
     let mut tasks = tokio::task::JoinSet::new();
+    let mut completa = true;
     for (path, parsed) in lote.arquivos {
-        aguardar_vaga(&mut tasks, limite).await;
+        completa &= aguardar_vaga(&mut tasks, limite).await;
         recursos.esperar_ocioso().await;
         let (pool, refs) = (pool.clone(), refs.clone());
         let folder_art = folder_art.clone();
         let listings = listings.clone();
         tasks.spawn(async move {
-            if let Err(err) =
-                process_media_file(
-                    &pool, &path, &parsed, &refs, &folder_art, &listings,
-                ).await
-            {
-                error!("{}", tf!(
-                    "Erro ao processar {}: {}",
-                    "Error processing {}: {}",
-                    path.display(),
-                    err,
-                ));
+            match process_media_file(&pool, &path, &parsed, &refs, &folder_art, &listings).await {
+                Ok(()) => true,
+                Err(err) => {
+                    error!("{}", tf!(
+                        "Erro ao processar {}: {}",
+                        "Error processing {}: {}",
+                        path.display(),
+                        err,
+                    ));
+                    false
+                }
             }
         });
     }
     while !tasks.is_empty() {
-        aguardar_tarefa(&mut tasks).await;
+        completa &= aguardar_tarefa(&mut tasks).await;
     }
+    completa
 }
 
 /// Varre as pastas de todas as bibliotecas e devolve quantos arquivos de vídeo foram vistos.
@@ -561,12 +624,20 @@ pub async fn run_scan(pool: &DbPool, libraries: &[Library]) -> usize {
 }
 
 pub async fn run_scan_com_recursos(pool: &DbPool, libraries: &[Library], recursos: &Recursos) -> usize {
+    executar_scan(pool, libraries, recursos, exigir_marcador()).await.arquivos
+}
+
+pub(crate) async fn executar_scan(
+    pool: &DbPool, libraries: &[Library], recursos: &Recursos, exigir_marcador: bool,
+) -> ResultadoScan {
     recursos.esperar_ocioso().await;
     info!("{}", t!(
         "Iniciando varredura das pastas de mídia...",
         "Starting the media folder scan...",
     ));
-    let (mut lotes, mut all_dirs_ok) = coletar_lotes(libraries, recursos).await;
+    let raizes = libraries::scan_roots(libraries);
+    let mut estado = RaizesScan { exigir_marcador, indisponiveis: HashSet::new() };
+    let (mut lotes, mut all_dirs_ok) = coletar_lotes(&raizes, recursos, &mut estado).await;
     let mut vistos = HashMap::new();
     for lote in &mut lotes {
         // Raízes mais profundas vêm primeiro e conservam a biblioteca mais específica.
@@ -590,10 +661,15 @@ pub async fn run_scan_com_recursos(pool: &DbPool, libraries: &[Library], recurso
                 "Falha ao verificar identidades de mídia: {erro}",
                 "Failed to check media identities: {erro}",
             ));
-            return vistos.len();
+            return ResultadoScan {
+                arquivos: vistos.len(),
+                completo: false,
+                raizes_indisponiveis: estado.indisponiveis.len(),
+            };
         }
     };
     all_dirs_ok &= verificacao.completa;
+    all_dirs_ok &= estado.revalidar(&raizes).await;
     if all_dirs_ok
         && let Err(erro) = verificacao.mover(pool, &vistos).await {
             error!("{}", tf!(
@@ -603,7 +679,11 @@ pub async fn run_scan_com_recursos(pool: &DbPool, libraries: &[Library], recurso
             all_dirs_ok = false;
         }
     for lote in lotes {
-        indexar_lote(pool, lote, recursos).await;
+        if estado.verificar(&lote.raiz).await {
+            all_dirs_ok &= indexar_lote(pool, lote, recursos).await;
+        } else {
+            all_dirs_ok = false;
+        }
     }
     if let Err(erro) = verificacao.salvar(pool).await {
         error!("{}", tf!(
@@ -613,7 +693,9 @@ pub async fn run_scan_com_recursos(pool: &DbPool, libraries: &[Library], recurso
         all_dirs_ok = false;
     }
 
-    // Só remove órfãos se todas as pastas foram lidas (evita apagar tudo com um drive desmontado).
+    // Revalida também depois da indexação: o disco pode ter sido desmontado durante o scan.
+    all_dirs_ok &= estado.revalidar(&raizes).await;
+    // Só remove órfãos se todas as pastas e tarefas terminaram sem erros.
     if all_dirs_ok
         && let Err(e) = remove_missing(pool, &vistos).await {
             error!("{}", tf!(
@@ -621,14 +703,27 @@ pub async fn run_scan_com_recursos(pool: &DbPool, libraries: &[Library], recurso
                 "Error removing missing items: {}",
                 e,
             ));
+            all_dirs_ok = false;
         }
 
-    info!("{}", tf!(
-        "Varredura de mídia concluída ({} arquivos).",
-        "Media scan finished ({} files).",
-        vistos.len(),
-    ));
-    vistos.len()
+    if all_dirs_ok {
+        info!("{}", tf!(
+            "Varredura de mídia concluída ({} arquivos).",
+            "Media scan finished ({} files).",
+            vistos.len(),
+        ));
+    } else {
+        warn!("{}", tf!(
+            "Varredura incompleta ({} arquivos vistos). Limpeza automática não confirmada.",
+            "Incomplete scan ({} files seen). Automatic cleanup not confirmed.",
+            vistos.len(),
+        ));
+    }
+    ResultadoScan {
+        arquivos: vistos.len(),
+        completo: all_dirs_ok,
+        raizes_indisponiveis: estado.indisponiveis.len(),
+    }
 }
 
 /// Calcula em segundo plano os hashes de conteúdo que a varredura adiou (veja `identidade::verificar`).
@@ -1022,18 +1117,125 @@ mod tests {
         let concluidas = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let limite = 3;
         for _ in 0..100 {
-            aguardar_vaga(&mut tasks, limite).await;
+            assert!(aguardar_vaga(&mut tasks, limite).await);
             let concluidas = concluidas.clone();
             tasks.spawn(async move {
                 tokio::task::yield_now().await;
                 concluidas.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                true
             });
             assert!(tasks.len() <= limite);
         }
         while !tasks.is_empty() {
-            aguardar_tarefa(&mut tasks).await;
+            assert!(aguardar_tarefa(&mut tasks).await);
         }
         assert_eq!(concluidas.load(std::sync::atomic::Ordering::Relaxed), 100);
+    }
+
+    #[tokio::test]
+    async fn marcador_ausente_preserva_catalogo_e_historico_ate_reconectar() {
+        let pool = crate::db::init_db("sqlite::memory:").await.unwrap();
+        let dir = std::env::temp_dir().join(format!("rf_marker_{}", Uuid::new_v4()));
+        let raiz = dir.join("midia");
+        let desconectado = dir.join("desconectado");
+        std::fs::create_dir_all(&raiz).unwrap();
+        let marcador = raiz.join(MARCADOR_RAIZ);
+        let video = raiz.join("Filme.mp4");
+        std::fs::write(&marcador, b"").unwrap();
+        std::fs::write(&video, b"video").unwrap();
+        let libs = [Library {
+            id: "filmes".into(),
+            name: "Filmes".into(),
+            collection_type: "movies".into(),
+            paths: vec![raiz.to_string_lossy().into_owned()],
+        }];
+        let recursos = Recursos::new(false);
+        let scan = executar_scan(&pool, &libs, &recursos, true).await;
+        assert!(scan.completo);
+        assert_eq!(scan.arquivos, 1);
+        let id = item_id_for_path(&video.to_string_lossy());
+        sqlx::query(
+            "INSERT INTO playback_state (user_id, item_id, position_ticks, is_favorite) \
+             VALUES ('u1', ?, 123, 1)",
+        ).bind(&id).execute(&pool).await.unwrap();
+
+        // A montagem some mas a pasta vazia continua existindo.
+        std::fs::rename(&raiz, &desconectado).unwrap();
+        std::fs::create_dir(&raiz).unwrap();
+        let scan = executar_scan(&pool, &libs, &recursos, true).await;
+        assert!(!scan.completo);
+        assert_eq!(scan.arquivos, 0);
+        assert_eq!(scan.raizes_indisponiveis, 1);
+        let historico: (i64, bool) = sqlx::query_as(
+            "SELECT position_ticks, is_favorite FROM playback_state WHERE item_id = ?",
+        ).bind(&id).fetch_one(&pool).await.unwrap();
+        assert_eq!(historico, (123, true));
+        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM items")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(total, 1);
+
+        std::fs::remove_dir(&raiz).unwrap();
+        std::fs::rename(&desconectado, &raiz).unwrap();
+        let scan = executar_scan(&pool, &libs, &recursos, true).await;
+        assert!(scan.completo);
+        assert_eq!(scan.raizes_indisponiveis, 0);
+        let mesmo_id: String = sqlx::query_scalar("SELECT id FROM items")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(mesmo_id, id);
+        let historico: (i64, bool) = sqlx::query_as(
+            "SELECT position_ticks, is_favorite FROM playback_state WHERE item_id = ?",
+        ).bind(&id).fetch_one(&pool).await.unwrap();
+        assert_eq!(historico, (123, true));
+
+        // Uma remoção real, com o disco identificado, continua válida.
+        std::fs::remove_file(&video).unwrap();
+        assert!(executar_scan(&pool, &libs, &recursos, true).await.completo);
+        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM items")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(total, 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn raiz_aninhada_sem_marcador_nao_e_varrida_pela_raiz_pai() {
+        let dir = std::env::temp_dir().join(format!("rf_nested_{}", Uuid::new_v4()));
+        let filha = dir.join("rede");
+        std::fs::create_dir_all(&filha).unwrap();
+        std::fs::write(dir.join(MARCADOR_RAIZ), b"").unwrap();
+        std::fs::write(dir.join("Local.mp4"), b"1").unwrap();
+        std::fs::write(filha.join("Remoto.mp4"), b"2").unwrap();
+        let raizes = [(filha.clone(), Vec::new()), (dir.clone(), Vec::new())];
+        let mut estado = RaizesScan { exigir_marcador: true, indisponiveis: HashSet::new() };
+        let (lotes, completo) = coletar_lotes(&raizes, &Recursos::new(false), &mut estado).await;
+        assert!(!completo);
+        assert_eq!(estado.indisponiveis.len(), 1);
+        assert_eq!(lotes.len(), 1);
+        assert_eq!(lotes[0].arquivos.len(), 1);
+        assert_eq!(lotes[0].arquivos[0].0, dir.join("Local.mp4"));
+        let mut sem_protecao = RaizesScan { exigir_marcador: false, indisponiveis: HashSet::new() };
+        assert!(sem_protecao.revalidar(&raizes).await);
+        std::fs::write(filha.join(MARCADOR_RAIZ), b"").unwrap();
+        let mut estado = RaizesScan { exigir_marcador: true, indisponiveis: HashSet::new() };
+        assert!(estado.revalidar(&raizes).await);
+        std::fs::remove_file(filha.join(MARCADOR_RAIZ)).unwrap();
+        assert!(!estado.revalidar(&raizes).await);
+        assert_eq!(estado.indisponiveis.len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn erro_na_indexacao_e_propagado_ao_resultado_do_lote() {
+        let pool = crate::db::init_db("sqlite::memory:").await.unwrap();
+        let raiz = std::env::temp_dir().join(format!("rf_missing_{}", Uuid::new_v4()));
+        let ausente = raiz.join("Sumiu.mp4");
+        let lote = Lote {
+            raiz,
+            arquivos: vec![(ausente.clone(), parser::parse_path(&ausente))],
+            refs: Vec::new(),
+            folder_art: FolderArt::new(),
+            listings: DirListings::new(),
+        };
+        assert!(!indexar_lote(&pool, lote, &Recursos::new(false)).await);
     }
 
     #[cfg(unix)]

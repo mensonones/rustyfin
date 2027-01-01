@@ -110,7 +110,7 @@ Usada por `/admin`. O painel abre em Bibliotecas, onde mostra a última varredur
 | Rota | Descrição |
 |---|---|
 | `GET /admin` | Página do painel; `/admin/favicon[-dark].png` e `/admin/logo[-dark].png` são os ícones (claro e escuro) |
-| `GET /admin/api/status` | Versão instalada do Rustyfin (`version`), contagens, `ffmpeg`, TMDB, descoberta, último scan e `scan.signaturesPending` (arquivos cujo hash ainda é calculado em segundo plano) |
+| `GET /admin/api/status` | Versão instalada do Rustyfin (`version`), contagens, `ffmpeg`, TMDB, descoberta, último scan (`lastComplete`: nulo antes do primeiro resultado; `unavailableRoots`: contagem de raízes inacessíveis ou sem marcador; `requireMarker`: proteção ativa), `scan.signaturesPending` (hashes pendentes) |
 | `GET /admin/api/diagnostico` | Recursos locais, uptime, sessões e eventos recentes, sem conteúdo de logs |
 | `GET /admin/api/acervo?busca=&biblioteca=&problema=&pagina=&porPagina=` | Filmes e episódios, 50 por página por padrão (`porPagina` de 10 a 200), com `selos` por título (metadados, capa, legenda, assinatura, analisado) e um `resumo` com as contagens do acervo inteiro. `busca` procura no título, na série e no caminho; `biblioteca` é o ID; `problema` é `metadados`, `capa`, `legenda`, `assinatura` ou `analise`. A busca, o filtro e a paginação rodam no servidor, nunca sobre dados já baixados. Valores inválidos respondem 400 e biblioteca inexistente, 404 |
 | `GET /admin/api/acervo/{id}/capa` | Capa do título para as miniaturas do painel, sem token: imagem local, do TMDB ou um quadro do vídeo. Aceita `maxWidth`, `maxHeight` e `quality` |

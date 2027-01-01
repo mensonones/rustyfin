@@ -30,7 +30,9 @@ internal data class StatusServidor(
     val encoder: String,
     val maxTranscodes: Int,
     val tmdbConfigurado: Boolean,
-    val tmdbIdioma: String
+    val tmdbIdioma: String,
+    val scanCompleto: Boolean? = null,
+    val scanRaizesIndisponiveis: Int = 0
 )
 
 internal data class DiagnosticoServidor(
@@ -203,7 +205,9 @@ internal object PainelLocal {
             encoder = ff.optString("encoder", "-"),
             maxTranscodes = ff.optInt("maxTranscodes", 1),
             tmdbConfigurado = tmdb.optBoolean("configured", false),
-            tmdbIdioma = tmdb.optString("language", "")
+            tmdbIdioma = tmdb.optString("language", ""),
+            scanCompleto = if (scan.isNull("lastComplete")) null else scan.optBoolean("lastComplete"),
+            scanRaizesIndisponiveis = scan.optInt("unavailableRoots", 0)
         )
     }
 

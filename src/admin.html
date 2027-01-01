@@ -1170,6 +1170,10 @@ const I18N = {
   'Painel sem senha': 'Panel without password',
   '{0}, porta {1}': '{0}, port {1}',
   'Última conclusão: {0} ({1} arquivos).': 'Last completed: {0} ({1} files).',
+  'Varredura incompleta': 'Incomplete scan',
+  'Último scan incompleto. Confira as pastas e os logs antes de tentar novamente.': 'Last scan incomplete. Check folders and logs before retrying.',
+  'Pastas indisponíveis: {0}.': 'Unavailable folders: {0}.',
+  'Marcador de mídia obrigatório (.rustyfin-media).': 'Required media marker (.rustyfin-media).',
   'Nenhuma varredura registrada.': 'No scan recorded.',
   'Em andamento.': 'In progress.',
   'Aguardando início.': 'Waiting to start.',
@@ -2213,6 +2217,7 @@ function atualizarSaude(s) {
   const itens = [];
   if (s.ffmpeg.directPlayOnly) itens.push(['ok', 'circle-check', t('Somente Direct Play'), '#status']);
   else if (!s.ffmpeg.available) itens.push(['bad', 'triangle-alert', t('FFmpeg ausente'), '#status']);
+  if (s.scan.lastComplete === false) itens.push(['warn', 'triangle-alert', t('Varredura incompleta'), '#status']);
   if (!s.passwordProtected) itens.push(['warn', 'triangle-alert', t('Painel sem senha'), '#users']);
   const pendentes = s.scan.signaturesPending || 0;
   if (pendentes) itens.push(['', 'loader-circle', tf(pendentes, '{0} assinatura pendente', '{0} assinaturas pendentes'), '#libs']);
@@ -2279,8 +2284,15 @@ async function atualizarStatus() {
     ? t('Última conclusão: {0} ({1} arquivos).', new Date(sc.lastFinished * 1000).toLocaleString(LOCALE),
       numeroBr(sc.lastFiles))
     : t('Nenhuma varredura registrada.');
-  const texto = sc.running ? t('Em andamento.') + ' ' + anterior
+  const estado = sc.running ? t('Em andamento.') + ' ' + anterior
     : sc.pending ? t('Aguardando início.') + ' ' + anterior : anterior;
+  const avisos = [];
+  if (sc.lastComplete === false) {
+    avisos.push(t('Último scan incompleto. Confira as pastas e os logs antes de tentar novamente.'));
+  }
+  if (sc.unavailableRoots > 0) avisos.push(t('Pastas indisponíveis: {0}.', sc.unavailableRoots));
+  if (sc.requireMarker) avisos.push(t('Marcador de mídia obrigatório (.rustyfin-media).'));
+  const texto = [estado, ...avisos].join(' ');
   if ($('scanState').textContent !== texto) $('scanState').textContent = texto;
   $('scanBar').hidden = !sc.running;
   const pendentes = sc.signaturesPending || 0;

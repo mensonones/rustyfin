@@ -306,4 +306,6 @@
     <string name="diagnostics_resource_format">Processo Rust: RAM %1$s · CPU %2$s\nLivre no volume do cache: %3$s · Cache recriável: %4$s</string>
     <string name="diagnostics_session_format">Reproduções relatadas: %1$d · HLS: %2$d · Eventos: %3$d</string>
     <string name="diagnostics_unavailable">Diagnóstico de recursos indisponível</string>
+    <string name="scan_incomplete_warning">Última varredura incompleta. Confira as pastas de mídia e os logs e tente novamente.</string>
+    <string name="scan_unavailable_roots">Pastas indisponíveis: %1$d.</string>
 </resources>

@@ -64,6 +64,7 @@ This setting only changes the version reported to clients. The panel shows the i
 | `RUSTYFIN_DIRECT_PLAY_ONLY` | `false` | Opt-in mode that prevents running FFmpeg, including remux/transcode, thumbnails and subtitle conversion; FFprobe remains enabled |
 | `RUSTYFIN_DB_MAX_CONNECTIONS` | `10` | SQLite pool limit, accepts 2–10 (invalid values use the default) |
 | `RUSTYFIN_SCAN_CONCURRENCY` | cores (2 to 8) | Files analyzed in parallel (`ffprobe`), explicit values 1 to 32; maximum 60 seconds per probe |
+| `RUSTYFIN_SCAN_REQUIRE_MARKER` | `false` | When enabled, requires a regular `.rustyfin-media` file at each root to protect the catalog from unmounts |
 | `RUSTYFIN_WATCH` | `true` | Watches folders for file system events. The periodic scan stays as a fallback, useful on network drives |
 
 ### Playback
@@ -190,3 +191,12 @@ See also [playback](playback.md#subtitles).
 
 - `ffmpeg` and `ffprobe`: duration, codecs, tracks, thumbnails, subtitles, remux and transcode. Without them, the server
   keeps working in Direct Play and the media fields stay empty.
+
+
+## Protecting removable and network media
+
+For storage that may disappear while its mount-point directory still exists, enable `RUSTYFIN_SCAN_REQUIRE_MARKER=1` before starting the server. While each actual drive/share is mounted, create an empty regular file called `.rustyfin-media` directly inside **every configured media root** (including nested roots), e.g. `touch /mnt/media/.rustyfin-media`. Do not place the marker on the underlying unmounted directory. No marker contents are needed; a symbolic link is not accepted.
+
+Without a marker or accessible root, Rustyfin skips that root (even when an ancestor is scanned) and suspends orphan removal and automatic reassociation for an incomplete enumeration. It rechecks roots before reassociation, before indexing each root and before orphan removal. Healthy roots can still be indexed; indexing errors also block orphan cleanup. When the actual volume returns, run a scan. A genuine deletion is processed normally when the marker and all roots remain available.
+
+The marker policy is opt-in for existing installations, configurable via environment or the OpenWrt service's `require_marker` option. The Android and web panels warn about incomplete scans even without the marker policy; Android does not currently expose a native marker-policy toggle. The web admin API reports the last result; it resets on restart. This is best-effort protection, not a filesystem snapshot or a substitute for backup: a disconnection between checks, or a marker placed on an incorrect volume, may not be detected.

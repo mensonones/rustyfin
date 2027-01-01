@@ -308,4 +308,6 @@
     <string name="diagnostics_resource_format">Rust process: RAM %1$s · CPU %2$s\nCache volume free: %3$s · Regenerable cache: %4$s</string>
     <string name="diagnostics_session_format">Reported playback: %1$d · HLS: %2$d · Events: %3$d</string>
     <string name="diagnostics_unavailable">Resource diagnostics unavailable</string>
+    <string name="scan_incomplete_warning">Last scan incomplete. Check media folders and logs, then scan again.</string>
+    <string name="scan_unavailable_roots">Unavailable folders: %1$d.</string>
 </resources>

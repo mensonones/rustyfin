@@ -208,6 +208,7 @@ quem só quer assistir. Cada item é uma versão própria, com testes, documenta
 - [x] **0.54.0:** prioridade cooperativa para reprodução e cotas do cache recriável/trickplay.
 - [x] **0.55.0:** diagnóstico local, histórico em memória com categorias sem dados sensíveis, backup/verificação/restauração offline (falta validação das métricas em aparelhos reais).
 - [x] **0.56.0:** build ARM64 musl, perfil de baixo consumo e serviço OpenWrt experimental.
+- [x] **0.57.0:** proteção opt-in por marcador de volume, revalidação das raízes, limpeza bloqueada em scans com erro e diagnóstico de varredura no painel web/Android.
 - [ ] Validar OpenWrt/ARM em hardware real: consumo, disco USB, boot, reprodução prolongada e impacto no roteamento.
 
 ## 🧪 Como Testar com o Moonfin

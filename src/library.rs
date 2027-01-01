@@ -7,8 +7,8 @@ use std::{
     collections::HashSet,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering},
-        Arc,
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -20,17 +20,28 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 static PENDING: AtomicBool = AtomicBool::new(false);
 /// O próximo scan não precisa esperar o debounce (pedido explícito, não rajada de eventos).
 static IMMEDIATE: AtomicBool = AtomicBool::new(false);
-static LAST_FINISHED: AtomicI64 = AtomicI64::new(0);
-static LAST_FILES: AtomicUsize = AtomicUsize::new(0);
+// Horário, totais e resultado do mesmo ciclo são publicados juntos.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct UltimoScan {
+    pub fim: i64,
+    pub resultado: scanner::ResultadoScan,
+}
+
+static ULTIMO_SCAN: Mutex<Option<UltimoScan>> = Mutex::new(None);
+
+pub(crate) fn ultimo_scan() -> Option<UltimoScan> {
+    *ULTIMO_SCAN.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+pub(crate) fn scan_em_andamento() -> (bool, bool) {
+    (RUNNING.load(Ordering::Relaxed), PENDING.load(Ordering::Relaxed))
+}
 
 /// (em andamento, pendente, fim do último scan em segundos desde 1970 ou 0, arquivos vistos no último scan)
 pub fn scan_status() -> (bool, bool, i64, usize) {
-    (
-        RUNNING.load(Ordering::Relaxed),
-        PENDING.load(Ordering::Relaxed),
-        LAST_FINISHED.load(Ordering::Relaxed),
-        LAST_FILES.load(Ordering::Relaxed),
-    )
+    let (running, pending) = scan_em_andamento();
+    let ultimo = ultimo_scan().unwrap_or_default();
+    (running, pending, ultimo.fim, ultimo.resultado.arquivos)
 }
 
 /// Pede um scan imediato (painel, `/Library/Refresh`): sem esperar o debounce dos eventos de arquivo.
@@ -144,13 +155,19 @@ pub fn spawn_autoscan(pool: DbPool, config: Arc<AppConfig>, trigger: ScanTrigger
                         "Failed to read the libraries; scan postponed: {}",
                         e,
                     ));
+                    *ULTIMO_SCAN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(UltimoScan {
+                        fim: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64),
+                        resultado: scanner::ResultadoScan::default(),
+                    });
                     tokio::time::sleep(Duration::from_secs(30)).await;
                     continue;
                 }
             };
             PENDING.store(false, Ordering::Relaxed);
             RUNNING.store(true, Ordering::Relaxed);
-            let files = scanner::run_scan_com_recursos(&pool, &libs, &config.recursos).await;
+            let resultado = scanner::executar_scan(
+                &pool, &libs, &config.recursos, scanner::exigir_marcador(),
+            ).await;
             config.recursos.esperar_ocioso().await;
             metadata::enrich_pending(&pool, &config).await;
             config.recursos.esperar_ocioso().await;
@@ -195,11 +212,10 @@ pub fn spawn_autoscan(pool: DbPool, config: Arc<AppConfig>, trigger: ScanTrigger
                     crate::api::images::pregenerate(pool, config).await;
                 });
             }
-            LAST_FILES.store(files, Ordering::Relaxed);
-            LAST_FINISHED.store(
-                SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64),
-                Ordering::Relaxed,
-            );
+            *ULTIMO_SCAN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(UltimoScan {
+                fim: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64),
+                resultado,
+            });
             RUNNING.store(false, Ordering::Relaxed);
 
             // Pastas novas (adicionadas no painel) passam a ser monitoradas a cada ciclo.
