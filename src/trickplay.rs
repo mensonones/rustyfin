@@ -25,7 +25,7 @@ pub const GRADE: u32 = 10;
 /// Vídeos mais curtos que isto não ganham miniaturas (2 minutos, em ticks de 100 ns).
 const DURACAO_MINIMA_TICKS: i64 = 1_200_000_000;
 /// Tempo máximo do ffmpeg em um título.
-const LIMITE_DO_FFMPEG: Duration = Duration::from_secs(3 * 3600);
+const LIMITE_DO_FFMPEG: Duration = Duration::from_hours(3);
 
 /// Descrição das folhas de uma largura, como a API do Jellyfin a entrega (`TrickplayInfoDto`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

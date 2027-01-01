@@ -746,11 +746,10 @@ fn embedded_streams(
     width: Option<i32>,
     height: Option<i32>,
 ) -> Vec<MediaStream> {
-    if let Some(parsed) = streams_json.and_then(|j| serde_json::from_str::<Vec<MediaStream>>(j).ok()) {
-        if !parsed.is_empty() {
+    if let Some(parsed) = streams_json.and_then(|j| serde_json::from_str::<Vec<MediaStream>>(j).ok())
+        && !parsed.is_empty() {
             return parsed;
         }
-    }
 
     let mut streams = Vec::new();
     if let Some(v) = video_codec {

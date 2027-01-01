@@ -287,14 +287,13 @@ async fn buscar_com(
                 .fetch_one(pool)
                 .await?;
         let mut parametros = vec![("languages", idiomas), ("query", nome.to_lowercase())];
-        if p.media_type == "Episode" {
-            if let (Some(t), Some(e)) = (p.season_number, p.episode_number) {
+        if p.media_type == "Episode"
+            && let (Some(t), Some(e)) = (p.season_number, p.episode_number) {
                 parametros.extend([
                     ("season_number", t.to_string()),
                     ("episode_number", e.to_string()),
                 ]);
             }
-        }
         achadas = consultar(c, parametros).await?;
     }
     if so_exatas {

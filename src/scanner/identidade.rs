@@ -126,11 +126,10 @@ fn verificar(caminhos: &[String], catalogo: Vec<Catalogado>, com_historico: &Has
         let leitura = (|| {
             let (mtime, tamanho) = estado(&std::fs::metadata(path)?)?;
             let precisa = if let Some(item) = catalogo.get(caminho) {
-                if item.size_bytes == tamanho && item.content_mtime.as_deref() == Some(&mtime) {
-                    if let Some(hash) = &item.content_sha256 {
+                if item.size_bytes == tamanho && item.content_mtime.as_deref() == Some(&mtime)
+                    && let Some(hash) = &item.content_sha256 {
                         return Ok(Some(hash.clone()));
                     }
-                }
                 // Sem hash anterior e com o tamanho diferente do catalogado, o arquivo foi trocado antes de a assinatura em
                 // segundo plano chegar: se alguém já assistiu ou favoritou, o conteúdo novo é lido agora para a troca virar
                 // uma revisão em vez de herdar o histórico em silêncio.

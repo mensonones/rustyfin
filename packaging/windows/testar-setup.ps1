@@ -98,7 +98,10 @@ if ($BaixarFfmpeg) {
     Conferir "o rustyfin.env aponta para o ffmpeg" ((Get-Content $env_ -Raw).Contains("RUSTYFIN_FFMPEG="))
     Start-Sleep -Seconds 2
     $registro = Join-Path $Pasta "rustyfin.log"
-    Conferir "o servidor achou o ffmpeg (log)" ((Test-Path $registro) -and ((Get-Content $registro -Raw) -match "ffmpeg encontrado"))
+    # O idioma padrão do servidor é inglês; aceita somente mensagens positivas nos dois idiomas.
+    $detectado = (Test-Path $registro) -and ((Get-Content $registro -Raw) -match "ffmpeg (encontrado|found):")
+    Conferir "o servidor achou o ffmpeg (log)" $detectado
+    if (-not $detectado -and (Test-Path $registro)) { Get-Content $registro -Tail 25 }
 }
 
 Write-Host "2. Atualização por cima (a configuração precisa ser preservada)"

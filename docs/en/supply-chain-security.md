@@ -22,7 +22,8 @@ from malicious code or unknown vulnerabilities. Rustyfin does not run these tool
   The script verifies each asset before extracting or running the executable.
   When updating, check the official release asset and digest and review the change in a PR.
 - Crate download (`cargo fetch --locked`) is separated from compilation (`cargo build --frozen`).
-  Linux retains Docker `--network none` and read-only sources. Windows, macOS and the Android Rust build
+  Linux installs Rust 1.94.0 into the digest-pinned image during preparation and retains
+  Docker `--network none` and read-only sources. Windows, macOS and the Android Rust build
   use Cargo offline mode, not an operating-system network sandbox. Build scripts can still open
   network connections there; Gradle, SDK/NDK provisioning, FFmpeg source retrieval, and packaging
   tools still have online steps.

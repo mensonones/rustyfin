@@ -79,15 +79,14 @@ async fn serve(
         .find(|s| s.index == index && s.r#type == "Subtitle" && transcode::is_text_subtitle(&s.codec))
         .ok_or(StatusCode::NOT_FOUND)?;
     let (file_ext, fmt, mime) = format_for(&ext);
-    if srt_aceita(faixa) {
-        if let Some(corpo) = legenda_corrigida(&config, &pool, &fonte, faixa, file_ext).await? {
+    if srt_aceita(faixa)
+        && let Some(corpo) = legenda_corrigida(&config, &pool, &fonte, faixa, file_ext).await? {
             return Response::builder()
                 .header(header::CONTENT_TYPE, mime)
                 .header(header::CACHE_CONTROL, "private, no-store")
                 .body(Body::from(corpo))
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR);
         }
-    }
     let out = fonte.arquivo(&config, faixa, file_ext, fmt).await?;
     let file = tokio::fs::File::open(&out).await.map_err(|_| StatusCode::NOT_FOUND)?;
     let len = file.metadata().await.map_err(|_| StatusCode::NOT_FOUND)?.len();

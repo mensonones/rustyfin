@@ -149,7 +149,7 @@ pub async fn stop_play_session(play_session: &str) {
 }
 
 static RECIPES: OnceLock<Mutex<HashMap<String, Recipe>>> = OnceLock::new();
-const RECIPE_TTL: Duration = Duration::from_secs(6 * 3600);
+const RECIPE_TTL: Duration = Duration::from_hours(6);
 /// Teto de receitas guardadas ao mesmo tempo (cada uma é pequena, mas o conjunto não pode crescer sem limite).
 const RECIPE_MAX: usize = 256;
 /// Quantos segmentos à frente do que o ffmpeg já gerou ainda valem a espera (senão, reinicia).

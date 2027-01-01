@@ -149,8 +149,8 @@ fn parse_extra(v: &Value, regions: &[String]) -> Extra {
                 }
             }
         }
-        if let Some(list) = v.pointer("/content_ratings/results").and_then(|r| r.as_array()) {
-            if let Some(c) = list
+        if let Some(list) = v.pointer("/content_ratings/results").and_then(|r| r.as_array())
+            && let Some(c) = list
                 .iter()
                 .filter(|e| e.get("iso_3166_1").and_then(|c| c.as_str()) == Some(region))
                 .find_map(|e| non_empty(e.get("rating")))
@@ -158,7 +158,6 @@ fn parse_extra(v: &Value, regions: &[String]) -> Extra {
                 official_rating = Some(c);
                 break 'outer;
             }
-        }
     }
 
     let trailers = v
@@ -557,9 +556,9 @@ async fn process_batch(
 
         match result {
             Ok(Some(info)) => {
-                if let (Some(show), Some(sid)) = (show_info.as_ref(), series_id.as_ref()) {
-                    if stored_series.insert(sid.clone()) {
-                        if let Err(e) = store_series(pool, config, sid, show).await {
+                if let (Some(show), Some(sid)) = (show_info.as_ref(), series_id.as_ref())
+                    && stored_series.insert(sid.clone())
+                        && let Err(e) = store_series(pool, config, sid, show).await {
                             warn!("{}", tf!(
                                 "TMDB: falha ao salvar série {}: {}",
                                 "TMDB: failed to save show {}: {}",
@@ -567,8 +566,6 @@ async fn process_batch(
                                 e,
                             ));
                         }
-                    }
-                }
                 if let Err(e) = store(pool, config, &id, &info).await {
                     warn!("{}", tf!(
                         "TMDB: falha ao salvar {}: {}",

@@ -217,16 +217,18 @@ jobs:
       - name: Baixa as dependências (Linux)
         if: startsWith(matrix.nome, 'linux-')
         run: |
-          printf 'FROM %s\nRUN rustup target add %s\n' "$COMPILADOR" "${{ matrix.target }}" | docker build -t compilador -
+          # A imagem fixada inclui Rust 1.93; instala o MSRV exato antes de isolar a rede.
+          printf 'FROM %s\nRUN rustup toolchain install 1.94.0 --profile minimal --target %s && rustup default 1.94.0 && rustc +1.94.0 --version\n' \
+            "$COMPILADOR" "${{ matrix.target }}" | docker build -t compilador -
           mkdir -p target "$RUNNER_TEMP/registry"
           docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/registry:/usr/local/cargo/registry" -w /src \
-            compilador cargo fetch --locked
+            compilador cargo +1.94.0 fetch --locked
       - name: Compila sem acesso à internet (Linux)
         if: startsWith(matrix.nome, 'linux-')
         run: |
           docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/target:/src/target" \
             -v "$RUNNER_TEMP/registry:/usr/local/cargo/registry" -w /src \
-            compilador cargo zigbuild --release --frozen --bin rustyfin --target ${{ matrix.target }}
+            compilador cargo +1.94.0 zigbuild --release --frozen --bin rustyfin --target ${{ matrix.target }}
       - name: Confere as informações de versão do .exe
         if: matrix.nome == 'windows-x86_64'
         shell: pwsh

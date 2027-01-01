@@ -145,11 +145,10 @@ async fn collect(pool: &DbPool, user: &crate::users::AuthUser) -> Result<Arc<Fac
             format!("{banco}|{}", ids.join(","))
         }
     };
-    if let Some((quando, f)) = cache().lock().ok().and_then(|c| c.get(&chave).cloned()) {
-        if quando.elapsed() < CACHE_TTL {
+    if let Some((quando, f)) = cache().lock().ok().and_then(|c| c.get(&chave).cloned())
+        && quando.elapsed() < CACHE_TTL {
             return Ok(f);
         }
-    }
     let f = Arc::new(montar(pool, user).await?);
     if let Ok(mut c) = cache().lock() {
         c.retain(|_, (quando, _)| quando.elapsed() < CACHE_TTL);

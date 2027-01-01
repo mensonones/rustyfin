@@ -162,11 +162,10 @@ pub(super) async fn get_playback_info(
         "Playback decision",
     ));
 
-    if let Some(i) = legenda_queimada {
-        if let Some(s) = streams.iter_mut().find(|s| s.index == i) {
+    if let Some(i) = legenda_queimada
+        && let Some(s) = streams.iter_mut().find(|s| s.index == i) {
             s.delivery_method = Some("Encode".to_string());
         }
-    }
     let play_session_id = Uuid::new_v4().simple().to_string();
     monitor.negociar(&creds, &fonte.id, &play_session_id, diagnostico).await;
     let bitrate = fonte.bitrate();
@@ -229,13 +228,11 @@ pub(super) async fn get_playback_info(
         source.transcoding_sub_protocol = Some(if t.hls { "hls" } else { "http" }.to_string());
         source.transcoding_container = Some(t.container.ext().to_string());
     }
-    if req.start_time_ticks.unwrap_or(0) == 0 {
-        if let Some(chave) = favorita {
-            if preparos::pronta(&pool, &config, &fonte.id, &chave).await {
+    if req.start_time_ticks.unwrap_or(0) == 0
+        && let Some(chave) = favorita
+            && preparos::pronta(&pool, &config, &fonte.id, &chave).await {
                 source.transcoding_url = Some(format!("/Videos/{}/preparado/{chave}", fonte.id));
             }
-        }
-    }
     Ok(Json(PlaybackInfoResponse {
         media_sources: vec![source],
         play_session_id,
@@ -253,11 +250,10 @@ pub(super) async fn report_playing(
     if let Some(Json(p)) = payload {
         preparos.relatar(&user.id, &p, false).await;
         monitor.relatar(&pool, &user, &creds, &p).await;
-        if let Some(item_id) = p.item_id.as_deref() {
-            if p.audio_stream_index.is_some() || p.subtitle_stream_index.is_some() {
+        if let Some(item_id) = p.item_id.as_deref()
+            && (p.audio_stream_index.is_some() || p.subtitle_stream_index.is_some()) {
                 registrar_faixas_por_item(&pool, &user.id, item_id, p.audio_stream_index, p.subtitle_stream_index).await;
             }
-        }
     }
     StatusCode::NO_CONTENT
 }
@@ -288,8 +284,8 @@ pub(super) async fn report_progress(
         if audio_idx.is_some() || sub_idx.is_some() {
             registrar_faixas_por_item(&pool, &user.id, &item_id, audio_idx, sub_idx).await;
         }
-        if let Some(position_ticks) = payload.position_ticks {
-            if let Err(e) = save_position(&pool, &user.id, &item_id, position_ticks, false).await {
+        if let Some(position_ticks) = payload.position_ticks
+            && let Err(e) = save_position(&pool, &user.id, &item_id, position_ticks, false).await {
                 tracing::warn!("{}", tf!(
                     "Falha ao salvar progresso de {}: {}",
                     "Failed to save progress for {}: {}",
@@ -297,7 +293,6 @@ pub(super) async fn report_progress(
                     e,
                 ));
             }
-        }
     }
     StatusCode::NO_CONTENT
 }
@@ -323,8 +318,8 @@ pub(super) async fn report_stopped(
         if audio_idx.is_some() || sub_idx.is_some() {
             registrar_faixas_por_item(&pool, &user.id, &item_id, audio_idx, sub_idx).await;
         }
-        if let Some(position_ticks) = payload.position_ticks {
-            if let Err(e) = save_position(&pool, &user.id, &item_id, position_ticks, true).await {
+        if let Some(position_ticks) = payload.position_ticks
+            && let Err(e) = save_position(&pool, &user.id, &item_id, position_ticks, true).await {
                 tracing::warn!("{}", tf!(
                     "Falha ao salvar fim de reprodução de {}: {}",
                     "Failed to save end of playback for {}: {}",
@@ -332,7 +327,6 @@ pub(super) async fn report_stopped(
                     e,
                 ));
             }
-        }
     }
     StatusCode::NO_CONTENT
 }
@@ -396,14 +390,12 @@ async fn salvar_escolha_faixas(
         .unwrap_or_default();
     let mut mudou = false;
 
-    if let Some(idx) = audio_idx {
-        if let Some(faixa) = streams.iter().find(|s| s.index == idx && s.r#type == "Audio") {
-            if let Some(lang) = faixa.language.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+    if let Some(idx) = audio_idx
+        && let Some(faixa) = streams.iter().find(|s| s.index == idx && s.r#type == "Audio")
+            && let Some(lang) = faixa.language.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
                 mem.idioma_audio = Some(lang.to_lowercase());
                 mudou = true;
             }
-        }
-    }
 
     if let Some(idx) = sub_idx {
         if idx < 0 {
@@ -411,14 +403,13 @@ async fn salvar_escolha_faixas(
             mem.idioma_legenda = None;
             mem.legenda_forcada = false;
             mudou = true;
-        } else if let Some(faixa) = streams.iter().find(|s| s.index == idx && s.r#type == "Subtitle") {
-            if let Some(lang) = faixa.language.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+        } else if let Some(faixa) = streams.iter().find(|s| s.index == idx && s.r#type == "Subtitle")
+            && let Some(lang) = faixa.language.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
                 mem.legenda_desligada = false;
                 mem.idioma_legenda = Some(lang.to_lowercase());
                 mem.legenda_forcada = faixa.is_forced;
                 mudou = true;
             }
-        }
     }
 
     if !mudou {

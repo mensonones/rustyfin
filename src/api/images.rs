@@ -175,11 +175,10 @@ async fn serve_image(
     let mut candidates = Vec::new();
     let mut row = fetch_image_row(pool, &target).await?;
 
-    if let (Some(user), true) = (user, row.is_some()) {
-        if !users::item_allowed(pool, user, &item_id).await.map_err(db_error)? {
+    if let (Some(user), true) = (user, row.is_some())
+        && !users::item_allowed(pool, user, &item_id).await.map_err(db_error)? {
             return Err(StatusCode::NOT_FOUND);
         }
-    }
 
     // Série/temporada não estão em `items`: usam a arte da série ou o primeiro episódio.
     if row.is_none() {
@@ -204,11 +203,10 @@ async fn serve_image(
     }
     let Some((video_path, duration_ticks, poster, backdrop)) = row else {
         // Pessoa do elenco: foto do TMDB, baixada na primeira requisição e guardada em cache.
-        if kind == ImageKind::Primary {
-            if let Some(path) = person_photo(config, pool, &item_id).await {
+        if kind == ImageKind::Primary
+            && let Some(path) = person_photo(config, pool, &item_id).await {
                 return respond_file(config, path, q, req_headers).await;
             }
-        }
         return Err(StatusCode::NOT_FOUND);
     };
 

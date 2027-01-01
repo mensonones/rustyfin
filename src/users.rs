@@ -412,11 +412,10 @@ pub async fn delete(pool: &DbPool, id: &str) -> Result<(), UserError> {
 pub async fn rename(pool: &DbPool, id: &str, new_name: &str) -> Result<(), UserError> {
     let name = validate_name(new_name)?;
     get(pool, id).await?.ok_or(UserError::NotFound)?;
-    if let Some((row,)) = get_row_by_name(pool, name).await? {
-        if row.0 != id {
+    if let Some((row,)) = get_row_by_name(pool, name).await?
+        && row.0 != id {
             return Err(UserError::NameExists);
         }
-    }
     sqlx::query("UPDATE users SET name = ? WHERE id = ?").bind(name).bind(id).execute(pool).await?;
     Ok(())
 }

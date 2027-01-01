@@ -208,11 +208,10 @@ impl AppConfig {
             }
 
             // Detect user's local Videos directory on Windows/Linux/macOS
-            if let Some(video_dir) = dirs::video_dir() {
-                if video_dir.exists() {
+            if let Some(video_dir) = dirs::video_dir()
+                && video_dir.exists() {
                     media_directories.push(video_dir);
                 }
-            }
 
             // Local ./media folder
             let local_media = PathBuf::from("./media");
