@@ -38,6 +38,12 @@ workflow, but is not evidence that they are vulnerability-free or reproducibly b
 See [Native installation](native-install.md) for verification instructions.
 Use the SBOM as input to automated analysis and verify the artifact attestations as well.
 
+## Dependency fixes
+
+Version 0.52.0 upgrades SQLx to 0.9.1 and requires Rust 1.94 to build.
+Dynamic SQL queries continue to bind external parameters; a test queries the actual bundled
+SQLite version and requires at least 3.54.0. Patched versions are recorded in Cargo.lock.
+
 ## Maintenance and local tests
 
 On Linux x86_64 with Python 3.11+, Cargo, curl, tar, jq and Git:

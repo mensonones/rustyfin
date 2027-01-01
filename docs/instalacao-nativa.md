@@ -57,7 +57,7 @@ gh attestation verify release-source.json --repo mensonones/rustyfin --signer-wo
 sha256sum -c rustyfin-v0.50.0-linux-armv7.tar.gz.sha256
 ```
 
-**Ou compile** (Rust 1.85 ou mais novo):
+**Ou compile** (Rust 1.94 ou mais novo):
 
 ```bash
 git clone https://github.com/mensonones/rustyfin.git

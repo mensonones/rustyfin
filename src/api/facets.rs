@@ -73,7 +73,12 @@ fn pipe_or_comma_list(v: &str) -> Vec<String> {
 
 /// Condições SQL e valores para `Genres`, `Years` e `OfficialRatings` do pedido.
 /// `genres_col` guarda um array JSON de nomes; `rating_expr` é a expressão da classificação.
-pub fn filter_conds(q: &ItemQuery, genres_col: &str, year_col: &str, rating_expr: &str) -> (Vec<String>, Vec<String>) {
+pub fn filter_conds(
+    q: &ItemQuery,
+    genres_col: &'static str,
+    year_col: &'static str,
+    rating_expr: &'static str,
+) -> (Vec<String>, Vec<String>) {
     let mut conds = Vec::new();
     let mut binds = Vec::new();
     if !q.genres.is_empty() {
@@ -166,7 +171,8 @@ async fn montar(pool: &DbPool, user: &crate::users::AuthUser) -> Result<Facets, 
         sql.push_str(" AND ");
         sql.push_str(c);
     }
-    let mut q = sqlx::query_as::<_, (Option<String>, Option<String>, Option<i32>)>(&sql);
+    // library_clause produz apenas SQL interno e placeholders; valores são vinculados.
+    let mut q = sqlx::query_as::<_, (Option<String>, Option<String>, Option<i32>)>(sqlx::AssertSqlSafe(sql));
     if let Some((_, vals)) = &lib {
         for v in vals {
             q = q.bind(v);

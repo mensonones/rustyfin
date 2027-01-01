@@ -180,7 +180,8 @@ pub(super) async fn listar(
     let onde = condicoes.join(" AND ");
 
     let consulta_total = format!("SELECT COUNT(*) FROM items WHERE {onde}");
-    let mut total = sqlx::query_scalar::<_, i64>(&consulta_total);
+    // Condições vêm da lista branca de problemas e placeholders; buscas/IDs são binds.
+    let mut total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(consulta_total));
     for texto in &textos {
         total = total.bind(texto);
     }
@@ -201,18 +202,24 @@ pub(super) async fn listar(
          FROM items WHERE {onde}) \
          ORDER BY lower(COALESCE(serie, colecao, nome)), grupo, temporada, episodio, ano IS NULL, ano, \
          lower(nome), id \
-         LIMIT {por_pagina} OFFSET {}",
-        (pagina - 1) * por_pagina
+         LIMIT ? OFFSET ?"
     );
-    let mut linhas = sqlx::query_as::<_, Linha>(&consulta)
+    // Mesmas condições internas da contagem; paginação também é vinculada.
+    let mut linhas = sqlx::query_as::<_, Linha>(sqlx::AssertSqlSafe(consulta))
         .bind(crate::colecoes::MIN_FILMES)
         .bind(crate::colecoes::MIN_FILMES);
     for texto in &textos {
         linhas = linhas.bind(texto);
     }
-    let linhas = linhas.fetch_all(&st.pool).await.map_err(erro)?;
+    let linhas = linhas
+        .bind(por_pagina)
+        .bind((pagina - 1) * por_pagina)
+        .fetch_all(&st.pool)
+        .await
+        .map_err(erro)?;
 
-    let resumo: Resumo = sqlx::query_as(&format!(
+    // As expressões CAPA e LEGENDA são constantes do módulo.
+    let resumo: Resumo = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) AS total, \
          COALESCE(SUM(media_type = 'Movie'), 0) AS filmes, \
          COALESCE(SUM(media_type = 'Episode'), 0) AS episodios, \
@@ -222,7 +229,7 @@ pub(super) async fn listar(
          COALESCE(SUM(content_sha256 IS NULL), 0) AS sem_assinatura, \
          COALESCE(SUM(probed = 0), 0) AS nao_analisados \
          FROM items WHERE media_type IN ('Movie', 'Episode')"
-    ))
+    )))
     .fetch_one(&st.pool)
     .await
     .map_err(erro)?;

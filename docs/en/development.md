@@ -10,7 +10,7 @@ issues and pull requests; the maintainer adapts the wording if needed.
 
 ## Requirements
 
-- **Rust 1.85 or newer** (2024 edition), with `rustup`.
+- **Rust 1.94 or newer** (2024 edition), with `rustup`.
 - `ffmpeg` and `ffprobe` on the `PATH`, to exercise transcoding, subtitles and thumbnails.
 - Docker, to run the server as it is distributed (the image includes `ffmpeg`).
 - Python 3.8 or newer, for the commit hook and for `tools/client_probe.py`.

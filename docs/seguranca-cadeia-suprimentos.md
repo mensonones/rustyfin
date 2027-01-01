@@ -41,6 +41,12 @@ nem compilação reproduzível.
 Para conferir um pacote, consulte [Instalação direta](instalacao-nativa.md#1-obter-o-binário).
 Para análise automatizada de um release, use a SBOM como insumo e verifique também a atestação.
 
+## Correções de dependências
+
+A v0.52.0 atualiza SQLx para 0.9.1 e exige Rust 1.94 para compilar.
+As consultas dinâmicas mantêm parâmetros externos vinculados; um teste consulta a versão real
+do SQLite embarcado e exige pelo menos 3.54.0. As versões corrigidas vêm do Cargo.lock.
+
 ## Manutenção e testes locais
 
 Em Linux x86_64, com Python 3.11+, Cargo, curl, tar, jq e Git:
