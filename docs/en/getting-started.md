@@ -169,8 +169,7 @@ cp -r data data-backup-$(date +%F)
 docker compose start rustyfin
 ```
 
-To restore, stop the server and copy the contents back into `./data`. The `data/cache` folder (thumbnails, extracted
-subtitles, video sessions) can be deleted freely: it is recreated.
+To restore, stop the server and copy the contents back into `./data`. As of 0.53.0, avatars and downloaded subtitles live in `data/cache.userdata` with the default Docker setup (or `userdata/` inside `RUSTYFIN_DATA_DIR`, if set). Back up this folder along with the database and subtitles next to the videos. **Before updating, back up the entire data directory, including the old cache.** After successfully starting and checking the migrated pictures and subtitles, the thumbnails, extracted subtitles and video sessions cache can be cleared with the server stopped. Migration leaves the old copies intact. With custom paths, keep `RUSTYFIN_USER_DATA_DIR` on a persistent volume.
 
 ### Running without Docker
 

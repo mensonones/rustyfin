@@ -505,7 +505,7 @@ async fn users_delete(State(st): State<AdminState>, axum::extract::Path(id): axu
     match users::delete(&st.pool, &id).await {
         Ok(()) => {
             if let Some(a) = avatar {
-                let _ = tokio::fs::remove_file(st.config.cache_dir.join("avatars").join(a)).await;
+                let _ = tokio::fs::remove_file(st.config.user_data_dir.join("avatars").join(a)).await;
             }
             StatusCode::NO_CONTENT.into_response()
         }

@@ -3,6 +3,18 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.53.0] - 2027-01-01
+
+### Corrigido
+- O scanner cancela o processo de FFprobe após 60 segundos por arquivo, registra o timeout e tenta analisar novamente no próximo scan.
+- A varredura limita a quantidade de tarefas criadas, não apenas a execução do FFprobe. O padrão continua entre 2 e 8; a configuração explícita aceita de 1 a 32.
+- Fotos de perfil e legendas baixadas (automáticas em pastas só de leitura e manuais) passam a viver fora do cache. A atualização copia os arquivos referenciados antes de alterar os caminhos no banco, sem apagar as cópias antigas. Legendas junto aos vídeos permanecem intactas.
+- O monitor de pastas ignora também o novo diretório de dados permanentes.
+- APK Android: versionName 0.53.0 e versionCode 24, preservando a assinatura de atualização.
+
+### Adicionado
+- `RUSTYFIN_USER_DATA_DIR`: diretório de dados permanentes separado do cache. Preserve-o no backup junto do banco.
+
 ## [0.52.0] - 2026-12-31
 
 ### Segurança

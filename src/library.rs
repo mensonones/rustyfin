@@ -52,8 +52,8 @@ const WATCHED_EXTENSIONS: &[&str] = &[
 ];
 
 /// Evento relevante: criação/remoção/alteração de vídeo, imagem, legenda ou pasta.
-/// Ignora acessos, temporários (`.part`, `.tmp`) e o diretório de cache.
-fn is_relevant(event: &Event, cache_dir: &Path) -> bool {
+/// Ignora acessos, temporários (`.part`, `.tmp`) e os diretórios internos de cache e dados permanentes.
+fn is_relevant(event: &Event, cache_dir: &Path, user_data_dir: &Path) -> bool {
     if !matches!(
         event.kind,
         EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(_)
@@ -61,7 +61,7 @@ fn is_relevant(event: &Event, cache_dir: &Path) -> bool {
         return false;
     }
     event.paths.iter().any(|p| {
-        if p.starts_with(cache_dir) {
+        if p.starts_with(cache_dir) || p.starts_with(user_data_dir) {
             return false;
         }
         match p.extension().and_then(|e| e.to_str()) {
@@ -77,9 +77,9 @@ struct Watching {
 }
 
 impl Watching {
-    fn new(trigger: ScanTrigger, cache_dir: PathBuf) -> notify::Result<Self> {
+    fn new(trigger: ScanTrigger, cache_dir: PathBuf, user_data_dir: PathBuf) -> notify::Result<Self> {
         let watcher = notify::recommended_watcher(move |res: notify::Result<Event>| match res {
-            Ok(event) if is_relevant(&event, &cache_dir) => trigger.notify_one(),
+            Ok(event) if is_relevant(&event, &cache_dir, &user_data_dir) => trigger.notify_one(),
             Ok(_) => {}
             Err(e) => warn!("{}", tf!(
                 "Erro no monitor de pastas: {}",
@@ -119,7 +119,7 @@ impl Watching {
 pub fn spawn_autoscan(pool: DbPool, config: Arc<AppConfig>, trigger: ScanTrigger) {
     tokio::spawn(async move {
         let mut watching = if config.watch_enabled {
-            match Watching::new(trigger.clone(), config.cache_dir.clone()) {
+            match Watching::new(trigger.clone(), config.cache_dir.clone(), config.user_data_dir.clone()) {
                 Ok(w) => Some(w),
                 Err(e) => {
                     warn!("{}", tf!(
@@ -177,9 +177,9 @@ pub fn spawn_autoscan(pool: DbPool, config: Arc<AppConfig>, trigger: ScanTrigger
             static LEGENDAS: std::sync::atomic::AtomicBool =
                 std::sync::atomic::AtomicBool::new(false);
             if crate::opensubtitles::ligado() && !LEGENDAS.swap(true, Ordering::AcqRel) {
-                let (pool_l, cache) = (pool.clone(), config.cache_dir.clone());
+                let (pool_l, dados) = (pool.clone(), config.user_data_dir.clone());
                 tokio::spawn(async move {
-                    crate::opensubtitles::baixar_pendentes(&pool_l, &cache).await;
+                    crate::opensubtitles::baixar_pendentes(&pool_l, &dados).await;
                     LEGENDAS.store(false, Ordering::Release);
                 });
             }
@@ -235,15 +235,17 @@ mod tests {
     #[test]
     fn relevance_filter() {
         let cache = Path::new("/data/cache");
+        let dados = Path::new("/data/userdata");
         let create = EventKind::Create(CreateKind::File);
-        assert!(is_relevant(&ev(create, "/media/a.MKV"), cache));
-        assert!(is_relevant(&ev(create, "/media/poster.jpg"), cache));
-        assert!(is_relevant(&ev(create, "/media/a.SRT"), cache));
-        assert!(is_relevant(&ev(create, "/media/NovaPasta"), cache));
-        assert!(is_relevant(&ev(EventKind::Modify(ModifyKind::Any), "/media/a.mp4"), cache));
-        assert!(!is_relevant(&ev(create, "/media/a.mkv.part"), cache));
-        assert!(!is_relevant(&ev(create, "/media/notas.txt"), cache));
-        assert!(!is_relevant(&ev(create, "/data/cache/thumbs/x.jpg"), cache));
-        assert!(!is_relevant(&ev(EventKind::Access(AccessKind::Any), "/media/a.mkv"), cache));
+        assert!(is_relevant(&ev(create, "/media/a.MKV"), cache, dados));
+        assert!(is_relevant(&ev(create, "/media/poster.jpg"), cache, dados));
+        assert!(is_relevant(&ev(create, "/media/a.SRT"), cache, dados));
+        assert!(is_relevant(&ev(create, "/media/NovaPasta"), cache, dados));
+        assert!(is_relevant(&ev(EventKind::Modify(ModifyKind::Any), "/media/a.mp4"), cache, dados));
+        assert!(!is_relevant(&ev(create, "/media/a.mkv.part"), cache, dados));
+        assert!(!is_relevant(&ev(create, "/media/notas.txt"), cache, dados));
+        assert!(!is_relevant(&ev(create, "/data/cache/thumbs/x.jpg"), cache, dados));
+        assert!(!is_relevant(&ev(create, "/data/userdata/legendas/x.srt"), cache, dados));
+        assert!(!is_relevant(&ev(EventKind::Access(AccessKind::Any), "/media/a.mkv"), cache, dados));
     }
 }

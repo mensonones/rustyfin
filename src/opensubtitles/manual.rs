@@ -2,7 +2,7 @@
 //! (`/Items/{id}/RemoteSearch/Subtitles`), em qualquer idioma.
 //!
 //! Cada legenda escolhida vira uma faixa externa a mais no título. O arquivo fica em
-//! `<cache>/legendas/manuais/`: nada é escrito nem substituído nas pastas de mídia.
+//! `<userdata>/legendas/manuais/`: nada é escrito nem substituído nas pastas de mídia.
 
 use super::{
     Credenciais, Erro, MAX_LEGENDA, Pendente, alvo_de, cliente, enviar, esquecer_sessao, para_utf8,
@@ -319,17 +319,17 @@ async fn buscar_com(
 /// Veja [`Falha`].
 pub async fn baixar(
     pool: &DbPool,
-    cache: &Path,
+    dados: &Path,
     item_id: &str,
     legenda: &str,
 ) -> Result<(), Falha> {
     let c = Credenciais::atuais().ok_or(Falha::Desligado)?;
-    baixar_com(pool, cache, &c, item_id, legenda).await
+    baixar_com(pool, dados, &c, item_id, legenda).await
 }
 
 async fn baixar_com(
     pool: &DbPool,
-    cache: &Path,
+    dados: &Path,
     c: &Credenciais,
     item_id: &str,
     legenda: &str,
@@ -389,7 +389,7 @@ async fn baixar_com(
         ));
     }
 
-    let destino = gravar(cache, &p.id, arquivo, codigo, &texto)
+    let destino = gravar(dados, &p.id, arquivo, codigo, &texto)
         .await
         .map_err(|e| Falha::Interno(e.to_string()))?;
     sqlx::query(
@@ -416,13 +416,13 @@ async fn baixar_com(
 
 /// Grava por um arquivo temporário, para nunca deixar uma legenda pela metade.
 async fn gravar(
-    cache: &Path,
+    dados: &Path,
     item_id: &str,
     arquivo: i64,
     codigo: &str,
     texto: &str,
 ) -> std::io::Result<PathBuf> {
-    let pasta = cache.join("legendas").join("manuais");
+    let pasta = dados.join("legendas").join("manuais");
     tokio::fs::create_dir_all(&pasta).await?;
     let destino = pasta.join(format!("{item_id}-{arquivo}.{codigo}.srt"));
     let tmp = pasta.join(format!("{}.part", uuid::Uuid::new_v4().simple()));

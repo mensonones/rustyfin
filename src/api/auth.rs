@@ -467,7 +467,7 @@ pub async fn delete_user(
     match users::delete(&pool, &id).await {
         Ok(()) => {
             if let Some(a) = avatar {
-                let _ = tokio::fs::remove_file(config.cache_dir.join("avatars").join(a)).await;
+                let _ = tokio::fs::remove_file(config.user_data_dir.join("avatars").join(a)).await;
             }
             StatusCode::NO_CONTENT.into_response()
         }

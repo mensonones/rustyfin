@@ -165,8 +165,7 @@ cp -r data data-backup-$(date +%F)
 docker compose start rustyfin
 ```
 
-Para restaurar, pare o servidor e copie o conteúdo de volta para `./data`. A pasta `data/cache` (miniaturas, legendas
-extraídas, sessões de vídeo) pode ser apagada à vontade: ela é recriada.
+Para restaurar, pare o servidor e copie o conteúdo de volta para `./data`. A partir da 0.53.0, avatares e legendas baixadas ficam em `data/cache.userdata` no Docker padrão (ou `userdata/` dentro de `RUSTYFIN_DATA_DIR`, quando definida). Preserve essa pasta junto com o banco e as legendas ao lado dos vídeos. **Antes de atualizar, faça backup de todo o diretório de dados, inclusive o cache antigo.** Após iniciar com sucesso e verificar as fotos e legendas migradas, o cache de miniaturas, legendas extraídas e sessões de vídeo pode ser limpo com o servidor parado. A migração deixa as cópias antigas no lugar. Se usar caminhos personalizados, mantenha `RUSTYFIN_USER_DATA_DIR` no volume persistente.
 
 ### Rodar sem Docker
 

@@ -1,5 +1,5 @@
 use rustyfin::{
-    api, config::AppConfig, db, discovery, libraries, library, settings, t, tf, transcode, users,
+    api, config::AppConfig, db, discovery, libraries, library, settings, t, tf, transcode, user_data, users,
 };
 use std::sync::Arc;
 use tracing::info;
@@ -37,6 +37,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         "Banco de dados SQLite inicializado com sucesso (modo WAL).",
         "SQLite database initialized (WAL mode).",
     ));
+
+    user_data::migrar(&pool, &config.cache_dir, &config.user_data_dir).await?;
 
     // Bibliotecas e configurações vivem no banco; o ambiente só define os valores iniciais.
     libraries::seed_if_empty(&pool, &config).await?;
