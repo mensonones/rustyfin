@@ -179,6 +179,7 @@ na linha. Serve para achar um nome mal entendido ou uma capa ausente sem abrir o
 | [Usuários e segurança](docs/usuarios-e-seguranca.md) | Contas, senhas, tokens, sessões, acesso por biblioteca e o que é público |
 | [Assinatura e antivírus](docs/assinatura-de-codigo.md) | Por que o Windows pode bloquear o `.exe`, como conferir o arquivo e o plano de assinatura |
 | [Instalação direta no sistema](docs/instalacao-nativa.md) | Windows, Linux e macOS sem Docker: binário, ffmpeg, serviço, GPU e portas |
+| [OpenWrt / Linux embarcado](docs/openwrt.md) | Serviço experimental, pacote ARM estático e perfil leve Direct Play |
 | [Servidor no Android](docs/android.md) | APK (arm64, 16 KB), administração nativa, consulta do acervo e visualizador de imagens, perfis de energia e recuperação por watchdog |
 | [Qual perfil escolher](docs/escolher-perfil.md) | Docker ou nativo, com ou sem GPU: o que medir, o que escolher e o script que decide |
 | [Guia para LLM](docs/guia-llm.md) | Procedimento para um assistente de IA medir a máquina e recomendar o perfil |

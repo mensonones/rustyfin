@@ -259,6 +259,9 @@ async fn legenda_corrigida(
 }
 
 async fn converter_ass(srt: String) -> Option<Vec<u8>> {
+    if transcode::direct_play_only() {
+        return None;
+    }
     let _permit = SLOTS.acquire().await.ok()?;
     let mut filho = Command::new(transcode::ffmpeg_path())
         .args(["-nostdin", "-v", "error", "-f", "srt", "-i", "pipe:0", "-f", "ass", "pipe:1"])
@@ -303,6 +306,9 @@ async fn render(
     let out = dir.join(format!("{key}.{file_ext}"));
     if tokio::fs::metadata(&out).await.is_ok() {
         return Some(out);
+    }
+    if transcode::direct_play_only() {
+        return None;
     }
     tokio::fs::create_dir_all(&dir).await.ok()?;
     let _permit = SLOTS.acquire().await.ok()?;

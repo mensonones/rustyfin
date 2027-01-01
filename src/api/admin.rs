@@ -700,6 +700,7 @@ async fn status(State(st): State<AdminState>) -> Response {
         "users": users::list(&st.pool).await.map_or(0, |u| u.len()),
         "ffmpeg": {
             "available": transcode::can_transcode(),
+            "directPlayOnly": transcode::direct_play_only(),
             "path": st.config.ffmpeg_path,
             "encoder": transcode::active_encoder(),
             "maxTranscodes": rt.max_transcodes

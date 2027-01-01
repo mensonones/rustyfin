@@ -408,6 +408,9 @@ async fn render_cached(config: &AppConfig, src: &FsPath, o: ResizeOpts) -> Optio
     if tokio::fs::metadata(&out).await.is_ok() {
         return Some(out);
     }
+    if crate::transcode::direct_play_only() {
+        return None;
+    }
     tokio::fs::create_dir_all(&dir).await.ok()?;
     let _permit = RESIZE_SLOTS.acquire().await.ok()?;
     if tokio::fs::metadata(&out).await.is_ok() {

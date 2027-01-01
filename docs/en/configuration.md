@@ -61,6 +61,8 @@ This setting only changes the version reported to clients. The panel shows the i
 | `RUSTYFIN_CACHE_MAX_BYTES` | `536870912` (512 MiB) | Soft quota for video thumbnails, resized images and extracted subtitles. Cleanup every 5 minutes when idle, oldest modification first; `0` disables cleanup |
 | `RUSTYFIN_TRICKPLAY_MAX_BYTES` | `536870912` (512 MiB) | Budget for new seek thumbnails; existing advertised sets are preserved. `0` disables new generation |
 | `RUSTYFIN_SCAN_INTERVAL_SECS` | `300` | Periodic automatic scan (`0` turns it off; `POST /Library/Refresh` always works). Editable in the panel |
+| `RUSTYFIN_DIRECT_PLAY_ONLY` | `false` | Opt-in mode that prevents running FFmpeg, including remux/transcode, thumbnails and subtitle conversion; FFprobe remains enabled |
+| `RUSTYFIN_DB_MAX_CONNECTIONS` | `10` | SQLite pool limit, accepts 2–10 (invalid values use the default) |
 | `RUSTYFIN_SCAN_CONCURRENCY` | cores (2 to 8) | Files analyzed in parallel (`ffprobe`), explicit values 1 to 32; maximum 60 seconds per probe |
 | `RUSTYFIN_WATCH` | `true` | Watches folders for file system events. The periodic scan stays as a fallback, useful on network drives |
 

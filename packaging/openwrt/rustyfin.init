@@ -1,0 +1,81 @@
+#!/bin/sh /etc/rc.common
+# Serviço opt-in / opt-in service. Requires mounted external storage.
+START=99
+STOP=10
+USE_PROCD=1
+
+falha() {
+	logger -t rustyfin "$1"
+	return 1
+}
+
+montado() {
+	awk -v alvo="$1" '$2 == alvo { ok=1 } END { exit !ok }' /proc/mounts
+}
+
+host_privado() {
+	awk -v ip="$1" 'BEGIN {
+		n=split(ip,a,".")
+		if (n!=4) exit 1
+		for (i=1;i<=4;i++) if (a[i] !~ /^[0-9]+$/ || a[i]>255 || (length(a[i])>1 && a[i] ~ /^0/)) exit 1
+		exit !(ip=="127.0.0.1" || a[1]==10 || (a[1]==192 && a[2]==168) || (a[1]==172 && a[2]>=16 && a[2]<=31))
+	}'
+}
+
+start_service() {
+	local enabled root host port server_id admin_password media discovery data exe uid
+	config_load rustyfin
+	config_get_bool enabled main enabled 0
+	[ "$enabled" = 1 ] || return 0
+	config_get root main storage_root /mnt/rustyfin
+	config_get host main host 127.0.0.1
+	config_get port main port 8097
+	config_get server_id main server_id
+	config_get admin_password main admin_password
+	config_get media main media_dirs "$root/media"
+	config_get_bool discovery main discovery 0
+	[ -n "$media" ] || media="$root/media"
+
+	case "$root" in
+		*[!a-zA-Z0-9_./-]*|*/../*|*/..|*/./*|*/.|*/|*//*|/mnt) falha "Invalid storage root"; return 1 ;;
+		/mnt/*) ;;
+		*) falha "Storage root must be below /mnt"; return 1 ;;
+	esac
+	montado "$root" || { falha "External storage is not mounted"; return 1; }
+	data="$root/data"
+	exe="$root/bin/rustyfin"
+	[ -d "$data" ] && [ ! -L "$data" ] && [ -x "$exe" ] || {
+		falha "Create the data directory and install the binary on external storage"; return 1;
+	}
+	uid="$(id -u rustyfin 2>/dev/null)" && [ "$uid" -gt 0 ] || {
+		falha "A non-root rustyfin service account is required"; return 1;
+	}
+	host_privado "$host" || { falha "Bind to loopback or an explicit private IPv4 address"; return 1; }
+	case "$port" in ''|*[!0-9]*) falha "Invalid port"; return 1 ;; esac
+	[ "$port" -ge 1024 ] && [ "$port" -le 65535 ] || { falha "Port must be 1024–65535"; return 1; }
+	case "$server_id" in ''|*[!a-fA-F0-9]*) falha "Set a unique 32-digit hex server ID"; return 1 ;; esac
+	[ "${#server_id}" -eq 32 ] || { falha "Set a unique 32-digit hex server ID"; return 1; }
+	[ "$host" = 127.0.0.1 ] || [ -n "$admin_password" ] || {
+		falha "Set the admin panel password before enabling LAN access"; return 1;
+	}
+
+	procd_open_instance
+	# Revalida a montagem a cada respawn / recheck the mount on every respawn.
+	procd_set_param command /bin/sh -c 'umask 077; awk -v alvo="$1" '"'"'$2 == alvo { ok=1 } END { exit !ok }'"'"' /proc/mounts && cd "$2" && exec "$3"' rustyfin "$root" "$data" "$exe"
+	procd_set_param user rustyfin
+	procd_set_param env "RUSTYFIN_DATA_DIR=$data" "RUSTYFIN_MEDIA_DIRS=$media" \
+		"RUSTYFIN_HOST=$host" "RUSTYFIN_PORT=$port" "RUSTYFIN_SERVER_ID=$server_id" \
+		"RUSTYFIN_ADMIN_PASSWORD=$admin_password" "RUSTYFIN_DISCOVERY=$discovery" \
+		RUSTYFIN_DIRECT_PLAY_ONLY=1 RUSTYFIN_DB_MAX_CONNECTIONS=4 TOKIO_WORKER_THREADS=2 \
+		RUSTYFIN_SCAN_CONCURRENCY=1 RUSTYFIN_WATCH=0 RUSTYFIN_SCAN_INTERVAL_SECS=0 \
+		RUSTYFIN_TRICKPLAY=0 RUSTYFIN_CACHE_MAX_BYTES=67108864 RUSTYFIN_PREPARO_MAX_BYTES=0 \
+		RUSTYFIN_ANILIST=0 RUSTYFIN_PRIORITIZE_PLAYBACK=1 RUST_LOG=rustyfin=info,tower_http=warn
+	procd_set_param respawn 3600 10 3
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger rustyfin
+}

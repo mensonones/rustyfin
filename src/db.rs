@@ -6,6 +6,12 @@ use std::{error::Error, str::FromStr};
 
 pub type DbPool = Pool<Sqlite>;
 
+fn limite_conexoes(entrada: Option<&str>) -> u32 {
+    entrada.and_then(|v| v.trim().parse::<u32>().ok())
+        .filter(|v| (2..=10).contains(v))
+        .unwrap_or(10)
+}
+
 pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send + Sync>> {
     // WAL é aplicado em todas as conexões do pool via opções de conexão.
     let options = SqliteConnectOptions::from_str(database_url)?
@@ -14,7 +20,7 @@ pub async fn init_db(database_url: &str) -> Result<DbPool, Box<dyn Error + Send 
         .synchronous(SqliteSynchronous::Normal);
 
     let pool = SqlitePoolOptions::new()
-        .max_connections(10)
+        .max_connections(limite_conexoes(std::env::var("RUSTYFIN_DB_MAX_CONNECTIONS").ok().as_deref()))
         .connect_with(options)
         .await?;
 
@@ -490,5 +496,20 @@ mod tests {
         assert!(probed);
         pool.close().await;
         let _ = std::fs::remove_file(&arquivo);
+    }
+}
+
+#[cfg(test)]
+mod testes_limite_conexoes {
+    use super::limite_conexoes;
+
+    #[test]
+    fn pool_menor_e_opt_in() {
+        assert_eq!(limite_conexoes(None), 10);
+        assert_eq!(limite_conexoes(Some(" 4 ")), 4);
+        assert_eq!(limite_conexoes(Some("2")), 2);
+        for invalido in ["0", "1", "11", "-1", "", "abc"] {
+            assert_eq!(limite_conexoes(Some(invalido)), 10);
+        }
     }
 }
