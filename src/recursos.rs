@@ -51,7 +51,7 @@ impl Recursos {
         *estado = ate;
     }
 
-    /// Verificação leve, inclusive entre blocos de uma leitura em spawn_blocking.
+    /// Verificação leve, inclusive entre blocos de uma leitura em `spawn_blocking`.
     pub fn ocupado_local(&self) -> bool {
         self.enabled
             && (self.estado.fluxos.load(Ordering::Acquire) > 0
@@ -91,7 +91,7 @@ impl Recursos {
     }
 
     /// Mantém a prioridade até o fim ou descarte do corpo HTTP, mesmo sem relatos do cliente.
-    /// Não altera frames, size_hint, headers nem carrega o vídeo em memória.
+    /// Não altera frames, `size_hint`, headers nem carrega o vídeo em memória.
     pub(crate) fn acompanhar(&self, corpo: Body) -> Body {
         if !self.enabled || corpo.is_end_stream() {
             return corpo;
@@ -178,7 +178,7 @@ mod tests {
         assert!(r.estado.fundo.try_acquire().is_err());
         drop(permit);
         assert!(r.estado.fundo.try_acquire().is_ok());
-        r.atualizar(Some(Instant::now() - Duration::from_secs(1)));
+        r.atualizar(Some(Instant::now().checked_sub(Duration::from_secs(1)).unwrap()));
         assert!(!r.ocupado_local());
     }
 }
