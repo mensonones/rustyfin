@@ -64,6 +64,7 @@ pub struct Settings {
     pub vaapi_i965: bool,
     pub work_dir: PathBuf,
     tone_mapping: bool,
+    styled_subtitles: bool,
 }
 
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
@@ -359,6 +360,11 @@ pub fn can_transcode() -> bool {
     SETTINGS.get().is_some_and(|s| s.available)
 }
 
+/// Só anuncia burn-in estilizado se o FFmpeg realmente tiver o filtro libass.
+pub fn can_burn_styled_subtitles() -> bool {
+    SETTINGS.get().is_some_and(|s| s.available && s.styled_subtitles)
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct HdrToneMap {
     missing_primaries: bool,
@@ -432,19 +438,24 @@ pub async fn init(config: &AppConfig) {
         .await
         .is_ok_and(|s| s.success());
 
-    let tone_mapping = if available {
+    let (tone_mapping, styled_subtitles) = if available {
         Command::new(&config.ffmpeg_path)
             .args(["-hide_banner", "-filters"])
             .stdin(Stdio::null())
             .output()
             .await
-            .is_ok_and(|out| {
+            .map_or((false, false), |out| {
+                if !out.status.success() {
+                    return (false, false);
+                }
                 let filters = String::from_utf8_lossy(&out.stdout);
-                let has_filter = |name| filters.lines().any(|line| line.split_whitespace().nth(1) == Some(name));
-                out.status.success() && has_filter("zscale") && has_filter("tonemap")
+                let has_filter = |name| {
+                    filters.lines().any(|line| line.split_whitespace().nth(1) == Some(name))
+                };
+                (has_filter("zscale") && has_filter("tonemap"), has_filter("subtitles"))
             })
     } else {
-        false
+        (false, false)
     };
 
     let hw_device = std::env::var("RUSTYFIN_HWACCEL_DEVICE").unwrap_or_else(|_| DEFAULT_HW_DEVICE.to_string());
@@ -479,6 +490,7 @@ pub async fn init(config: &AppConfig) {
         vaapi_i965: escolha.i965,
         work_dir,
         tone_mapping,
+        styled_subtitles,
     });
 
     if direct_only {

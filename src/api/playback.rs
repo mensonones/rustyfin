@@ -45,6 +45,20 @@ pub(super) struct Avaliacao {
     legenda_queimada: Option<i32>,
 }
 
+fn legenda_estilizada_solicitada(
+    req: &PlaybackInfoRequest, faixas: &[MediaStream],
+) -> Option<i32> {
+    let indice = req.subtitle_stream_index?;
+    let faixa = faixas.iter().find(|s| {
+        s.index == indice && s.r#type == "Subtitle" && !s.is_external
+            && transcode::is_styled_subtitle(&s.codec)
+    })?;
+    req.device_profile.as_ref()?.subtitle_profiles.iter().any(|p| {
+        p.method.as_deref().is_some_and(|m| m.eq_ignore_ascii_case("Encode"))
+            && p.format.as_deref().is_some_and(|f| f.eq_ignore_ascii_case(&faixa.codec))
+    }).then_some(indice)
+}
+
 impl FonteReproducao {
     pub(super) async fn buscar(pool: &DbPool, item_id: &str) -> Result<Self, StatusCode> {
         sqlx::query_as(concat!(
@@ -93,8 +107,13 @@ impl FonteReproducao {
                 s.index == *i && s.r#type == "Subtitle" && !transcode::is_text_subtitle(&s.codec)
             })
         });
+        let legenda_estilizada = legenda_estilizada_solicitada(req, faixas);
         let conversao = req.enable_transcoding.unwrap_or(true);
-        let legenda_queimada = legenda_imagem.filter(|_| conversao && ffmpeg_ok);
+        let legenda_queimada = legenda_imagem.filter(|_| conversao && ffmpeg_ok).or(
+            legenda_estilizada.filter(|_| {
+                conversao && ffmpeg_ok && transcode::can_burn_styled_subtitles()
+            })
+        );
         let bitrate = self.bitrate();
         let (mut plano, mut motivos) = transcode::decidir_com_motivos(
             &transcode::SourceInfo {
@@ -114,7 +133,11 @@ impl FonteReproducao {
             ffmpeg_ok,
         );
         if legenda_queimada.is_some() {
-            motivos.push(transcode::MotivoReproducao::LegendaDeImagem);
+            motivos.push(if legenda_estilizada.is_some() {
+                transcode::MotivoReproducao::LegendaEstilizada
+            } else {
+                transcode::MotivoReproducao::LegendaDeImagem
+            });
             match &mut plano {
                 transcode::Plan::Direct => {
                     plano = transcode::Plan::Transcode(transcode::TranscodePlan {
@@ -127,6 +150,8 @@ impl FonteReproducao {
             }
         } else if legenda_imagem.is_some() {
             motivos.push(transcode::MotivoReproducao::LegendaDeImagemSemConversao);
+        } else if legenda_estilizada.is_some() {
+            motivos.push(transcode::MotivoReproducao::LegendaEstilizadaSemConversao);
         }
         if let transcode::Plan::Transcode(t) = &mut plano {
             t.enable_abr(self.height, bitrate);
@@ -165,6 +190,7 @@ pub(super) async fn get_playback_info(
     if let Some(i) = legenda_queimada
         && let Some(s) = streams.iter_mut().find(|s| s.index == i) {
             s.delivery_method = Some("Encode".to_string());
+        s.delivery_url = None;
         }
     let play_session_id = Uuid::new_v4().simple().to_string();
     monitor.negociar(&creds, &fonte.id, &play_session_id, diagnostico).await;
@@ -504,5 +530,26 @@ mod tests {
         assert!(is_completed(95, 100));
         assert!(!is_completed(50, 100));
         assert!(!is_completed(100, 0));
+    }
+}
+
+#[cfg(test)]
+mod testes_legenda_estilizada {
+    use super::*;
+
+    #[test]
+    fn exige_perfil_encode_e_faixa_ass_embutida() {
+        let req: PlaybackInfoRequest = serde_json::from_value(serde_json::json!({
+            "SubtitleStreamIndex": 4,
+            "DeviceProfile": {"SubtitleProfiles": [{"Format": "ass", "Method": "Encode"}]}
+        })).unwrap();
+        let faixa = MediaStream::basic("ass", "Subtitle", 4);
+        assert_eq!(legenda_estilizada_solicitada(&req, std::slice::from_ref(&faixa)), Some(4));
+        let mut externa = faixa.clone();
+        externa.is_external = true;
+        assert_eq!(legenda_estilizada_solicitada(&req, &[externa]), None);
+        let mut sem_encode = req;
+        sem_encode.device_profile = None;
+        assert_eq!(legenda_estilizada_solicitada(&sem_encode, &[faixa]), None);
     }
 }

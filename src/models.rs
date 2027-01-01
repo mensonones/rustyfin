@@ -218,6 +218,16 @@ pub struct DeviceProfile {
     pub direct_play_profiles: Vec<DirectPlayProfile>,
     pub transcoding_profiles: Vec<TranscodingProfile>,
     pub codec_profiles: Option<Vec<CodecProfile>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subtitle_profiles: Vec<SubtitleProfile>,
+}
+
+/// Formato e método de entrega de legenda solicitados pelo cliente.
+#[derive(Debug, Deserialize, Clone, Default, Serialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct SubtitleProfile {
+    pub format: Option<String>,
+    pub method: Option<String>,
 }
 
 /// Limites por codec (profundidade de cor, level, HDR, canais...).

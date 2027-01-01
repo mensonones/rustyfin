@@ -12,6 +12,33 @@ pub fn is_text_subtitle(codec: &str) -> bool {
     )
 }
 
+/// ASS/SSA precisa do renderizador libass para preservar posicionamento e estilos.
+pub fn is_styled_subtitle(codec: &str) -> bool {
+    codec.eq_ignore_ascii_case("ass") || codec.eq_ignore_ascii_case("ssa")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BurnTrack {
+    Bitmap,
+    Styled(usize),
+}
+
+/// O índice si do filtro libass é relativo às legendas embutidas, não ao índice
+/// absoluto enviado pelo cliente. Resolva a faixa usando metadados do item autorizado.
+pub fn burn_track(streams_json: Option<&str>, index: i32) -> Option<BurnTrack> {
+    let mut faixas: Vec<crate::models::MediaStream> = serde_json::from_str(streams_json?).ok()?;
+    faixas.retain(|s| s.r#type == "Subtitle" && !s.is_external);
+    faixas.sort_by_key(|s| s.index);
+    let (ordinal, stream) = faixas.iter().enumerate().find(|(_, s)| s.index == index)?;
+    if is_styled_subtitle(&stream.codec) {
+        Some(BurnTrack::Styled(ordinal))
+    } else if !is_text_subtitle(&stream.codec) {
+        Some(BurnTrack::Bitmap)
+    } else {
+        None
+    }
+}
+
 /// Formato em que a legenda é entregue ao cliente.
 pub fn subtitle_ext(codec: &str) -> &'static str {
     match codec.to_ascii_lowercase().as_str() {
@@ -74,8 +101,10 @@ pub struct TranscodeParams {
     pub audio_index: Option<i32>,
     pub start_secs: f64,
     pub video_bitrate: Option<i64>,
-    /// Legenda de imagem (índice absoluto da trilha) queimada no vídeo.
+    /// Índice absoluto da legenda queimada no vídeo.
     pub burn_subtitle: Option<i32>,
+    /// Ordem da ASS/SSA entre as legendas embutidas; resolvida no servidor, nunca da URL.
+    pub styled_subtitle_ordinal: Option<usize>,
     pub tone_map_hdr: Option<HdrToneMap>,
     pub abr: Option<AbrLadder>,
     pub has_audio: bool,
@@ -130,6 +159,7 @@ impl TranscodeParams {
             } else {
                 None
             },
+            styled_subtitle_ordinal: None,
             tone_map_hdr: None,
             abr,
             has_audio: false,

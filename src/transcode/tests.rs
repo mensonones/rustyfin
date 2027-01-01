@@ -148,7 +148,7 @@ fn args_str(p: &TranscodeParams, hls: Option<&Path>) -> String {
 }
 
 fn params(video_copy: bool, audio_copy: bool, container: Container, hls: bool) -> TranscodeParams {
-    TranscodeParams { video_copy, audio_copy, container, hls, audio_index: None, start_secs: 0.0, video_bitrate: None, burn_subtitle: None, tone_map_hdr: None, abr: None, has_audio: false, vod_start: None, hw_decode: false, hw_gop: None, audio_channels: None }
+    TranscodeParams { video_copy, audio_copy, container, hls, audio_index: None, start_secs: 0.0, video_bitrate: None, burn_subtitle: None, styled_subtitle_ordinal: None, tone_map_hdr: None, abr: None, has_audio: false, vod_start: None, hw_decode: false, hw_gop: None, audio_channels: None }
 }
 
 #[test]
@@ -593,4 +593,27 @@ fn surround_is_kept_only_when_the_client_declares_it() {
     let args = build_args("libx264", Path::new("a.mkv"), &args_params, Some(Path::new("d")));
     let joined = args.iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ");
     assert!(joined.contains("-b:a 384k -ac 6"), "{joined}");
+}
+
+#[test]
+fn ass_ordinal_e_timeline_depois_do_seek() {
+    let streams = [
+        MediaStream::basic("ass", "Subtitle", 7),
+        MediaStream::basic("h264", "Video", 0),
+        MediaStream::basic("subrip", "Subtitle", 3),
+        MediaStream::basic("hdmv_pgs_subtitle", "Subtitle", 9),
+    ];
+    let json = serde_json::to_string(&streams).unwrap();
+    assert_eq!(burn_track(Some(&json), 7), Some(BurnTrack::Styled(1)));
+    assert_eq!(burn_track(Some(&json), 9), Some(BurnTrack::Bitmap));
+    assert_eq!(burn_track(Some(&json), 3), None);
+    assert_eq!(burn_track(Some(&json), 0), None);
+    let mut p = params(false, true, Container::Ts, true);
+    p.burn_subtitle = Some(7);
+    p.styled_subtitle_ordinal = Some(1);
+    p.start_secs = 6.0;
+    let a = args_str(&p, Some(Path::new("/tmp/hls")));
+    assert!(a.contains(concat!("setpts=PTS+6.000/TB,subtitles=filename=/m/a.mkv:si=1,",
+        "setpts=PTS-6.000/TB[v]")));
+    assert!(!a.contains("overlay=eof_action"));
 }

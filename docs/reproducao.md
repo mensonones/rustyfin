@@ -58,9 +58,22 @@ Depois de enviar bytes ao cliente, não é possível trocar o encoder no mesmo c
 | Arquivo `.srt` ao lado do vídeo (`Filme.srt` ou `Filme.pt-BR.srt`) | Faixa externa, detectada na varredura. `Filme.pt-BR.srt` (também `.pt`, `.por`, `.pob`) tem preferência e é anunciada em português |
 | Texto embutido (SRT, ASS, mov_text, WebVTT) | Extraída pelo `ffmpeg` sob demanda como SRT, VTT ou ASS e guardada em cache; anunciada como `External` |
 | Imagem embutida (PGS, DVD) | **Queimada no vídeo** quando selecionada, o que força transcode |
+| ASS/SSA embutida (estilos completos) | **Queimada no vídeo** somente quando o cliente solicita `SubtitleProfiles.Method=Encode` e FFmpeg dispõe do filtro `subtitles` (libass) |
 
 A rota de legendas é `/Videos/{id}/{fonte}/Subtitles/{n}/Stream.{srt|vtt|ass}`.
 Faixas forçadas e o título de cada faixa são informados aos apps.
+
+O modo ASS/SSA estilizado é opt-in, requer decodificação/filtro e codificação de vídeo, e
+preserva as fontes que o libass conseguir resolver (incluindo anexos da mídia quando disponíveis).
+O servidor valida o índice na mídia autorizada e retoma a linha do tempo original no filtro ao
+buscar outro segmento. Sem libass, não anuncia `DeliveryMethod=Encode` para ASS/SSA;
+o cliente pode continuar usando a legenda externa ou SRT. O FFmpeg empacotado para Android
+ainda não é compilado com libass, portanto esse alvo necessita uma etapa de build e testes própria.
+A implementação inicial trata ASS/SSA **embutida**, não sidecars ASS.
+
+Validação experimental: `python tools/ci/smoke-ass-burn.py` usa FFmpeg com libass,
+duas faixas sintéticas e verifica cor/posição após seek com nome de arquivo que exige escape.
+Rode também a suíte Rust e teste o HLS real pelo Docker antes de liberar.
 
 ### Legendas pt-BR do OpenSubtitles
 

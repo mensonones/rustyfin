@@ -127,7 +127,26 @@ pub fn hw_decode_probe_args(hw: Hw, encoder: &str, device: &str, sample: &Path) 
     a
 }
 
-fn map_video(args: &mut Vec<OsString>, p: &TranscodeParams, hdr_filter: Option<&str>, hw: Option<Hw>) {
+/// O filtro usa dois níveis de escape (opção e grafo), mesmo com Command::args.
+/// A origem é o caminho do item autorizado, não um parâmetro de filtro enviado pelo cliente.
+fn escapar_caminho_legenda(input: &Path) -> String {
+    fn escapar(valor: &str, especiais: &str) -> String {
+        let mut saida = String::new();
+        for c in valor.chars() {
+            if especiais.contains(c) || c.is_whitespace() {
+                saida.push('\\');
+            }
+            saida.push(c);
+        }
+        saida
+    }
+    escapar(&escapar(&input.to_string_lossy(), "\\':"), "\\'[],;")
+}
+
+fn map_video(
+    args: &mut Vec<OsString>, input: &Path, p: &TranscodeParams,
+    hdr_filter: Option<&str>, hw: Option<Hw>,
+) {
     let mut filters = Vec::new();
     let mut video = "[0:V:0]";
     if let Some(filter) = hdr_filter {
@@ -135,7 +154,18 @@ fn map_video(args: &mut Vec<OsString>, p: &TranscodeParams, hdr_filter: Option<&
         video = "[sdr]";
     }
     if let Some(i) = p.burn_subtitle.filter(|_| !p.video_copy) {
-        filters.push(format!("{video}[0:{i}]overlay=eof_action=pass[v]"));
+        if let Some(ordinal) = p.styled_subtitle_ordinal {
+            let caminho = escapar_caminho_legenda(input);
+            let offset = format!("{:.3}", p.start_secs);
+            // A entrada após -ss tem PTS a partir de zero. O libass consulta a
+            // linha do tempo original; restaure o PTS local depois do filtro.
+            let filtro = format!("subtitles=filename={caminho}:si={ordinal}");
+            filters.push(format!(
+                "{video}setpts=PTS+{offset}/TB,{filtro},setpts=PTS-{offset}/TB[v]"
+            ));
+        } else {
+            filters.push(format!("{video}[0:{i}]overlay=eof_action=pass[v]"));
+        }
         video = "[v]";
     }
     if p.abr.is_some() {
@@ -192,7 +222,7 @@ pub fn build_args(
 
     // Trilhas: primeiro vídeo + áudio escolhido (ou o primeiro, se existir); sem legendas.
     let hdr_filter = p.tone_map_hdr.filter(|_| !p.video_copy).map(HdrToneMap::filter);
-    map_video(&mut a, p, hdr_filter.as_deref(), hw);
+    map_video(&mut a, input, p, hdr_filter.as_deref(), hw);
     let audio = p.audio_index.map_or_else(|| "0:a:0?".to_string(), |i| format!("0:{i}"));
     let audio_outputs = match (p.abr, p.has_audio) {
         (Some(_), true) => 2,
