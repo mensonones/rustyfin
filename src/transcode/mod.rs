@@ -348,7 +348,7 @@ pub fn ffprobe_path() -> std::ffi::OsString {
         .map_or_else(|| "ffprobe".into(), std::path::PathBuf::into_os_string)
 }
 
-/// Perfil opt-in para aparelhos que só devem entregar mídia, sem executar FFmpeg.
+/// Perfil opt-in para aparelhos que só devem entregar mídia, sem executar `FFmpeg`.
 pub fn direct_play_only() -> bool {
     std::env::var("RUSTYFIN_DIRECT_PLAY_ONLY").is_ok_and(|v| {
         matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
