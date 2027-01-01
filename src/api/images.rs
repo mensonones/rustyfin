@@ -466,9 +466,16 @@ pub async fn pregenerate(pool: DbPool, config: Arc<AppConfig>) {
         }
     };
 
+    let limite = crate::cache::limite_recriaveis();
+    let mut usados = if limite == 0 { 0 } else {
+        crate::cache::medir_recriaveis(&config.cache_dir).await.unwrap_or(limite)
+    };
     // Um por vez: pedidos de clientes que caem no mesmo semáforo nunca esperam atrás de uma fila longa.
     for (id, path, dur, poster, backdrop) in rows {
         for (art, is_backdrop) in [(poster, false), (backdrop, true)] {
+            if limite > 0 && usados >= crate::cache::alvo(limite) {
+                return;
+            }
             let has_art = match art {
                 Some(p) => tokio::fs::metadata(&p).await.is_ok(),
                 None => false,
@@ -476,7 +483,12 @@ pub async fn pregenerate(pool: DbPool, config: Arc<AppConfig>) {
             if has_art {
                 continue;
             }
-            let _ = thumbnail_for(&config, &id, FsPath::new(&path), dur.unwrap_or(0), is_backdrop).await;
+            let Some(_vaga) = config.recursos.vaga_fundo().await else { return };
+            if let Some((arquivo, true)) = thumbnail_for_impl(
+                &config, &id, FsPath::new(&path), dur.unwrap_or(0), is_backdrop, true,
+            ).await {
+                usados = usados.saturating_add(tokio::fs::metadata(arquivo).await.map_or(0, |m| m.len()));
+            }
         }
     }
 }
@@ -510,6 +522,18 @@ async fn thumbnail_for(
     duration_ticks: i64,
     backdrop: bool,
 ) -> Option<PathBuf> {
+    thumbnail_for_impl(config, item_id, video, duration_ticks, backdrop, false)
+        .await.map(|(arquivo, _)| arquivo)
+}
+
+async fn thumbnail_for_impl(
+    config: &AppConfig,
+    item_id: &str,
+    video: &FsPath,
+    duration_ticks: i64,
+    backdrop: bool,
+    background: bool,
+) -> Option<(PathBuf, bool)> {
     // O ID vem da URL: só aceitamos hex para nunca formar caminhos arbitrários.
     if item_id.is_empty() || !item_id.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
@@ -525,7 +549,7 @@ async fn thumbnail_for(
         .map_or(0, |d| d.as_secs());
     let out = thumbnail_cache_path(config, item_id, rev, backdrop);
     if tokio::fs::metadata(&out).await.is_ok() {
-        return Some(out);
+        return Some((out, false));
     }
     if !crate::transcode::can_transcode() {
         return None;
@@ -533,9 +557,12 @@ async fn thumbnail_for(
     tokio::fs::create_dir_all(&dir).await.ok()?;
 
     let _permit = FFMPEG_SLOTS.acquire().await.ok()?;
+    if background && config.recursos.ocupado().await {
+        return None;
+    }
     // Outra requisição pode ter gerado o arquivo enquanto esperávamos a vaga.
     if tokio::fs::metadata(&out).await.is_ok() {
-        return Some(out);
+        return Some((out, false));
     }
 
     let (seek, scale) = if backdrop {
@@ -586,7 +613,7 @@ async fn thumbnail_for(
     }
     // Escrita atômica: nunca serve um arquivo parcial.
     tokio::fs::rename(&tmp, &out).await.ok()?;
-    Some(out)
+    Some((out, true))
 }
 
 /// Ponto do vídeo usado como miniatura: 10% da duração (máx. 5 min), ou 5s se desconhecida.

@@ -16,6 +16,8 @@ pub struct AppConfig {
     pub cache_dir: PathBuf,
     /// Fotos de perfil e legendas baixadas que não podem ser descartadas com o cache.
     pub user_data_dir: PathBuf,
+    /// Estado compartilhado da prioridade de reprodução.
+    pub recursos: crate::recursos::Recursos,
     /// Intervalo do scan automático em segundos (0 = só no início e via /Library/Refresh).
     pub scan_interval_secs: u64,
     /// Monitora as pastas por eventos do sistema de arquivos (além do polling).
@@ -139,6 +141,10 @@ impl AppConfig {
             .map(|dir| PathBuf::from(dir.trim()))
             .filter(|dir| !dir.as_os_str().is_empty())
             .unwrap_or_else(|| user_data_dir_padrao(data_dir.as_deref(), &cache_dir));
+        let recursos = crate::recursos::Recursos::new(
+            !std::env::var("RUSTYFIN_PRIORITIZE_PLAYBACK")
+                .is_ok_and(|v| matches!(v.trim(), "0" | "false" | "off")),
+        );
         let web_dir = std::env::var("RUSTYFIN_WEB_DIR")
             .ok()
             .map(|dir| PathBuf::from(dir.trim()))
@@ -247,6 +253,7 @@ impl AppConfig {
             web_dir,
             cache_dir,
             user_data_dir,
+            recursos,
             scan_interval_secs,
             watch_enabled,
             discovery_enabled,

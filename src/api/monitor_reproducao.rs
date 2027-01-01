@@ -1,6 +1,6 @@
 //! Atividade recente de reprodução, independente das sessões de autenticação.
 use super::{auth::ClientCreds, playback::FonteReproducao, shows::normalize_id};
-use crate::{db::DbPool, models::PlaybackProgressReport, users::{self, AuthUser}};
+use crate::{db::DbPool, models::PlaybackProgressReport, recursos::Recursos, users::{self, AuthUser}};
 use axum::{
     extract::{Request, State},
     http::{Method, StatusCode},
@@ -21,8 +21,8 @@ fn chave(token: &str) -> Chave {
     Sha256::digest(token.as_bytes()).into()
 }
 
-#[derive(Clone, Default)]
-pub(super) struct Monitor(Arc<Mutex<Registros>>);
+#[derive(Clone)]
+pub(super) struct Monitor(Arc<Mutex<Registros>>, Recursos);
 
 #[derive(Default)]
 struct Registros {
@@ -108,6 +108,17 @@ impl Registros {
         self.observacoes.retain(|o| o.instante.elapsed() < VALIDADE);
     }
 
+    fn atualizar_prioridade(&self, recursos: &Recursos) {
+        let ativos = self.ativos.iter()
+            .filter(|a| a.dados.is_paused != Some(true))
+            .map(|a| a.instante + VALIDADE);
+        let observados = self.observacoes.iter()
+            .filter(|o| !self.ativos.iter().any(|a| corresponde(a, o)
+                && a.dados.is_paused == Some(true)))
+            .map(|o| o.instante + VALIDADE);
+        recursos.atualizar(ativos.chain(observados).max());
+    }
+
     fn inserir_ativo(&mut self, ativo: Ativo) {
         self.ativos.push_front(ativo);
         self.ativos.truncate(MAX_REGISTROS);
@@ -115,6 +126,10 @@ impl Registros {
 }
 
 impl Monitor {
+    pub(super) fn new(recursos: Recursos) -> Self {
+        Self(Arc::new(Mutex::new(Registros::default())), recursos)
+    }
+
     pub(super) async fn negociar(
         &self, creds: &ClientCreds, item: &str, sessao: &str, dados: Value,
     ) {
@@ -160,6 +175,7 @@ impl Monitor {
                 ativo.instante = Instant::now();
                 registros.inserir_ativo(ativo);
             }
+            registros.atualizar_prioridade(&self.1);
             return;
         }
         drop(registros);
@@ -188,6 +204,7 @@ impl Monitor {
         // Uma reprodução atual por token/dispositivo. Um Stopped atrasado não apaga outro título.
         registros.ativos.retain(|a| a.chave != chave);
         registros.inserir_ativo(ativo);
+        registros.atualizar_prioridade(&self.1);
     }
 
     pub(super) async fn parar(&self, creds: &ClientCreds, p: &PlaybackProgressReport) {
@@ -211,6 +228,7 @@ impl Monitor {
             !(o.chave == chave && item.as_ref().is_none_or(|i| i == &o.item)
                 && mesma_sessao(o.sessao.as_deref(), sessao.as_deref()))
         });
+        registros.atualizar_prioridade(&self.1);
     }
 
     async fn observar(&self, observacao: Observacao) {
@@ -227,6 +245,7 @@ impl Monitor {
         }
         registros.observacoes.push_front(observacao);
         registros.observacoes.truncate(MAX_REGISTROS);
+        registros.atualizar_prioridade(&self.1);
     }
 
     pub(super) async fn listar(&self) -> HashMap<Chave, Reproducao> {
@@ -326,10 +345,14 @@ pub(super) async fn observar_http(
     State(monitor): State<Monitor>, req: Request, next: Next,
 ) -> Response {
     let observacao = observacao_http(&req);
-    let resposta = next.run(req).await;
+    let mut resposta = next.run(req).await;
     if matches!(resposta.status(), StatusCode::OK | StatusCode::PARTIAL_CONTENT)
         && let Some(mut o) = observacao {
             o.instante = Instant::now();
+            if o.protocolo == "HTTP" {
+                let corpo = std::mem::replace(resposta.body_mut(), axum::body::Body::empty());
+                *resposta.body_mut() = monitor.1.acompanhar(corpo);
+            }
             monitor.observar(o).await;
         }
     resposta

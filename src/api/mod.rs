@@ -47,7 +47,7 @@ fn dados_log_requisicao(req: &axum::http::Request<Body>) -> (&str, &str) {
 
 pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::ScanTrigger) -> Router {
     let app_state_tuple = (config.clone(), pool.clone());
-    let monitor = monitor_reproducao::Monitor::default();
+    let monitor = monitor_reproducao::Monitor::new(config.recursos.clone());
 
     let app = Router::new()
         .route("/assets/fontes/geist-latin.woff2", get(admin::fonte_geist))

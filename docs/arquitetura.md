@@ -143,3 +143,9 @@ na reprodução.
 - **Sem dependências de runtime além do `ffmpeg` e do `curl`:** o cliente HTTP do TMDB é o `curl`, para não puxar uma
   pilha TLS dentro do binário.
 - **Erros nas bordas:** `?` e `Result` por dentro; `StatusCode` nos *handlers*. Sem `unwrap()` em rotas.
+
+## Prioridade de recursos (0.54.0+)
+
+A atividade é detectada pelos corpos HTTP de vídeo autenticados, sessões HLS e relatos/observações recentes de reprodução (até dois minutos sem atualização). Pausas e fim relatados liberam a prioridade quando não há outros fluxos ativos. O controle é cooperativo: scan e metadados deixam de admitir novos trabalhos nas respectivas fronteiras; hashes cedem entre blocos e trickplay cancela a execução atual. FFprobe e miniaturas já iniciados podem terminar dentro de seus timeouts. Pedidos de imagem sob demanda continuam disponíveis. Não reserva CPU nem garante latência de reprodução.
+
+A limpeza automática, independente do scan, mede apenas determinados arquivos regeneráveis em `thumbs`, `resized` e `subs`. Remove os mais antigos por modificação, não por acesso, evitando arquivos de menos de 60 segundos. A cota é flexível: pode ser ultrapassada temporariamente durante uso intenso ou reprodução. O orçamento separado de trickplay limita novas gerações (inclusive as folhas temporárias, verificadas a cada segundo), sem excluir conjuntos válidos já anunciados. Não é uma cota global do disco: dados permanentes, arte TMDB referenciada, HLS e versões preparadas não fazem parte dela.

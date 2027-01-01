@@ -58,6 +58,8 @@ Essa opção só muda a versão anunciada aos clientes. O painel mostra a versã
 | `RUSTYFIN_MEDIA_DIRS` | `/media`, Vídeos do usuário, `./media` | Pastas de mídia separadas por vírgula. **Só vale na primeira execução**, para criar as bibliotecas "Filmes" e "Séries"; depois o banco é a fonte da verdade |
 | `RUSTYFIN_CACHE_DIR` | `./cache` | Miniaturas, imagens redimensionadas, legendas extraídas, fotos e sessões HLS |
 | `RUSTYFIN_USER_DATA_DIR` | `DATA_DIR/userdata` ou pasta irmã `<cache>.userdata` | Fotos de perfil e legendas baixadas. Deve ficar fora do cache; preserve no backup |
+| `RUSTYFIN_CACHE_MAX_BYTES` | `536870912` (512 MiB) | Cota flexível de miniaturas de vídeo, imagens redimensionadas e legendas extraídas. Limpeza a cada 5 minutos quando ocioso, por data de modificação; `0` desliga a limpeza |
+| `RUSTYFIN_TRICKPLAY_MAX_BYTES` | `536870912` (512 MiB) | Orçamento de novas miniaturas de avanço; conjuntos anunciados são preservados. `0` impede novas gerações |
 | `RUSTYFIN_SCAN_INTERVAL_SECS` | `300` | Scan automático periódico (`0` desliga; `POST /Library/Refresh` sempre funciona). Editável no painel |
 | `RUSTYFIN_SCAN_CONCURRENCY` | núcleos (2 a 8) | Arquivos analisados em paralelo (`ffprobe`), valor explícito de 1 a 32; timeout de 60 segundos por análise |
 | `RUSTYFIN_WATCH` | `true` | Monitora as pastas por eventos do sistema de arquivos. O scan periódico continua como reserva, útil em unidades de rede |
@@ -66,6 +68,7 @@ Essa opção só muda a versão anunciada aos clientes. O painel mostra a versã
 
 | Variável | Padrão | Descrição |
 |---|---|---|
+| `RUSTYFIN_PRIORITIZE_PLAYBACK` | `true` | Adia trabalhos de segundo plano durante a reprodução de forma cooperativa; `false` desativa a priorização |
 | `RUSTYFIN_FFMPEG` | `ffmpeg` | Executável do ffmpeg |
 | `RUSTYFIN_MAX_TRANSCODES` | automático | Transcodificações simultâneas; as excedentes recebem 503. Sem valor (aqui e no painel) o servidor calcula pelo hardware: **4 com GPU**, senão **metade das CPUs, de 2 a 8** (respeita `--cpus` do Docker). Um valor salvo no painel vale sobre o do ambiente |
 | `RUSTYFIN_VIDEO_ENCODER` | `auto` | Encoder de vídeo: `auto` (GPU Intel/AMD via VAAPI se houver, senão `libx264`), `libx264`, `h264_vaapi`, `h264_qsv` (experimental). Veja [aceleração por hardware](reproducao.md#aceleração-por-hardware) |

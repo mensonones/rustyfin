@@ -12,7 +12,7 @@ use std::{
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::Notify;
+use tokio::sync::{Notify, Semaphore};
 use tracing::{info, warn};
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -150,41 +150,50 @@ pub fn spawn_autoscan(pool: DbPool, config: Arc<AppConfig>, trigger: ScanTrigger
             };
             PENDING.store(false, Ordering::Relaxed);
             RUNNING.store(true, Ordering::Relaxed);
-            let files = scanner::run_scan(&pool, &libs).await;
+            let files = scanner::run_scan_com_recursos(&pool, &libs, &config.recursos).await;
+            config.recursos.esperar_ocioso().await;
             metadata::enrich_pending(&pool, &config).await;
+            config.recursos.esperar_ocioso().await;
             crate::anilist::enriquecer(&pool, &config).await;
             crate::api::facets::invalidar();
             // Assinaturas de conteúdo que a varredura adiou: não atrasam a biblioteca.
-            static HASHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            if !HASHING.swap(true, Ordering::AcqRel) {
-                let hash_pool = pool.clone();
+            static HASHING: Semaphore = Semaphore::const_new(1);
+            if let Ok(guard) = HASHING.try_acquire() {
+                let (pool, recursos) = (pool.clone(), config.recursos.clone());
                 tokio::spawn(async move {
-                    scanner::completar_hashes(&hash_pool).await;
-                    HASHING.store(false, Ordering::Release);
+                    let _guard = guard;
+                    scanner::completar_hashes_com_recursos(&pool, &recursos).await;
                 });
             }
-            // Miniaturas ao avançar (trickplay): uma por vez, só com o servidor sem transcodificações.
-            static MINIATURAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            if config.trickplay && !MINIATURAS.swap(true, Ordering::AcqRel) {
-                let (pool_t, cache) = (pool.clone(), config.cache_dir.clone());
+            static MINIATURAS: Semaphore = Semaphore::const_new(1);
+            if config.trickplay && let Ok(guard) = MINIATURAS.try_acquire() {
+                let (pool, config) = (pool.clone(), config.clone());
                 tokio::spawn(async move {
-                    crate::trickplay::gerar_pendentes(&pool_t, &cache).await;
-                    MINIATURAS.store(false, Ordering::Release);
+                    let _guard = guard;
+                    crate::trickplay::gerar_pendentes_com_recursos(
+                        &pool, &config.cache_dir, &config.recursos,
+                    ).await;
                 });
             }
-            // Legendas pt-BR do OpenSubtitles (desligado sem RUSTYFIN_OPENSUBTITLES_API_KEY):
-            // poucas por ciclo, em segundo plano, para não atrasar a varredura seguinte.
-            static LEGENDAS: std::sync::atomic::AtomicBool =
-                std::sync::atomic::AtomicBool::new(false);
-            if crate::opensubtitles::ligado() && !LEGENDAS.swap(true, Ordering::AcqRel) {
-                let (pool_l, dados) = (pool.clone(), config.user_data_dir.clone());
+            // Legendas automáticas e pré-geração de capas: no máximo um produtor de cada tipo.
+            static LEGENDAS: Semaphore = Semaphore::const_new(1);
+            if crate::opensubtitles::ligado() && let Ok(guard) = LEGENDAS.try_acquire() {
+                let (pool, config) = (pool.clone(), config.clone());
                 tokio::spawn(async move {
-                    crate::opensubtitles::baixar_pendentes(&pool_l, &dados).await;
-                    LEGENDAS.store(false, Ordering::Release);
+                    let _guard = guard;
+                    crate::opensubtitles::baixar_pendentes_com_recursos(
+                        &pool, &config.user_data_dir, &config.recursos,
+                    ).await;
                 });
             }
-            // Miniaturas/backdrops dos itens sem arte: prontos antes do 1º acesso (em segundo plano).
-            tokio::spawn(crate::api::images::pregenerate(pool.clone(), config.clone()));
+            static CAPAS: Semaphore = Semaphore::const_new(1);
+            if let Ok(guard) = CAPAS.try_acquire() {
+                let (pool, config) = (pool.clone(), config.clone());
+                tokio::spawn(async move {
+                    let _guard = guard;
+                    crate::api::images::pregenerate(pool, config).await;
+                });
+            }
             LAST_FILES.store(files, Ordering::Relaxed);
             LAST_FINISHED.store(
                 SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64),

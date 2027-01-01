@@ -1,6 +1,7 @@
 use crate::{
     db::DbPool,
     parser::{self, Kind},
+    recursos::Recursos,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -57,10 +58,14 @@ fn assinar(
     mtime: String,
     tamanho: i64,
     buffer: &mut [u8],
+    recursos: Option<&Recursos>,
 ) -> io::Result<Assinatura> {
     let mut arquivo = File::open(caminho)?;
     let mut hash = Sha256::new();
     loop {
+        if recursos.is_some_and(Recursos::ocupado_local) {
+            return Err(io::Error::from(io::ErrorKind::Interrupted));
+        }
         let lidos = arquivo.read(buffer)?;
         if lidos == 0 {
             break;
@@ -140,7 +145,7 @@ fn verificar(caminhos: &[String], catalogo: Vec<Catalogado>, com_historico: &Has
             if !precisa {
                 return Ok(None);
             }
-            let assinatura = assinar(path, mtime, tamanho, &mut buffer)?;
+            let assinatura = assinar(path, mtime, tamanho, &mut buffer, None)?;
             let hash = assinatura.sha256.clone();
             recalculadas.insert(caminho.clone(), assinatura);
             Ok::<_, io::Error>(Some(hash))
@@ -288,7 +293,7 @@ fn classificar(
 
 /// Hashes que a varredura deixou para depois (arquivos novos sem relação com algum ausente), calculados um por vez,
 /// em segundo plano (quem chama garante que só um preenchimento roda por vez).
-pub(super) async fn completar_pendentes(pool: &DbPool) {
+pub(super) async fn completar_pendentes(pool: &DbPool, recursos: &Recursos) {
     let pendentes: Vec<(String, i64)> =
         sqlx::query_as("SELECT path, size_bytes FROM items WHERE content_sha256 IS NULL ORDER BY size_bytes")
             .fetch_all(pool)
@@ -302,7 +307,9 @@ pub(super) async fn completar_pendentes(pool: &DbPool) {
         ));
     }
     for (caminho, tamanho) in pendentes {
+        let Some(_vaga) = recursos.vaga_fundo().await else { return };
         let alvo = caminho.clone();
+        let prioridade = recursos.clone();
         let resultado = tokio::task::spawn_blocking(move || {
             let (mtime, tam) = estado(&std::fs::metadata(&alvo)?)?;
             if tam != tamanho {
@@ -312,7 +319,7 @@ pub(super) async fn completar_pendentes(pool: &DbPool) {
                 )));
             }
             let mut buffer = vec![0; 256 * 1024];
-            assinar(Path::new(&alvo), mtime, tam, &mut buffer)
+            assinar(Path::new(&alvo), mtime, tam, &mut buffer, Some(&prioridade))
         })
         .await;
         match resultado {
@@ -324,6 +331,9 @@ pub(super) async fn completar_pendentes(pool: &DbPool) {
                     .bind(a.tamanho)
                     .execute(pool)
                     .await;
+            }
+            Ok(Err(e)) if e.kind() == io::ErrorKind::Interrupted => {
+                // Assinatura parcial não é salva; retoma no próximo ciclo.
             }
             Ok(Err(e)) => warn!("{}", tf!(
                 "Assinatura adiada de {caminho} não calculada: {e}",
@@ -528,7 +538,7 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        completar_pendentes(&pool).await;
+        completar_pendentes(&pool, &Recursos::new(false)).await;
         let (hash, mtime): (Option<Vec<u8>>, Option<String>) =
             sqlx::query_as("SELECT content_sha256, content_mtime FROM items WHERE id = 'i1'").fetch_one(&pool).await.unwrap();
         std::fs::remove_dir_all(dir).unwrap();

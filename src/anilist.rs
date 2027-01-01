@@ -275,10 +275,11 @@ pub async fn enriquecer(pool: &DbPool, config: &AppConfig) {
         return;
     }
     let url = std::env::var("RUSTYFIN_ANILIST_URL").unwrap_or_else(|_| URL_PADRAO.to_string());
-    enriquecer_em(pool, &config.cache_dir, &url).await;
+    enriquecer_em(pool, &config.cache_dir, &url, &config.recursos).await;
 }
 
-async fn enriquecer_em(pool: &DbPool, cache: &Path, url: &str) {
+async fn enriquecer_em(pool: &DbPool, cache: &Path, url: &str, recursos: &crate::recursos::Recursos) {
+    recursos.esperar_ocioso().await;
     let pendentes: Result<Vec<(String, String, Option<i32>)>, _> = sqlx::query_as(
         "SELECT i.series_id, MAX(i.series_name), MAX(i.production_year)
          FROM items i JOIN libraries l ON l.id = i.library_id
@@ -314,6 +315,7 @@ async fn enriquecer_em(pool: &DbPool, cache: &Path, url: &str) {
         if n > 0 {
             tokio::time::sleep(ESPERA_ENTRE_PEDIDOS).await;
         }
+        recursos.esperar_ocioso().await;
         let obras = match buscar(url, nome).await {
             Ok(o) => o,
             Err(ErroHttp::Limite) => {
@@ -474,7 +476,7 @@ mod tests {
             .unwrap();
 
         let url = servidor(resposta().to_string().replace("https://s4.anilist.co", "{BASE}")).await;
-        enriquecer_em(&pool, &cache, &url).await;
+        enriquecer_em(&pool, &cache, &url, &crate::recursos::Recursos::new(false)).await;
 
         let (sinopse, nota, poster, fundo, anilist): (String, f64, Option<String>, Option<String>, i64) =
             sqlx::query_as("SELECT overview, rating, poster, backdrop, anilist_id FROM series WHERE id = 's-frieren'")

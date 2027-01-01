@@ -282,6 +282,7 @@ async fn disponivel(pool: &DbPool, dir: &std::path::Path) -> Option<u64> {
 
 async fn executar(
     preparos: &Preparos,
+    recursos: &crate::recursos::Recursos,
     input: &str,
     tmp: &std::path::Path,
     bitrate: i64,
@@ -322,7 +323,7 @@ async fn executar(
         .spawn()
         .ok()?;
     loop {
-        if preparos.ocupado().await {
+        if preparos.ocupado().await || recursos.ocupado().await {
             filho.kill().await.ok()?;
             return Some(false);
         }
@@ -370,6 +371,7 @@ async fn preparar(st: &AdminState, preparos: &Preparos, chave: &str, s: &Sugesta
         while preparos.ocupado().await {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
+        let Some(_vaga) = st.config.recursos.vaga_fundo().await else { return false };
         let Some(restante) = disponivel(&st.pool, dir).await.filter(|b| *b > 1024 * 1024) else {
             return false;
         };
@@ -378,7 +380,7 @@ async fn preparar(st: &AdminState, preparos: &Preparos, chave: &str, s: &Sugesta
             return false;
         }
         preparos.0.lock().await.trabalho = Some((chave.to_owned(), "preparando"));
-        match executar(preparos, &input, &tmp, s.bitrate, restante - 1024 * 1024).await {
+        match executar(preparos, &st.config.recursos, &input, &tmp, s.bitrate, restante - 1024 * 1024).await {
             Some(false) => {
                 let _ = tokio::fs::remove_file(&tmp).await;
                 preparos.0.lock().await.trabalho = Some((chave.to_owned(), "aguardando"));

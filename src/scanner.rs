@@ -5,6 +5,7 @@ use crate::{
     libraries::{self, LibRef, Library},
     models::MediaStream,
     parser::{self, Kind, Parsed},
+    recursos::Recursos,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -450,11 +451,12 @@ struct Lote {
     listings: DirListings,
 }
 
-async fn coletar_lotes(libraries: &[Library]) -> (Vec<Lote>, bool) {
+async fn coletar_lotes(libraries: &[Library], recursos: &Recursos) -> (Vec<Lote>, bool) {
     let mut lotes = Vec::new();
     let mut all_dirs_ok = true;
     let mut visitadas = HashSet::new();
     for (dir, refs) in libraries::scan_roots(libraries) {
+        recursos.esperar_ocioso().await;
         // Pasta ausente (drive desmontado, erro de digitação): não cria nada e preserva os itens.
         if !dir.is_dir() {
             warn!("{}", tf!(
@@ -520,7 +522,7 @@ async fn aguardar_vaga(tasks: &mut tokio::task::JoinSet<()>, limite: usize) {
     }
 }
 
-async fn indexar_lote(pool: &DbPool, lote: Lote) {
+async fn indexar_lote(pool: &DbPool, lote: Lote, recursos: &Recursos) {
     // ffprobe domina o custo: processa vários arquivos ao mesmo tempo (limitado).
     let refs = Arc::new(lote.refs);
     let limite = scan_concurrency();
@@ -529,6 +531,7 @@ async fn indexar_lote(pool: &DbPool, lote: Lote) {
     let mut tasks = tokio::task::JoinSet::new();
     for (path, parsed) in lote.arquivos {
         aguardar_vaga(&mut tasks, limite).await;
+        recursos.esperar_ocioso().await;
         let (pool, refs) = (pool.clone(), refs.clone());
         let folder_art = folder_art.clone();
         let listings = listings.clone();
@@ -554,11 +557,16 @@ async fn indexar_lote(pool: &DbPool, lote: Lote) {
 
 /// Varre as pastas de todas as bibliotecas e devolve quantos arquivos de vídeo foram vistos.
 pub async fn run_scan(pool: &DbPool, libraries: &[Library]) -> usize {
+    run_scan_com_recursos(pool, libraries, &Recursos::new(false)).await
+}
+
+pub async fn run_scan_com_recursos(pool: &DbPool, libraries: &[Library], recursos: &Recursos) -> usize {
+    recursos.esperar_ocioso().await;
     info!("{}", t!(
         "Iniciando varredura das pastas de mídia...",
         "Starting the media folder scan...",
     ));
-    let (mut lotes, mut all_dirs_ok) = coletar_lotes(libraries).await;
+    let (mut lotes, mut all_dirs_ok) = coletar_lotes(libraries, recursos).await;
     let mut vistos = HashMap::new();
     for lote in &mut lotes {
         // Raízes mais profundas vêm primeiro e conservam a biblioteca mais específica.
@@ -574,6 +582,7 @@ pub async fn run_scan(pool: &DbPool, libraries: &[Library]) -> usize {
         });
     }
 
+    recursos.esperar_ocioso().await;
     let verificacao = match identidade::preparar(pool, vistos.keys().cloned().collect()).await {
         Ok(resultado) => resultado,
         Err(erro) => {
@@ -594,7 +603,7 @@ pub async fn run_scan(pool: &DbPool, libraries: &[Library]) -> usize {
             all_dirs_ok = false;
         }
     for lote in lotes {
-        indexar_lote(pool, lote).await;
+        indexar_lote(pool, lote, recursos).await;
     }
     if let Err(erro) = verificacao.salvar(pool).await {
         error!("{}", tf!(
@@ -624,7 +633,11 @@ pub async fn run_scan(pool: &DbPool, libraries: &[Library]) -> usize {
 
 /// Calcula em segundo plano os hashes de conteúdo que a varredura adiou (veja `identidade::verificar`).
 pub async fn completar_hashes(pool: &DbPool) {
-    identidade::completar_pendentes(pool).await;
+    completar_hashes_com_recursos(pool, &Recursos::new(false)).await;
+}
+
+pub async fn completar_hashes_com_recursos(pool: &DbPool, recursos: &Recursos) {
+    identidade::completar_pendentes(pool, recursos).await;
 }
 
 async fn remove_missing(

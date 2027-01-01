@@ -2,10 +2,10 @@
 //! mostram ao arrastar a barra de progresso. O formato é o do Jellyfin: `Trickplay` nos detalhes do item e as folhas em
 //! `GET /Videos/{id}/Trickplay/{largura}/{n}.jpg`.
 //!
-//! As folhas são geradas pelo ffmpeg **em segundo plano**, uma por vez, e só enquanto nenhuma sessão de transcodificação está
-//! ativa. Enquanto um título não tem folhas, ele não anuncia `Trickplay` e o app simplesmente não mostra a prévia.
+//! As folhas são geradas pelo ffmpeg **em segundo plano**, uma por vez, quando o servidor está ocioso.
+//! A geração cede a vez à reprodução. Enquanto um título não tem folhas, ele não anuncia `Trickplay` e o app simplesmente não mostra a prévia.
 
-use crate::{db::DbPool, transcode};
+use crate::{db::DbPool, recursos::Recursos, transcode};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -109,7 +109,17 @@ fn descrever(altura: u32, miniaturas: u32, maior_folha_bytes: u64) -> Info {
     }
 }
 
-/// Gera as folhas de um título numa pasta temporária e a põe no lugar de uma vez (nunca fica um conjunto pela metade).
+enum FalhaGeracao {
+    Erro(String),
+    Ocupado,
+    SemEspaco,
+}
+
+impl From<String> for FalhaGeracao {
+    fn from(erro: String) -> Self { Self::Erro(erro) }
+}
+
+/// Gera as folhas de um título numa pasta temporária e a põe no lugar de uma vez.
 pub async fn gerar(
     cache: &Path,
     id: &str,
@@ -118,6 +128,34 @@ pub async fn gerar(
     video_largura: Option<i32>,
     video_altura: Option<i32>,
 ) -> Result<Info, String> {
+    gerar_limitada(cache, id, entrada, duracao_ticks, (video_largura, video_altura),
+        &Recursos::new(false), u64::MAX)
+        .await.map(|(info, _)| info).map_err(|e| match e {
+            FalhaGeracao::Erro(e) => e,
+            FalhaGeracao::Ocupado => t!("Geração adiada", "Generation postponed").into(),
+            FalhaGeracao::SemEspaco => t!("Cota de trickplay atingida", "Trickplay quota reached").into(),
+        })
+}
+
+/// Orçamento cooperativo: verifica também enquanto as folhas temporárias são geradas.
+async fn esperar_exceder(pasta: &Path, restante: u64) -> std::io::Result<()> {
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if crate::cache::medir_pasta(pasta).await? > restante {
+            return Ok(());
+        }
+    }
+}
+
+async fn gerar_limitada(
+    cache: &Path,
+    id: &str,
+    entrada: &Path,
+    duracao_ticks: i64,
+    dimensoes: (Option<i32>, Option<i32>),
+    recursos: &Recursos,
+    restante: u64,
+) -> Result<(Info, u64), FalhaGeracao> {
     let temporaria = cache.join("trickplay").join(format!(".gerando-{id}"));
     let _ = tokio::fs::remove_dir_all(&temporaria).await;
     tokio::fs::create_dir_all(&temporaria).await.map_err(|e| tf!(
@@ -132,7 +170,22 @@ pub async fn gerar(
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .output();
-    let resultado = match tokio::time::timeout(LIMITE_DO_FFMPEG, ffmpeg).await {
+    let tentativa = tokio::select! {
+        r = tokio::time::timeout(LIMITE_DO_FFMPEG, ffmpeg) => Ok(r),
+        () = recursos.esperar_ocupado() => Err(FalhaGeracao::Ocupado),
+        r = esperar_exceder(&temporaria, restante) => Err(match r {
+            Ok(()) => FalhaGeracao::SemEspaco,
+            Err(e) => FalhaGeracao::Erro(e.to_string()),
+        }),
+    };
+    let saida = match tentativa {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = tokio::fs::remove_dir_all(&temporaria).await;
+            return Err(e);
+        }
+    };
+    let resultado: Result<(), String> = match saida {
         Ok(Ok(saida)) if saida.status.success() => Ok(()),
         Ok(Ok(saida)) => {
             let stderr = String::from_utf8_lossy(&saida.stderr);
@@ -147,16 +200,22 @@ pub async fn gerar(
     };
     if let Err(e) = resultado {
         let _ = tokio::fs::remove_dir_all(&temporaria).await;
-        return Err(e);
+        return Err(e.into());
     }
 
-    let (mut folhas, mut maior) = (0_u32, 0_u64);
+    let (mut folhas, mut maior, mut total) = (0_u32, 0_u64, 0_u64);
     let mut dir = tokio::fs::read_dir(&temporaria).await.map_err(|e| e.to_string())?;
-    while let Ok(Some(entrada_dir)) = dir.next_entry().await {
+    while let Some(entrada_dir) = dir.next_entry().await.map_err(|e| e.to_string())? {
         if entrada_dir.file_name().to_string_lossy().ends_with(".jpg") {
             folhas += 1;
-            maior = maior.max(entrada_dir.metadata().await.map_or(0, |m| m.len()));
+            let tamanho = entrada_dir.metadata().await.map_err(|e| e.to_string())?.len();
+            maior = maior.max(tamanho);
+            total = total.saturating_add(tamanho);
         }
+    }
+    if total > restante {
+        let _ = tokio::fs::remove_dir_all(&temporaria).await;
+        return Err(FalhaGeracao::SemEspaco);
     }
     let miniaturas = contar_miniaturas(duracao_ticks);
     if folhas == 0 || folhas < miniaturas.div_ceil(GRADE * GRADE) {
@@ -165,7 +224,7 @@ pub async fn gerar(
         return Err(tf!(
             "o ffmpeg gerou {folhas} folha(s), esperava {esperadas}",
             "ffmpeg produced {folhas} sheet(s), expected {esperadas}"
-        ));
+        ).into());
     }
 
     let destino = pasta(cache, id, LARGURA);
@@ -177,7 +236,7 @@ pub async fn gerar(
         "não moveu as folhas: {e}",
         "could not move the sheets: {e}",
     ))?;
-    Ok(descrever(altura_para(video_largura, video_altura), miniaturas, maior))
+    Ok((descrever(altura_para(dimensoes.0, dimensoes.1), miniaturas, maior), total))
 }
 
 type Pendente = (String, String, i64, Option<i32>, Option<i32>);
@@ -209,11 +268,24 @@ async fn limpar_orfas(pool: &DbPool, cache: &Path) {
 /// Quem chama garante que só uma execução roda por vez. `{}` no banco marca o título como sem miniaturas (falhou ou não
 /// tem vídeo): ele só é tentado de novo se o arquivo mudar.
 pub async fn gerar_pendentes(pool: &DbPool, cache: &Path) {
+    gerar_pendentes_com_recursos(pool, cache, &Recursos::default()).await;
+}
+
+pub async fn gerar_pendentes_com_recursos(pool: &DbPool, cache: &Path, recursos: &Recursos) {
     if !transcode::can_transcode() {
         return;
     }
+    let limite = crate::cache::limite_trickplay();
+    if limite == 0 {
+        return;
+    }
+    recursos.esperar_ocioso().await;
     limpar_orfas(pool, cache).await;
+    let Ok(mut usados) = crate::cache::medir_trickplay(cache).await else { return };
     loop {
+        if usados >= limite {
+            return;
+        }
         let proximo: Option<Pendente> = sqlx::query_as(
             "SELECT id, path, duration_ticks, width, height FROM items
              WHERE trickplay_json IS NULL AND probed = 1 AND video_codec IS NOT NULL
@@ -227,17 +299,27 @@ pub async fn gerar_pendentes(pool: &DbPool, cache: &Path) {
         let Some((id, caminho, duracao, largura, altura)) = proximo else {
             return;
         };
-        // Cede o processador a quem está assistindo.
-        while transcode::sessoes_hls_ativas().await > 0 {
-            tokio::time::sleep(Duration::from_secs(30)).await;
-        }
+        let Some(_vaga) = recursos.vaga_fundo().await else { return };
         info!("{}", tf!(
             "Miniaturas de avanço: gerando para {caminho}",
             "Seek thumbnails: generating for {caminho}",
         ));
-        let (json, resultado) = match gerar(cache, &id, Path::new(&caminho), duracao, largura, altura).await {
-            Ok(i) => (HashMap::from([(LARGURA.to_string(), i)]), None),
-            Err(e) => (HashMap::new(), Some(e)),
+        let (json, resultado) = match gerar_limitada(
+            cache, &id, Path::new(&caminho), duracao, (largura, altura), recursos, limite - usados,
+        ).await {
+            Ok((i, bytes)) => {
+                usados = usados.saturating_add(bytes);
+                (HashMap::from([(LARGURA.to_string(), i)]), None)
+            }
+            Err(FalhaGeracao::Ocupado) => {
+                info!("{}", t!("Trickplay adiado durante reprodução.", "Trickplay postponed during playback."));
+                continue;
+            }
+            Err(FalhaGeracao::SemEspaco) => {
+                info!("{}", t!("Cota de trickplay atingida.", "Trickplay quota reached."));
+                return;
+            }
+            Err(FalhaGeracao::Erro(e)) => (HashMap::new(), Some(e)),
         };
         if let Some(e) = resultado {
             warn!("{}", tf!(
@@ -264,6 +346,16 @@ pub fn anuncio(id: &str, json: Option<&str>) -> Option<HashMap<String, HashMap<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn detecta_folhas_temporarias_acima_do_orcamento() {
+        let pasta = std::env::temp_dir().join(format!("rustyfin-trickplay-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&pasta).await.unwrap();
+        tokio::fs::write(pasta.join("0.jpg"), b"1234567890").await.unwrap();
+        tokio::time::timeout(Duration::from_secs(3), esperar_exceder(&pasta, 5))
+            .await.unwrap().unwrap();
+        tokio::fs::remove_dir_all(pasta).await.unwrap();
+    }
 
     #[test]
     fn altura_segue_a_proporcao_e_e_par() {

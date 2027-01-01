@@ -28,6 +28,7 @@ fn test_config(dir: &std::path::Path) -> AppConfig {
         web_dir: None,
         cache_dir: dir.join("cache"),
         user_data_dir: dir.join("userdata"),
+        recursos: rustyfin::recursos::Recursos::default(),
         scan_interval_secs: 0,
         watch_enabled: false,
         discovery_enabled: false,
@@ -1684,7 +1685,9 @@ async fn painel_recusa_outra_origem_e_host_falso() {
 
 #[tokio::test]
 async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
-    let s = server("monitor-reproducao").await;
+    let recursos = rustyfin::recursos::Recursos::default();
+    let s = server_com("monitor-reproducao", |c| c.recursos = recursos.clone()).await;
+    assert!(!recursos.ocupado_local());
     let config = test_config(&s.dir);
     let pool = db::init_db(&config.database_url).await.unwrap();
     let token = login(&s.app, "Admin").await;
@@ -1705,6 +1708,7 @@ async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
     ).await;
     assert_eq!(status, StatusCode::OK);
     let sessao = plano["PlaySessionId"].as_str().unwrap();
+    assert!(!recursos.ocupado_local(), "negociação não é reprodução");
     let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
     assert!(lista.as_array().unwrap().iter().all(|s| s["playback"].is_null()));
 
@@ -1714,6 +1718,7 @@ async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
     });
     assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing", Some(&token),
         Some(relato.clone())).await.0, StatusCode::NO_CONTENT);
+    assert!(recursos.ocupado_local());
     let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
     let a = lista.as_array().unwrap().iter().find(|s| !s["playback"].is_null()).unwrap();
     assert_eq!(a["playback"]["titulo"], "Filme");
@@ -1738,12 +1743,17 @@ async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
     });
     assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing/Progress", Some(&token),
         Some(pausa)).await.0, StatusCode::NO_CONTENT);
+    assert!(!recursos.ocupado_local(), "pausa após consumo do corpo libera prioridade");
     let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
     let a = lista.as_array().unwrap().iter().find(|s| !s["playback"].is_null()).unwrap();
     assert_eq!(a["playback"]["modo"], "direct_play");
     assert_eq!(a["playback"]["positionTicks"], 200_000_000);
     assert_eq!(a["playback"]["isPaused"], true);
 
+    // Retomar volta a dar prioridade; parar outro dispositivo não interfere.
+    assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing/Progress", Some(&token),
+        Some(relato.clone())).await.0, StatusCode::NO_CONTENT);
+    assert!(recursos.ocupado_local());
     // Um Stopped de outro token não apaga a reprodução exibida.
     assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing/Stopped", Some(&outro),
         Some(relato.clone())).await.0, StatusCode::NO_CONTENT);
@@ -1751,6 +1761,7 @@ async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
     assert!(lista.as_array().unwrap().iter().any(|s| !s["playback"].is_null()));
     assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing/Stopped", Some(&token),
         Some(relato)).await.0, StatusCode::NO_CONTENT);
+    assert!(!recursos.ocupado_local());
     let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
     assert!(lista.as_array().unwrap().iter().all(|s| s["playback"].is_null()));
 }

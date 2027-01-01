@@ -143,3 +143,9 @@ playback.
 - **No runtime dependency besides `ffmpeg`:** the TMDB and AniList HTTP client is `reqwest` with `rustls` and bundled
   root certificates, so nothing else is needed on the system (including Android).
 - **Errors at the edges:** `?` and `Result` inside; `StatusCode` in the handlers. No `unwrap()` in routes.
+
+## Resource priority (0.54.0+)
+
+Activity is detected through authenticated HTTP video bodies, HLS sessions and recent playback reports/observations (up to two minutes without updates). Reported pauses and stops release priority if no other streams remain active. This is cooperative: scanning and metadata stop admitting new work at their boundaries, hashing yields between chunks and trickplay cancels current generation. Already-started FFprobe and thumbnails can finish within their timeouts. On-demand artwork requests remain available. This does not reserve CPU or guarantee playback latency.
+
+Automatic cleanup runs independently of scans, measuring only selected regenerable files in `thumbs`, `resized` and `subs`. It deletes the oldest by modification time, not access time, avoiding files less than 60 seconds old. The soft quota may temporarily be exceeded during heavy use or playback. The separate trickplay budget limits new generation (including temporary sheets, checked every second), without deleting existing advertised sets. It is not a global disk quota: user data, referenced TMDB artwork, HLS and prepared versions are excluded.
