@@ -3,6 +3,17 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.55.0] - 2027-01-01
+
+### Adicionado
+- Diagnóstico local no painel web e resumo na aba Início do Android: RSS, CPU do processo, disco livre na partição do cache, cache recriável, relatos de reprodução e sessões HLS. Métricas indisponíveis aparecem como desconhecidas; CPU/RSS via procfs em Linux/Android e disco via df em Unix.
+- Histórico em memória de até 128 grupos de avisos/erros e respostas HTTP 5xx, por categoria e horário, sem mensagens brutas, caminhos, identificadores ou credenciais. Reiniciar limpa o histórico.
+- Métricas sob demanda, com intervalo de 5 s para o processo e 30 s para o disco/cache; não percorre o cache durante reprodução. Sem agente de monitoramento, dependências Rust novas ou telemetria externa.
+- Ferramenta offline `tools/backup.py` (Python 3), com snapshot consistente do SQLite, verificação de integridade SHA-256 e restauração em diretório novo. Inclui testes na CI.
+
+### Atualizado
+- APK Android: versionName 0.55.0 e versionCode 26, preservando a assinatura de atualização.
+
 ## [0.54.0] - 2027-01-01
 
 ### Adicionado

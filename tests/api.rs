@@ -988,6 +988,8 @@ async fn proxy_nao_configurado_nao_abre_o_painel_para_a_internet() {
     // Sem senha definida: o painel abre na própria máquina, não em outro aparelho da rede.
     assert_eq!(get_de(&s.app, "/admin/api/status", "127.0.0.1:5000", &[]).await, StatusCode::OK);
     assert_eq!(get_de(&s.app, "/admin/api/status", "192.168.1.9:5000", &[]).await, StatusCode::FORBIDDEN);
+    assert_eq!(get_de(&s.app, "/admin/api/diagnostico", "127.0.0.1:5000", &[]).await, StatusCode::OK);
+    assert_eq!(get_de(&s.app, "/admin/api/diagnostico", "192.168.1.9:5000", &[]).await, StatusCode::FORBIDDEN);
     // O nginx no mesmo PC encaminha um visitante da internet, e ninguém configurou RUSTYFIN_TRUSTED_PROXIES.
     let de_fora = [("x-forwarded-for", "203.0.113.7")];
     assert_eq!(get_de(&s.app, "/admin/api/status", "127.0.0.1:5000", &de_fora).await, StatusCode::FORBIDDEN);
@@ -1719,6 +1721,13 @@ async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
     assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing", Some(&token),
         Some(relato.clone())).await.0, StatusCode::NO_CONTENT);
     assert!(recursos.ocupado_local());
+    let (st, diag) = call(&s.app, Method::GET, "/admin/api/diagnostico", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(diag["sessions"]["playing"], 1);
+    assert_eq!(diag["sessions"]["paused"], 0);
+    assert_eq!(diag["playbackPriority"], true);
+    assert!(diag["resources"].is_object());
+    assert!(!diag.to_string().contains(&token));
     let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
     let a = lista.as_array().unwrap().iter().find(|s| !s["playback"].is_null()).unwrap();
     assert_eq!(a["playback"]["titulo"], "Filme");
@@ -1744,6 +1753,9 @@ async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
     assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing/Progress", Some(&token),
         Some(pausa)).await.0, StatusCode::NO_CONTENT);
     assert!(!recursos.ocupado_local(), "pausa após consumo do corpo libera prioridade");
+    let (_, diag) = call(&s.app, Method::GET, "/admin/api/diagnostico", None, None).await;
+    assert_eq!(diag["sessions"]["playing"], 0);
+    assert_eq!(diag["sessions"]["paused"], 1);
     let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
     let a = lista.as_array().unwrap().iter().find(|s| !s["playback"].is_null()).unwrap();
     assert_eq!(a["playback"]["modo"], "direct_play");
@@ -1762,6 +1774,9 @@ async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
     assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing/Stopped", Some(&token),
         Some(relato)).await.0, StatusCode::NO_CONTENT);
     assert!(!recursos.ocupado_local());
+    let (_, diag) = call(&s.app, Method::GET, "/admin/api/diagnostico", None, None).await;
+    assert_eq!(diag["sessions"]["playing"], 0);
+    assert_eq!(diag["sessions"]["paused"], 0);
     let (_, lista) = call(&s.app, Method::GET, "/admin/api/sessions", None, None).await;
     assert!(lista.as_array().unwrap().iter().all(|s| s["playback"].is_null()));
 }

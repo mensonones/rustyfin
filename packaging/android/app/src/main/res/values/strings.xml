@@ -305,4 +305,7 @@
     <string name="playback_reason_subtitle">Image subtitles require burning in.</string>
     <string name="playback_reason_subtitle_unavailable">Image subtitles require unavailable conversion.</string>
     <string name="playback_reason_unknown">Other playback decision reason.</string>
+    <string name="diagnostics_resource_format">Rust process: RAM %1$s · CPU %2$s\nCache volume free: %3$s · Regenerable cache: %4$s</string>
+    <string name="diagnostics_session_format">Reported playback: %1$d · HLS: %2$d · Events: %3$d</string>
+    <string name="diagnostics_unavailable">Resource diagnostics unavailable</string>
 </resources>

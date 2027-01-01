@@ -36,6 +36,7 @@ internal class AbaInicio(
     private lateinit var statEpisodes: TextView
     private lateinit var statUsers: TextView
     private lateinit var deviceStatusText: TextView
+    private lateinit var diagnosticoText: TextView
     private lateinit var thermalBanner: TextView
 
     private var ultimaUrlQr: String? = null
@@ -160,6 +161,11 @@ internal class AbaInicio(
             textSize = 12f
         }
         cartao.addView(deviceStatusText)
+        diagnosticoText = rotuloPequeno("").apply {
+            setPadding(0, dp(10), 0, 0)
+            textSize = 12f
+        }
+        cartao.addView(diagnosticoText)
 
         thermalBanner = TextView(this).apply {
             text = getString(R.string.thermal_warning)
@@ -204,7 +210,8 @@ internal class AbaInicio(
     fun atualizarEstado(
         estado: RustyfinService.Estado,
         temPermissaoArquivos: Boolean,
-        status: StatusServidor?
+        status: StatusServidor?,
+        diagnostico: DiagnosticoServidor?
     ) = with(tela) {
         val ip = if (estado == RustyfinService.Estado.PARADO) {
             RustyfinService.detectLanIp()
@@ -286,6 +293,15 @@ internal class AbaInicio(
         deviceStatusText.text =
             getString(R.string.device_status_format, bateria, temp, encoder) +
                 "\n" + getString(R.string.mode_applied, modoNome) + " • " + locksInfo
+        fun bytes(n: Long?): String = n?.let {
+            android.text.format.Formatter.formatFileSize(this, it)
+        } ?: "—"
+        diagnosticoText.visibility = if (ativo) View.VISIBLE else View.GONE
+        diagnosticoText.text = diagnostico?.let { d ->
+            val cpu = d.cpu?.let { String.format(java.util.Locale.getDefault(), "%.1f%%", it) } ?: "—"
+            getString(R.string.diagnostics_resource_format, bytes(d.ram), cpu, bytes(d.discoLivre), bytes(d.cache)) +
+                "\n" + getString(R.string.diagnostics_session_format, d.reproduzindo, d.sessoesHls, d.falhas)
+        } ?: getString(R.string.diagnostics_unavailable)
         thermalBanner.text = getString(
             if (RustyfinService.pausaTermicaAtiva) R.string.thermal_paused else R.string.thermal_warning
         )

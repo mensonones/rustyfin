@@ -22,6 +22,7 @@ pub mod library;
 pub mod metadata;
 pub mod models;
 pub mod opensubtitles;
+pub mod observabilidade;
 pub mod parser;
 pub mod preferencias;
 pub mod proxy;

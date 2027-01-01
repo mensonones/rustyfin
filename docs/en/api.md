@@ -119,6 +119,7 @@ given in the description.
 |---|---|
 | `GET /admin` | Panel page; `/admin/favicon[-dark].png` and `/admin/logo[-dark].png` are the icons (light and dark) |
 | `GET /admin/api/status` | Installed Rustyfin version (`version`), counts, `ffmpeg`, TMDB, discovery, last scan and `scan.signaturesPending` (files whose hash is still being computed in the background) |
+| `GET /admin/api/diagnostico` | Local resources, uptime, sessions and recent events, without log contents |
 | `GET /admin/api/acervo?busca=&biblioteca=&problema=&pagina=&porPagina=` | Collection (`acervo`): movies and episodes, 50 per page by default (`porPagina`, per page, from 10 to 200), with `selos` (badges) per title (metadata, cover, subtitle, fingerprint, analyzed) and a `resumo` (summary) with counts for the whole collection. `busca` (search) looks in the title, the show and the path; `biblioteca` (library) is the ID; `problema` (problem) is `metadados`, `capa`, `legenda`, `assinatura` or `analise` (metadata, cover, subtitle, fingerprint, analysis). Search, filtering and paging run on the server, never on data already downloaded. Invalid values answer 400 and a nonexistent library, 404 |
 | `GET /admin/api/acervo/{id}/capa` | The title's cover (`capa`) for the panel's thumbnails, without a token: local image, TMDB or a video frame. Accepts `maxWidth`, `maxHeight` and `quality` |
 | `GET /admin/api/preparos` | Lists suggested MP4 conversions (`preparos`, preparations) and their state |
@@ -158,3 +159,9 @@ as `PlaybackInfo` and does not start FFmpeg. The plan is a prediction based on t
 Adjustments are in milliseconds. Send `{"modo":"atraso","ms":1500}` for a fixed delay. For a progressive drift, use
 `modo: "doisPontos"` (two points) and the fields `originalAMs`, `corrigidoAMs`, `originalBMs` and `corrigidoBMs`
 (original and corrected times of points A and B). If the source changed since it was read, the write returns HTTP 409.
+
+## Local observability (0.55.0+)
+
+`GET /admin/api/diagnostico` follows panel access rules and returns `Cache-Control: no-store`. Fields: `uptimeSeconds`, `resources` (`rssBytes`, `cpuPercent`, `diskFreeBytes`, `regenerableCacheBytes`, `trickplayBytes`), `sessions` (`playing`, `paused`, `hls`), `playbackPriority`, `failureCount`, `failures` and `historyLimit`. CPU measures the server process (100% = one core), not FFmpeg; the first sample and unsupported metrics are `null`. Cache may show the last idle reading; disk refers to the cache volume. Sessions are recent reports and server-maintained HLS sessions, not an exact viewer count.
+
+`failures` includes up to 128 groups, newest first, each with `timestamp` (Unix seconds), `categoria` (category), `nivel` (level), `status` (HTTP or `null`) and `vezes` (occurrences). Identical consecutive events within 60 s are grouped. `failureCount` counts events, not unique incidents. Only predefined categories of WARN/ERROR enabled by the log filter and HTTP 5xx are captured; no messages, URLs, tokens or IDs. Volatile history, no external telemetry.

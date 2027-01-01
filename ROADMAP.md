@@ -202,6 +202,13 @@ quem só quer assistir. Cada item é uma versão própria, com testes, documenta
 - [ ] SyncPlay (assistir junto).
 - [ ] Biblioteca de música.
 
+## Recursos limitados e observabilidade
+
+- [x] **0.53.0:** scanner limitado, timeout de FFprobe e dados permanentes isolados do cache.
+- [x] **0.54.0:** prioridade cooperativa para reprodução e cotas do cache recriável/trickplay.
+- [x] **0.55.0:** diagnóstico local, histórico em memória com categorias sem dados sensíveis, backup/verificação/restauração offline (falta validação das métricas em aparelhos reais).
+- [ ] **0.56.0:** avaliar ARM64 musl, perfil de baixo consumo e execução em OpenWrt; validar em hardware.
+
 ## 🧪 Como Testar com o Moonfin
 1. Execute o servidor Rustyfin em `http://127.0.0.1:8096`.
 2. Abra o Moonfin no iOS / macOS ou navegador.

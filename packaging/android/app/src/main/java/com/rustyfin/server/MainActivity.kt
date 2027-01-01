@@ -72,6 +72,7 @@ class MainActivity : TelaServidor() {
     private val administrando = AtomicBoolean(false)
 
     @Volatile private var ultimoStatus: StatusServidor? = null
+    @Volatile private var ultimoDiagnostico: DiagnosticoServidor? = null
     @Volatile private var ultimasBibliotecas: List<Biblioteca>? = null
     @Volatile private var ultimasSessoes: List<SessaoCliente>? = null
     @Volatile private var ultimaConfig: ConfigServidor? = null
@@ -670,6 +671,9 @@ class MainActivity : TelaServidor() {
                 if (status != null) ultimoStatus = status
 
                 when (aba) {
+                    R.id.nav_home -> {
+                        ultimoDiagnostico = runCatching { PainelLocal.diagnostico() }.getOrNull()
+                    }
                     R.id.nav_libraries -> {
                         val libs = PainelLocal.bibliotecas().ifEmpty { bibliotecasPadrao() }
                         if (libs != ultimasBibliotecas) {
@@ -699,6 +703,7 @@ class MainActivity : TelaServidor() {
 
     private fun limparCache() {
         ultimoStatus = null
+        ultimoDiagnostico = null
         ultimasBibliotecas = null
         ultimasSessoes = null
         ultimaConfig = null
@@ -765,7 +770,7 @@ class MainActivity : TelaServidor() {
         val ativo = estado == RustyfinService.Estado.ATIVO
         val status = ultimoStatus
 
-        abaInicio.atualizarEstado(estado, temAcessoAosArquivos(), status)
+        abaInicio.atualizarEstado(estado, temAcessoAosArquivos(), status, ultimoDiagnostico)
         abaBibliotecas.atualizarControles(ativo, status?.scanAtivo == true)
         abaSessoes.atualizarResumo(status)
         abaConfiguracoes.atualizar(ativo, ultimaConfig, ultimosUsuarios, status)

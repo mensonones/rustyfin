@@ -160,16 +160,18 @@ The database schema is updated automatically at startup. Check the version at
 
 ### Backup and restore
 
-Everything Rustyfin stores (users, libraries, progress, favorites, subtitle adjustments) lives in `./data`. Your videos
-are not touched. To back up with the server stopped:
+In the default Docker setup, the database, settings, progress, favorites, artwork and permanent user data live in `./data`. Keep video libraries outside this backup directory. With Python 3 and the 0.55.0 or later source checkout, run on the host **with the server stopped**:
 
 ```bash
 docker compose stop rustyfin
-cp -r data data-backup-$(date +%F)
+python3 tools/backup.py create ./data ./data-backup
+python3 tools/backup.py verify ./data-backup
 docker compose start rustyfin
 ```
 
-To restore, stop the server and copy the contents back into `./data`. As of 0.53.0, avatars and downloaded subtitles live in `data/cache.userdata` with the default Docker setup (or `userdata/` inside `RUSTYFIN_DATA_DIR`, if set). Back up this folder along with the database and subtitles next to the videos. **Before updating, back up the entire data directory, including the old cache.** After successfully starting and checking the migrated pictures and subtitles, the thumbnails, extracted subtitles and video sessions cache can be cleared with the server stopped. Migration leaves the old copies intact. With custom paths, keep `RUSTYFIN_USER_DATA_DIR` on a persistent volume.
+To recover, stop the server and run `python3 tools/backup.py restore ./data-backup ./data-restored`. The destination must be new; verify the copy, keep the original directory as a fallback, and only then replace the data directory or point the configuration to the restored data. Preserve any absolute paths stored in the database. The tool includes committed SQLite WAL transactions, checks database integrity and verifies SHA-256 file hashes; it does not encrypt or authenticate the manifest. Keep backups private.
+
+As of 0.53.0, avatars and downloaded subtitles live in `data/cache.userdata` by default in Docker (or `userdata/` inside `RUSTYFIN_DATA_DIR`). Preserve this folder and back up any external directories configured by `DATABASE_URL`, `RUSTYFIN_CACHE_DIR` or `RUSTYFIN_USER_DATA_DIR` separately, as well as subtitles alongside media. If the database has a different relative name, use `--database`. The tool does not follow symbolic links. There is no native Android import/export; use it only where data files are accessible and the server is stopped.
 
 ### Running without Docker
 
