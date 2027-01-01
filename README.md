@@ -9,7 +9,7 @@
 
 [![Tests](https://github.com/mensonones/rustyfin/actions/workflows/rust-tests.yml/badge.svg)](https://github.com/mensonones/rustyfin/actions/workflows/rust-tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Rust 1.85+](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org/)
+[![Rust 1.94+](https://img.shields.io/badge/rust-1.94%2B-orange.svg)](https://www.rust-lang.org/)
 [![Version](https://img.shields.io/github/v/tag/mensonones/rustyfin?label=version&color=success)](CHANGELOG.md)
 
 **English** · [Português](README.pt-BR.md)
@@ -150,7 +150,7 @@ See **[Native install](docs/en/native-install.md)**.
 
 ### Building
 
-Requires Rust 1.85 or newer and, to transcode and read codecs, `ffmpeg`/`ffprobe` on the `PATH`.
+Requires Rust 1.94 or newer and, to transcode and read codecs, `ffmpeg`/`ffprobe` on the `PATH`.
 
 ```bash
 cargo run --release

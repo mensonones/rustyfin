@@ -1,4 +1,4 @@
-name: Resolver lock de segurança (temporário)
+name: Ajustes de Clippy (temporário)
 
 on:
   push:
@@ -8,35 +8,31 @@ permissions:
   contents: read
 
 jobs:
-  resolver:
+  clippy:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Instala MSRV
+      - name: Confere origens e baixa dependências
         run: |
-          rustup toolchain install 1.94.0 --profile minimal
-          cargo +1.94.0 --version
-          rustc +1.94.0 --version
-      - name: Resolve atualizações específicas
-        run: |
-          cargo +1.94.0 update -p sqlx --precise 0.9.1
-          cargo +1.94.0 update -p libsqlite3-sys --precise 0.39.1
-          cargo +1.94.0 update -p serde_json --precise 1.0.158
-          cargo +1.94.0 update -p url --precise 2.5.9
           python3 tools/ci/verificar-lock.py Cargo.lock
-      - name: Registra lockfile público gerado pelo Cargo
+          cargo fetch --locked
+      - name: Corrige lints mecanicamente com MSRV nova
+        run: cargo clippy --fix --allow-dirty --allow-staged --locked --all-targets
+      - name: Grava alterações propostas para revisão
+        if: always()
         run: |
-          sha256sum Cargo.lock
-          gzip -n -c Cargo.lock | base64 -w 1000 | sed 's/^/LOCK64:/'
+          git diff --check
+          git diff --binary > "$RUNNER_TEMP/clippy.patch"
+          git diff --stat
+          sha256sum "$RUNNER_TEMP/clippy.patch"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
         with:
-          name: resolved-cargo-lock
-          path: Cargo.lock
+          name: clippy-patch
+          path: ${{ runner.temp }}/clippy.patch
           if-no-files-found: error
-      - name: Cargo check com Rust 1.94.0
-        run: cargo +1.94.0 check --locked --all-targets
-      - name: Testes com Rust 1.94.0
-        run: cargo +1.94.0 test --locked
+      - name: Valida Clippy sem avisos
+        run: cargo clippy --frozen --all-targets -- -D warnings

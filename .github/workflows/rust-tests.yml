@@ -24,3 +24,19 @@ jobs:
         run: cargo clippy --frozen --all-targets -- -D warnings
       - name: Run Rust tests
         run: cargo test --frozen
+
+  msrv:
+    name: Rust 1.94 (mínimo suportado)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Confere origem do Cargo.lock
+        run: python3 tools/ci/verificar-lock.py Cargo.lock
+      - name: Instala toolchain mínima
+        run: rustup toolchain install 1.94.0 --profile minimal
+      - name: Baixa dependências com lockfile
+        run: cargo +1.94.0 fetch --locked
+      - name: Valida o Rust mínimo
+        run: cargo +1.94.0 check --frozen --all-targets

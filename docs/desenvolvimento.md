@@ -7,7 +7,7 @@ Este guia é para quem vai alterar o código. Para o padrão de commits e de ver
 
 ## Requisitos
 
-- **Rust 1.85 ou mais novo** (edição 2024), com `rustup`.
+- **Rust 1.94 ou mais novo** (edição 2024), com `rustup`.
 - `ffmpeg` e `ffprobe` no `PATH`, para exercitar transcode, legendas e miniaturas.
 - `curl`, para o TMDB.
 - Docker, para rodar o servidor como ele é distribuído (a imagem inclui o `ffmpeg`).
