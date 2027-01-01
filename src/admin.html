@@ -190,6 +190,8 @@
   /* Sessões e usuários */
   .person-id .meta .badge { margin: 0; }
   .person.compact { grid-template-columns: minmax(0, 1fr) auto; }
+  .person.playback-card { grid-template-columns: minmax(0, 1fr); }
+  #playbackNow { margin-bottom: 24px; }
   #usersWarn .warnbox { display: flex; gap: 12px; align-items: flex-start; padding: 16px 20px; margin-bottom: 16px; border-radius: var(--radius); background: var(--warn-wash); color: var(--warn); font-size: var(--text-sm); }
 
   /* Diagnóstico */
@@ -531,6 +533,12 @@
 
   <section id="tab-sessions" role="tabpanel" aria-label="Sessões" hidden>
     <div class="row between page-heading">
+      <h2>Em reprodução</h2>
+    </div>
+    <p class="hint">Atividade informada pelos clientes nos últimos dois minutos.</p>
+    <div id="playbackNow" class="records grade"></div>
+    <p id="playbackError" class="hint" role="status" hidden></p>
+    <div class="row between page-heading">
       <div>
         <h2>Sessões e dispositivos</h2>
         <p class="hint">Cada app ou TV conectado tem uma sessão. Encerrar uma sessão faz o aparelho voltar à tela de login.</p>
@@ -863,6 +871,23 @@ const I18N = {
   'Entrar como': 'Sign in as',
   'Autorizar': 'Authorize',
   'Sessões e dispositivos': 'Sessions and devices',
+  'Em reprodução': 'Now playing',
+  'Atividade informada pelos clientes nos últimos dois minutos.': 'Activity reported by clients in the last two minutes.',
+  'Nenhuma reprodução recente': 'No recent playback',
+  'O modo aparece quando o servidor ou o cliente informa a reprodução.': 'Playback mode appears when reported by the server or client.',
+  'Modo desconhecido': 'Unknown mode',
+  'Observado pelo servidor': 'Observed by server',
+  'Informado pelo cliente': 'Reported by client',
+  'Pausado': 'Paused',
+  'Reproduzindo': 'Playing',
+  'Estado não informado': 'State not reported',
+  'Vídeo de origem: {0}': 'Source video: {0}',
+  'Áudio de origem: {0}': 'Source audio: {0}',
+  'Bitrate do arquivo: {0} Mbps': 'File bitrate: {0} Mbps',
+  'Plano negociado: {0}': 'Negotiated plan: {0}',
+  'Posição: {0}': 'Position: {0}',
+  'Não foi possível atualizar a reprodução.': 'Could not refresh playback.',
+  'Versão preparada': 'Prepared version',
   'Cada app ou TV conectado tem uma sessão. Encerrar uma sessão faz o aparelho voltar à tela de login.': 'Each connected app or TV has a session. Ending a session sends the device back to the sign-in screen.',
   'Encerrar todas': 'End all',
   'Servidor': 'Server',
@@ -1544,8 +1569,83 @@ function ago(ts) {
   if (s < 129600) return t('{0} h atrás', Math.round(s / 3600));
   return t('{0} dias atrás', Math.round(s / 86400));
 }
+let ultimaReproducao;
+function tempoReproducao(ticks) {
+  const segundos = Math.floor(Math.max(0, ticks) / 10000000);
+  return [Math.floor(segundos / 3600), Math.floor(segundos / 60) % 60, segundos % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
+}
+function renderPlayback(list) {
+  const ativas = list.filter(s => s.playback).map(s => ({
+    device: s.device, client: s.client, userName: s.userName, playback: s.playback,
+  }));
+  const root = $('playbackNow');
+  $('playbackError').hidden = true;
+  const snapshot = JSON.stringify(ativas);
+  if (snapshot === ultimaReproducao) return;
+  ultimaReproducao = snapshot;
+  root.replaceChildren();
+  if (!ativas.length) {
+    root.append(vazio('monitor', t('Nenhuma reprodução recente'),
+      t('O modo aparece quando o servidor ou o cliente informa a reprodução.')));
+    return;
+  }
+  const modos = { direct_play: 'Direct Play', remux: 'Remux',
+    transcode: t('Transcodificação'), preparado: t('Versão preparada') };
+  for (const s of ativas) {
+    const p = s.playback;
+    const dispositivo = [s.device, s.client, s.userName].filter(Boolean).join(' / ');
+    const estado = p.isPaused === true ? t('Pausado')
+      : p.isPaused === false ? t('Reproduzindo') : t('Estado não informado');
+    const origem = p.origemModo === 'servidor' ? t('Observado pelo servidor')
+      : p.origemModo === 'cliente' ? t('Informado pelo cliente') : '';
+    const detalhes = [p.videoCodec && t('Vídeo de origem: {0}', p.videoCodec),
+      p.audioCodec && t('Áudio de origem: {0}', p.audioCodec),
+      p.sourceBitrate > 0 && t('Bitrate do arquivo: {0} Mbps',
+        (p.sourceBitrate / 1000000).toLocaleString(LOCALE, {maximumFractionDigits: 2}))]
+      .filter(Boolean).join(' · ');
+    const pos = p.positionTicks;
+    const dur = p.durationTicks;
+    const tempo = pos == null ? '' : tempoReproducao(pos) +
+      (dur > 0 ? ' / ' + tempoReproducao(dur) : '');
+    const plano = p.plano;
+    root.append(el('article', { className: 'person compact playback-card' },
+      el('div', { className: 'person-id' },
+        el('h3', { textContent: p.titulo }),
+        el('p', { className: 'hint', textContent: dispositivo }),
+        el('div', { className: 'row', style: 'flex-wrap:wrap;margin-top:10px' },
+          el('span', { className: 'badge ' + (p.modo === 'direct_play' ? 'ok' : p.modo ? 'warn' : ''),
+            textContent: modos[p.modo] || t('Modo desconhecido') }),
+          p.protocolo ? el('span', { className: 'badge', textContent: p.protocolo }) : '',
+          el('span', { className: 'badge', textContent: estado })),
+        origem ? el('p', { className: 'hint', textContent: origem }) : '',
+        tempo ? el('p', { className: 'hint', textContent: t('Posição: {0}', tempo) }) : '',
+        pos != null && dur > 0 ? el('progress', { value: Math.min(pos, dur), max: dur,
+          ariaLabel: t('Posição: {0}', tempo), style: 'width:100%;margin:6px 0;accent-color:var(--ok)' }) : '',
+        detalhes ? el('p', { className: 'hint', textContent: detalhes }) : '',
+        plano ? el('div', { className: 'hint' },
+          el('p', { textContent: t('Plano negociado: {0}', modos[plano.modo] || t('Modo desconhecido')) }),
+          plano.motivos?.length ? el('ul', {}, plano.motivos.map(m =>
+            el('li', { textContent: motivosReproducao[m] || m }))) : '') : '')));
+  }
+}
+let consultandoReproducao = false;
+async function atualizarReproducao() {
+  if (consultandoReproducao || carregamentos.has('sessions') ||
+      document.hidden || abaAtual?.dataset.tab !== 'sessions') return;
+  consultandoReproducao = true;
+  try {
+    renderPlayback(await api('GET', '/admin/api/sessions'));
+  } catch (erro) {
+    $('playbackError').textContent = t('Não foi possível atualizar a reprodução.') + ' ' + mensagemErro(erro);
+    $('playbackError').hidden = false;
+  } finally {
+    consultandoReproducao = false;
+  }
+}
 async function loadSessions() {
   const list = await api('GET', '/admin/api/sessions');
+  renderPlayback(list);
   $('revokeAll').disabled = !list.length;
   const root = $('sessions');
   root.replaceChildren();
@@ -2416,6 +2516,8 @@ $('palIn').onkeydown = (evento) => {
 abrirAba();
 poll();
 setInterval(() => { if (!document.hidden) poll(); }, 15000);
+setInterval(atualizarReproducao, 5000);
+document.addEventListener('visibilitychange', atualizarReproducao);
 </script>
 </body>
 </html>

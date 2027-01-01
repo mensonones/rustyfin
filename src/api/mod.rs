@@ -15,6 +15,7 @@ pub mod items;
 mod legendas_admin;
 pub mod playback;
 mod reproducao_admin;
+mod monitor_reproducao;
 pub mod shows;
 pub mod stream;
 pub mod subtitles;
@@ -46,6 +47,7 @@ fn dados_log_requisicao(req: &axum::http::Request<Body>) -> (&str, &str) {
 
 pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::ScanTrigger) -> Router {
     let app_state_tuple = (config.clone(), pool.clone());
+    let monitor = monitor_reproducao::Monitor::default();
 
     let app = Router::new()
         .route("/assets/fontes/geist-latin.woff2", get(admin::fonte_geist))
@@ -184,6 +186,8 @@ pub fn build_router(config: Arc<AppConfig>, pool: DbPool, scan: crate::library::
         .route("/Videos/:id/:source/Subtitles/:index/:start/Stream.:ext", get(subtitles::get_subtitle_from).with_state(app_state_tuple.clone()))
         // Administração (painel /admin e /Library/VirtualFolders*): só rede local
         .merge(admin::router(config.clone(), pool.clone(), scan))
+        .layer(axum::Extension(monitor.clone()))
+        .layer(from_fn_with_state(monitor, monitor_reproducao::observar_http))
         .layer(axum::Extension(reproducao_admin::Perfis::default()))
         .layer(axum::Extension(preparos::Preparos::default()))
         .layer(axum::Extension(quick_connect::QuickConnect::default()))

@@ -92,7 +92,7 @@ impl Perfis {
     }
 }
 
-fn resultado(a: &Avaliacao) -> Value {
+pub(super) fn resultado(a: &Avaliacao) -> Value {
     let (modo, container, video_copiado, audio_copiado, protocolo) = match &a.plano {
         Plan::Direct => ("direct_play", None, true, true, None),
         Plan::Transcode(t) => (
