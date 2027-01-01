@@ -24,6 +24,9 @@ essas ferramentas durante a reprodução.
   `tools/ci/instalar-ferramentas-seguranca.sh`. A verificação precede a extração e execução.
   Ao atualizar, confira o asset e seu digest na release oficial e revise a mudança em PR.
 - A obtenção de crates (`cargo fetch --locked`) é separada da compilação (`cargo build --frozen`).
+  No Android, baixa as dependências de todos os alvos do lockfile, incluindo as usadas pelo host
+  no cross-build. A CI de PR compila e vincula o binário arm64 com o mesmo NDK e alinhamento
+  de 16 KB da release, sem assinatura nem segredos.
   Linux instala Rust 1.94.0 na imagem de digest fixo durante a preparação e continua com
   Docker `--network none` e fontes somente leitura. Windows, macOS e Rust no
   Android usam o modo offline do Cargo, não uma barreira de rede do sistema operacional.
