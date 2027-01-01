@@ -29,6 +29,13 @@ jobs:
       - name: Run Rust tests
         run: cargo test --frozen
 
+      - name: Instala FFmpeg e FFprobe do Ubuntu
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
       - name: Testa harness de benchmark nativo
         run: python3 -m unittest discover -s tools/bench -p test_native.py
       - name: Compila binário para benchmark
