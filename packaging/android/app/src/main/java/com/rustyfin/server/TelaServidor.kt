@@ -16,7 +16,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -27,7 +26,7 @@ abstract class TelaServidor : AppCompatActivity() {
     protected lateinit var statusDot: View
     protected lateinit var statusText: TextView
     protected lateinit var logText: TextView
-    protected lateinit var logScroll: ScrollView
+    internal lateinit var logScroll: RolagemLogs
 
     internal companion object {
         const val LINHAS_PARA_COPIAR = 100
@@ -151,9 +150,8 @@ abstract class TelaServidor : AppCompatActivity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             setTextIsSelectable(true)
         }
-        logScroll = ScrollView(this).apply {
+        logScroll = RolagemLogs(this).apply {
             background = superficie(Color.parseColor("#0C0F15"), dp(14).toFloat(), Color.parseColor(BORDA))
-            isNestedScrollingEnabled = true
             isVerticalScrollBarEnabled = true
             isSmoothScrollingEnabled = true
             addView(logText)

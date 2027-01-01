@@ -772,11 +772,12 @@ class MainActivity : TelaServidor() {
         abaAcervo.atualizarEstado(ativo, telaVisivel && abaAtual == R.id.nav_catalog)
 
         val log = RustyfinService.getLogs().ifEmpty { getString(R.string.waiting_startup) }
-        if (log != ultimoLog) {
+        // Não substitui o texto durante um arrasto ou enquanto o usuário seleciona linhas.
+        if (log != ultimoLog && !logScroll.gestoAtivo && !logText.hasSelection()) {
+            val noFim = logScroll.pertoDoFim(dp(48))
             ultimoLog = log
-            val noFim = logScroll.scrollY + logScroll.height >= logText.height - dp(48)
             logText.text = log
-            if (noFim) logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+            if (noFim) logScroll.solicitarFim()
         }
     }
 
