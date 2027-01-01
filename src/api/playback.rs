@@ -197,7 +197,7 @@ pub(super) async fn get_playback_info(
         run_time_ticks: fonte.duration_ticks,
         supports_transcoding: ffmpeg_ok,
         bitrate,
-        supports_direct_stream: true,
+        supports_direct_stream: !transcode::direct_play_only(),
         supports_direct_play: true,
         // O cliente monta a URL de Direct Play para garantir Range na TV Samsung.
         direct_stream_url: None,

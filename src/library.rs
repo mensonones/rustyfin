@@ -166,7 +166,8 @@ pub fn spawn_autoscan(pool: DbPool, config: Arc<AppConfig>, trigger: ScanTrigger
                 });
             }
             static MINIATURAS: Semaphore = Semaphore::const_new(1);
-            if config.trickplay && let Ok(guard) = MINIATURAS.try_acquire() {
+            if config.trickplay && !crate::transcode::direct_play_only()
+                && let Ok(guard) = MINIATURAS.try_acquire() {
                 let (pool, config) = (pool.clone(), config.clone());
                 tokio::spawn(async move {
                     let _guard = guard;
@@ -187,7 +188,7 @@ pub fn spawn_autoscan(pool: DbPool, config: Arc<AppConfig>, trigger: ScanTrigger
                 });
             }
             static CAPAS: Semaphore = Semaphore::const_new(1);
-            if let Ok(guard) = CAPAS.try_acquire() {
+            if !crate::transcode::direct_play_only() && let Ok(guard) = CAPAS.try_acquire() {
                 let (pool, config) = (pool.clone(), config.clone());
                 tokio::spawn(async move {
                     let _guard = guard;

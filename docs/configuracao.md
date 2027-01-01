@@ -61,6 +61,8 @@ Essa opção só muda a versão anunciada aos clientes. O painel mostra a versã
 | `RUSTYFIN_CACHE_MAX_BYTES` | `536870912` (512 MiB) | Cota flexível de miniaturas de vídeo, imagens redimensionadas e legendas extraídas. Limpeza a cada 5 minutos quando ocioso, por data de modificação; `0` desliga a limpeza |
 | `RUSTYFIN_TRICKPLAY_MAX_BYTES` | `536870912` (512 MiB) | Orçamento de novas miniaturas de avanço; conjuntos anunciados são preservados. `0` impede novas gerações |
 | `RUSTYFIN_SCAN_INTERVAL_SECS` | `300` | Scan automático periódico (`0` desliga; `POST /Library/Refresh` sempre funciona). Editável no painel |
+| `RUSTYFIN_DIRECT_PLAY_ONLY` | `false` | Modo opt-in que impede executar FFmpeg, inclusive remux/transcode, miniaturas e conversão de legendas; FFprobe continua ativo |
+| `RUSTYFIN_DB_MAX_CONNECTIONS` | `10` | Limite de conexões SQLite (2 a 10, valores inválidos usam o padrão) |
 | `RUSTYFIN_SCAN_CONCURRENCY` | núcleos (2 a 8) | Arquivos analisados em paralelo (`ffprobe`), valor explícito de 1 a 32; timeout de 60 segundos por análise |
 | `RUSTYFIN_WATCH` | `true` | Monitora as pastas por eventos do sistema de arquivos. O scan periódico continua como reserva, útil em unidades de rede |
 

@@ -34,7 +34,11 @@ on:
         type: boolean
         default: true
       linux_aarch64:
-        description: "Linux (aarch64)"
+        description: "Linux (aarch64 GNU)"
+        type: boolean
+        default: true
+      linux_aarch64_musl:
+        description: "Linux (aarch64 musl estático, v0.56+)"
         type: boolean
         default: true
       linux_armv7:
@@ -88,6 +92,7 @@ jobs:
           IN_ANDROID: ${{ inputs.android_arm64 || false }}
           IN_LINUX_X64: ${{ github.event_name == 'pull_request' || inputs.linux_x86_64 }}
           IN_LINUX_ARM64: ${{ github.event_name == 'pull_request' || inputs.linux_aarch64 }}
+          IN_LINUX_ARM64_MUSL: ${{ github.event_name == 'pull_request' || inputs.linux_aarch64_musl }}
           IN_LINUX_ARMV7: ${{ github.event_name == 'pull_request' || inputs.linux_armv7 }}
           IN_WINDOWS: ${{ inputs.windows_x86_64 || false }}
           IN_MACOS_ARM64: ${{ inputs.macos_arm64 || false }}
@@ -134,9 +139,20 @@ jobs:
             fi
           fi
 
+          # Tags antigas não incluem o smoke test nem o perfil embarcado.
+          if [ "$IN_LINUX_ARM64_MUSL" = "true" ] && ! git cat-file -e "$COMMIT_SHA:tools/ci/smoke-embedded.py"; then
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+              echo "::error::Smoke test ARM64 musl ausente."
+              exit 1
+            fi
+            echo "::notice::Tag anterior ao suporte ARM64 musl; pulando este alvo."
+            IN_LINUX_ARM64_MUSL=false
+          fi
+
           PLATAFORMAS="$(jq -nc \
             --argjson linux_x64 "$IN_LINUX_X64" \
             --argjson linux_arm64 "$IN_LINUX_ARM64" \
+            --argjson linux_arm64_musl "$IN_LINUX_ARM64_MUSL" \
             --argjson linux_armv7 "$IN_LINUX_ARMV7" \
             --argjson macos_arm64 "$IN_MACOS_ARM64" \
             --argjson macos_x64 "$IN_MACOS_X64" \
@@ -144,6 +160,7 @@ jobs:
             [
               if $linux_x64 then { nome: "linux-x86_64", os: "ubuntu-latest", target: "x86_64-unknown-linux-gnu", exe: "rustyfin", formato: "tar.gz" } else empty end,
               if $linux_arm64 then { nome: "linux-aarch64", os: "ubuntu-24.04-arm", target: "aarch64-unknown-linux-gnu", exe: "rustyfin", formato: "tar.gz" } else empty end,
+              if $linux_arm64_musl then { nome: "linux-aarch64-musl", os: "ubuntu-24.04-arm", target: "aarch64-unknown-linux-musl", exe: "rustyfin", formato: "tar.gz" } else empty end,
               if $linux_armv7 then { nome: "linux-armv7", os: "ubuntu-latest", target: "armv7-unknown-linux-musleabihf", exe: "rustyfin", formato: "tar.gz" } else empty end,
               if $macos_arm64 then { nome: "macos-arm64", os: "macos-latest", target: "aarch64-apple-darwin", exe: "rustyfin", formato: "tar.gz" } else empty end,
               if $macos_x64 then { nome: "macos-x86_64", os: "macos-latest", target: "x86_64-apple-darwin", exe: "rustyfin", formato: "tar.gz" } else empty end,
@@ -229,6 +246,19 @@ jobs:
           docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/target:/src/target" \
             -v "$RUNNER_TEMP/registry:/usr/local/cargo/registry" -w /src \
             compilador cargo +1.94.0 zigbuild --release --frozen --bin rustyfin --target ${{ matrix.target }}
+      - name: Confere ELF estático e testa Direct Play no ARM64 nativo
+        if: matrix.nome == 'linux-aarch64-musl'
+        run: |
+          BIN="target/${{ matrix.target }}/release/rustyfin"
+          cabecalho="$(LC_ALL=C readelf -h "$BIN")"
+          segmentos="$(LC_ALL=C readelf -l "$BIN")"
+          dinamico="$(LC_ALL=C readelf -d "$BIN")"
+          grep -Eq 'Machine:.*AArch64' <<< "$cabecalho"
+          if grep -Eq '(^|[[:space:]])INTERP([[:space:]]|$)' <<< "$segmentos" || grep -q '(NEEDED)' <<< "$dinamico"; then
+            echo "::error::O executável ARM64 musl depende de loader ou bibliotecas dinâmicas."
+            exit 1
+          fi
+          python3 tools/ci/smoke-embedded.py "$BIN"
       - name: Confere as informações de versão do .exe
         if: matrix.nome == 'windows-x86_64'
         shell: pwsh

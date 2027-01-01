@@ -3,6 +3,17 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.56.0] - 2027-01-01
+
+### Adicionado
+- Pacote Linux ARM64 musl estático, separado do ARM64 GNU, com verificação ELF e smoke test nativo na CI.
+- Perfil embarcado opcional: `RUSTYFIN_DIRECT_PLAY_ONLY=1` bloqueia FFmpeg (incluindo remux, transcode, preparo de versões, conversão de legendas e miniaturas), sem desativar FFprobe nem HTTP Range. O painel diferencia perfil ativo de FFmpeg ausente.
+- `RUSTYFIN_DB_MAX_CONNECTIONS` permite reduzir o pool SQLite (2 a 10, padrão 10). Exemplo leve com 4 conexões, 2 workers Tokio, 1 probe simultâneo, orçamento de cache de 64 MiB e scan sob demanda.
+- Serviço procd experimental para OpenWrt (ARM), desativado por padrão, conta não-root, armazenamento externo obrigatório e bind explícito local/LAN. Documentação e testes com procd simulado; hardware real ainda pendente.
+
+### Atualizado
+- APK Android: versionName 0.56.0 e versionCode 27, preservando a assinatura de atualização.
+
 ## [0.55.0] - 2027-01-01
 
 ### Adicionado

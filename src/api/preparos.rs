@@ -206,6 +206,9 @@ pub(super) async fn iniciar(
     Extension(preparos): Extension<Preparos>,
     Path(chave): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
+    if transcode::direct_play_only() {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
     let sugestao = {
         let mut estado = preparos.0.lock().await;
         if estado

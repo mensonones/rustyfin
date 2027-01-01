@@ -348,6 +348,13 @@ pub fn ffprobe_path() -> std::ffi::OsString {
         .map_or_else(|| "ffprobe".into(), std::path::PathBuf::into_os_string)
 }
 
+/// Perfil opt-in para aparelhos que só devem entregar mídia, sem executar FFmpeg.
+pub fn direct_play_only() -> bool {
+    std::env::var("RUSTYFIN_DIRECT_PLAY_ONLY").is_ok_and(|v| {
+        matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+    })
+}
+
 pub fn can_transcode() -> bool {
     SETTINGS.get().is_some_and(|s| s.available)
 }
@@ -415,17 +422,15 @@ pub fn dica_instalar_ffmpeg() -> &'static str {
 }
 
 pub async fn init(config: &AppConfig) {
-    let available = match Command::new(&config.ffmpeg_path)
+    let direct_only = direct_play_only();
+    let available = !direct_only && Command::new(&config.ffmpeg_path)
         .arg("-version")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
         .await
-    {
-        Ok(s) => s.success(),
-        Err(_) => false,
-    };
+        .is_ok_and(|s| s.success());
 
     let tone_mapping = if available {
         Command::new(&config.ffmpeg_path)
@@ -476,7 +481,12 @@ pub async fn init(config: &AppConfig) {
         tone_mapping,
     });
 
-    if available {
+    if direct_only {
+        info!("{}", t!(
+            "Perfil somente Direct Play: FFmpeg desativado; FFprobe continua disponível.",
+            "Direct Play only profile: FFmpeg disabled; FFprobe remains available."
+        ));
+    } else if available {
         if !tone_mapping {
             warn!("{}", t!(
                 "FFmpeg sem os filtros zscale e tonemap; conversão HDR para SDR indisponível.",

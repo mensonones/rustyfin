@@ -1165,6 +1165,8 @@ const I18N = {
   'Ajuste salvo. Reabra a reprodução no app para carregar a faixa corrigida.': 'Adjustment saved. Reopen playback in the app to load the fixed track.',
   'Ajuste removido. A faixa original voltou a ser servida.': 'Adjustment removed. The original track is served again.',
   'FFmpeg ausente': 'FFmpeg missing',
+  'Somente Direct Play': 'Direct Play only',
+  'Desativado pelo perfil': 'Disabled by profile',
   'Painel sem senha': 'Panel without password',
   '{0}, porta {1}': '{0}, port {1}',
   'Última conclusão: {0} ({1} arquivos).': 'Last completed: {0} ({1} files).',
@@ -2209,7 +2211,8 @@ const servico = (nome, estado, detalhe, classe = '') => el('div', { className: '
 // A barra do topo mostra só o que precisa de atenção; o resto fica no Diagnóstico.
 function atualizarSaude(s) {
   const itens = [];
-  if (!s.ffmpeg.available) itens.push(['bad', 'triangle-alert', t('FFmpeg ausente'), '#status']);
+  if (s.ffmpeg.directPlayOnly) itens.push(['ok', 'circle-check', t('Somente Direct Play'), '#status']);
+  else if (!s.ffmpeg.available) itens.push(['bad', 'triangle-alert', t('FFmpeg ausente'), '#status']);
   if (!s.passwordProtected) itens.push(['warn', 'triangle-alert', t('Painel sem senha'), '#users']);
   const pendentes = s.scan.signaturesPending || 0;
   if (pendentes) itens.push(['', 'loader-circle', tf(pendentes, '{0} assinatura pendente', '{0} assinaturas pendentes'), '#libs']);
@@ -2297,10 +2300,10 @@ async function atualizarStatus() {
       metrica(t('Bibliotecas'), s.libraries), metrica(t('Usuários'), s.users)),
     el('h3', { textContent: t('Serviços') }),
     el('div', { className: 'records', role: 'list' },
-      servico('FFmpeg', s.ffmpeg.available ? t('Ativo') : t('Ausente'),
+      servico('FFmpeg', s.ffmpeg.directPlayOnly ? t('Desativado pelo perfil') : s.ffmpeg.available ? t('Ativo') : t('Ausente'),
         s.ffmpeg.available ? t('Encoder {0}, até {1} transcodificações', s.ffmpeg.encoder, s.ffmpeg.maxTranscodes)
           : t('Apenas Direct Play ({0})', s.ffmpeg.path),
-        s.ffmpeg.available ? 'ok' : 'bad'),
+        s.ffmpeg.available || s.ffmpeg.directPlayOnly ? 'ok' : 'bad'),
       servico('TMDB', s.tmdb.configured ? t('Configurado') : t('Desativado'),
         t('Idioma {0}', s.tmdb.language), s.tmdb.configured ? 'ok' : 'warn'),
       servico(t('Descoberta automática'), s.discovery ? t('Ativa') : t('Desativada'),

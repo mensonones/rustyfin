@@ -185,6 +185,7 @@ straight from the row. It is the way to find a misread name or a missing cover w
 | [Users and security](docs/en/users-and-security.md) | Accounts, passwords, tokens, sessions, per-library access and what is public |
 | [Code signing and antivirus](docs/en/code-signing.md) | Why Windows may block the `.exe`, how to check the file and the signing plan |
 | [Native install](docs/en/native-install.md) | Windows, Linux and macOS without Docker: binary, ffmpeg, service, GPU and ports |
+| [OpenWrt / embedded Linux](docs/en/openwrt.md) | Experimental service, static ARM package and low-resource Direct Play profile |
 | [Server on Android](docs/en/android.md) | APK (arm64, 16 KB), native administration, catalog browsing and artwork viewer, background power profiles and watchdog recovery |
 | [Choosing a profile](docs/en/choosing-a-profile.md) | Docker or native, with or without GPU: what to measure, what to choose and the script that decides |
 | [LLM guide](docs/en/llm-guide.md) | Procedure for an AI assistant to measure the machine and recommend the profile |
