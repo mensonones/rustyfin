@@ -191,7 +191,8 @@ quem só quer assistir. Cada item é uma versão própria, com testes, documenta
 - [x] Quadros em grade (10 x 10 miniaturas de 320 px, uma a cada 10 s) gerados pelo ffmpeg em segundo plano, um título por vez
   e só sem transcodificações; `Trickplay` nos detalhes do item e `/Videos/{id}/Trickplay/{largura}/{n}.jpg`. Refeitas
   quando o arquivo muda. Ainda falta confirmar a prévia num app (Moonfin, Android TV oficial).
-- [ ] Outras larguras (por exemplo 160 px para a TV) e intervalo configurável.
+- [x] Larguras de 160/320 px e intervalos de 5 a 60 s configuráveis para novas gerações. Opção econômica no Android (desligada por padrão), sem invalidar folhas anunciadas (v0.60.0).
+- [ ] Validar prévias com o perfil econômico nos clientes físicos e medir consumo/bateria no Android.
 
 ### 5. Depois
 - [x] Coleções de filmes do TMDB como `BoxSet`, na pasta **Coleções** dos apps e agrupadas no **Acervo** do painel.
@@ -213,6 +214,7 @@ quem só quer assistir. Cada item é uma versão própria, com testes, documenta
 - [x] **0.57.0:** proteção opt-in por marcador de volume, revalidação das raízes, limpeza bloqueada em scans com erro e diagnóstico de varredura no painel web/Android.
 - [x] **0.58.0:** fallback inicial no stream progressivo, timeout e detecção de falhas, ciclo de vida HLS e nova tentativa de EVENT antes da playlist.
 - [x] **0.59.0:** benchmark nativo com fixture sintética, perfil embarcado, relatórios por fase e smoke test automatizado.
+- [x] **0.60.0:** perfil econômico opcional para miniaturas de avanço, com orçamento menor no Android e teste de dimensões reais na CI.
 - [ ] Validar fallback progressivo e reprodução remux prolongada em clientes físicos (incluindo Android com tela apagada).
 - [ ] Validar OpenWrt/ARM em hardware real: consumo, disco USB, boot, reprodução prolongada e impacto no roteamento.
 

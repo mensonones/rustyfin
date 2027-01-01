@@ -124,7 +124,7 @@ adb shell am start -n com.rustyfin.server/.MainActivity
 
 O servidor iniciará automaticamente na porta **`8097`** com as variáveis recomendadas para smartphone:
 
-- `RUSTYFIN_TRICKPLAY=0` (evita gerar centenas de miniaturas de seek em background)
+- `RUSTYFIN_TRICKPLAY=0` por padrão (evita gerar centenas de miniaturas de seek em background). Desde a v0.60.0, com o servidor parado, em **Configurações → Bateria e desempenho → Ativar miniaturas ao avançar** é possível optar por 160 px a cada 30 s e orçamento de 64 MiB para novas gerações. A opção é persistida e vale no próximo início. Mesmo nesse modo a geração pode consumir CPU/bateria e aquecer o aparelho; mantenha desativada se a prioridade for autonomia. As folhas existentes são preservadas ao desativar. Ainda é necessária validação física do consumo e da prévia no cliente.
 - `RUSTYFIN_MAX_TRANSCODES=1` (limita transcodificações simultâneas na CPU)
 - `RUSTYFIN_MEDIA_DIRS=/sdcard/Movies,/sdcard/Download` (editável pelo picker visual no app)
 

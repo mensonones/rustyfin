@@ -160,6 +160,9 @@
     <string name="encoder_mediacodec">MediaCodec (HW)</string>
     <string name="hw_accel_hint">Tests h264_mediacodec on startup and automatically falls back to libx264 if unsupported.</string>
     <string name="hw_accel_saved">Video encoder setting saved</string>
+    <string name="trickplay_mobile_hint">Optional seek thumbnails: 160 px every 30 seconds, 64 MiB generation budget. May increase power use and heat. Stop the server to change.</string>
+    <string name="trickplay_mobile_enable">Enable seek thumbnails</string>
+    <string name="trickplay_mobile_disable">Disable seek thumbnails</string>
 
     <!-- Serviço e notificação -->
     <string name="running_at">Running at %1$s</string>

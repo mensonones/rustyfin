@@ -1,4 +1,4 @@
-//! Miniaturas ao avançar (trickplay): quadros do vídeo em folhas de 10 x 10 miniaturas, uma a cada 10 segundos, que os apps
+//! Miniaturas ao avançar (trickplay): quadros do vídeo em folhas de 10 x 10 miniaturas, uma a cada 10 segundos por padrão, que os apps
 //! mostram ao arrastar a barra de progresso. O formato é o do Jellyfin: `Trickplay` nos detalhes do item e as folhas em
 //! `GET /Videos/{id}/Trickplay/{largura}/{n}.jpg`.
 //!
@@ -11,15 +11,79 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     process::Stdio,
+    sync::OnceLock,
     time::Duration,
 };
 use tokio::process::Command;
 use tracing::{info, warn};
 
-/// Largura de cada miniatura, em pixels.
+/// Largura padrão de cada miniatura, em pixels.
 pub const LARGURA: u32 = 320;
-/// Tempo entre duas miniaturas, em milissegundos.
+/// Tempo padrão entre duas miniaturas, em milissegundos.
 pub const INTERVALO_MS: u32 = 10_000;
+/// Perfil econômico ou padrão, usado apenas nas novas gerações.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Perfil {
+    largura: u32,
+    intervalo_ms: u32,
+}
+
+impl Default for Perfil {
+    fn default() -> Self {
+        Self { largura: LARGURA, intervalo_ms: INTERVALO_MS }
+    }
+}
+
+impl Perfil {
+    fn de_valores(largura: Option<&str>, intervalo_secs: Option<&str>) -> Self {
+        let largura_valida = largura.and_then(|v| v.trim().parse::<u32>().ok())
+            .filter(|v| matches!(*v, 160 | 320));
+        let intervalo_valido = intervalo_secs.and_then(|v| v.trim().parse::<u32>().ok())
+            .filter(|v| (5..=60).contains(v));
+        if largura.is_some() && largura_valida.is_none() {
+            warn!("{}", t!(
+                "RUSTYFIN_TRICKPLAY_WIDTH inválida; usando 320.",
+                "Invalid RUSTYFIN_TRICKPLAY_WIDTH; using 320.",
+            ));
+        }
+        if intervalo_secs.is_some() && intervalo_valido.is_none() {
+            warn!("{}", t!(
+                "RUSTYFIN_TRICKPLAY_INTERVAL_SECS inválido; usando 10.",
+                "Invalid RUSTYFIN_TRICKPLAY_INTERVAL_SECS; using 10.",
+            ));
+        }
+        Self {
+            largura: largura_valida.unwrap_or(LARGURA),
+            intervalo_ms: intervalo_valido.map_or(INTERVALO_MS, |s| s * 1000),
+        }
+    }
+
+    fn atual() -> Self {
+        static PERFIL: OnceLock<Perfil> = OnceLock::new();
+        *PERFIL.get_or_init(|| Self::de_valores(
+            std::env::var("RUSTYFIN_TRICKPLAY_WIDTH").ok().as_deref(),
+            std::env::var("RUSTYFIN_TRICKPLAY_INTERVAL_SECS").ok().as_deref(),
+        ))
+    }
+
+    /// Arredonda para o múltiplo de dois mais próximo, como scale=largura:-2 do FFmpeg.
+    fn altura(self, video_largura: Option<i32>, video_altura: Option<i32>) -> u32 {
+        match (video_largura, video_altura) {
+            (Some(l), Some(a)) if l > 0 && a > 0 => {
+                let metade = (f64::from(self.largura) * f64::from(a) / f64::from(l) / 2.0)
+                    .round() as u32;
+                metade.clamp(1, u32::MAX / 2) * 2
+            }
+            _ => self.largura * 9 / 16,
+        }
+    }
+
+    fn contar(self, duracao_ticks: i64) -> u32 {
+        let ms = u64::try_from(duracao_ticks / 10_000).unwrap_or(0);
+        u32::try_from(ms / u64::from(self.intervalo_ms)).unwrap_or(u32::MAX).max(1)
+    }
+}
+
 /// Colunas e linhas de miniaturas por folha.
 pub const GRADE: u32 = 10;
 /// Vídeos mais curtos que isto não ganham miniaturas (2 minutos, em ticks de 100 ns).
@@ -40,22 +104,15 @@ pub struct Info {
     pub bandwidth: u64,
 }
 
-/// Altura da miniatura para a largura fixa, mantendo a proporção do vídeo e sempre par (o ffmpeg exige).
+/// Altura da miniatura para a largura padrão, mantendo a proporção e sempre par.
 pub fn altura_para(video_largura: Option<i32>, video_altura: Option<i32>) -> u32 {
-    match (video_largura, video_altura) {
-        (Some(l), Some(a)) if l > 0 && a > 0 => {
-            let a = (f64::from(LARGURA) * f64::from(a) / f64::from(l)).round() as u32;
-            a.max(2).div_ceil(2) * 2
-        }
-        _ => 180,
-    }
+    Perfil::default().altura(video_largura, video_altura)
 }
 
 /// Quantas miniaturas o vídeo tem: uma por intervalo completo (o ffmpeg entrega de 0 a 1 a menos, conforme onde caem os
 /// quadros-chave; a diferença é só uma célula em branco no fim da última folha).
 pub fn contar_miniaturas(duracao_ticks: i64) -> u32 {
-    let ms = u64::try_from(duracao_ticks / 10_000).unwrap_or(0);
-    u32::try_from(ms / u64::from(INTERVALO_MS)).unwrap_or(u32::MAX).max(1)
+    Perfil::default().contar(duracao_ticks)
 }
 
 /// Pasta das folhas de um título para uma largura.
@@ -70,7 +127,12 @@ pub fn arquivo_da_folha(cache: &Path, id: &str, largura: u32, n: u32) -> Option<
 
 /// Os argumentos do ffmpeg que escrevem as folhas `0.jpg`, `1.jpg`... em `saida`.
 pub fn argumentos_ffmpeg(entrada: &Path, saida: &Path) -> Vec<String> {
-    let filtro = format!("fps=1000/{INTERVALO_MS},scale={LARGURA}:-2,tile={GRADE}x{GRADE}");
+    argumentos_do_perfil(entrada, saida, Perfil::default())
+}
+
+fn argumentos_do_perfil(entrada: &Path, saida: &Path, perfil: Perfil) -> Vec<String> {
+    let Perfil { largura, intervalo_ms } = perfil;
+    let filtro = format!("fps=1000/{intervalo_ms},scale={largura}:-2,tile={GRADE}x{GRADE}");
     [
         "-nostdin", "-v", "error", "-y", "-threads", "1", "-skip_frame", "nokey", "-i",
     ]
@@ -96,15 +158,15 @@ pub fn argumentos_ffmpeg(entrada: &Path, saida: &Path) -> Vec<String> {
 
 /// `Info` de uma pasta de folhas já gerada. Largura de banda como o Jellyfin: a maior folha, em bits por segundo de vídeo
 /// que ela cobre.
-fn descrever(altura: u32, miniaturas: u32, maior_folha_bytes: u64) -> Info {
-    let segundos = f64::from(GRADE * GRADE * INTERVALO_MS) / 1000.0;
+fn descrever(perfil: Perfil, altura: u32, miniaturas: u32, maior_folha_bytes: u64) -> Info {
+    let segundos = f64::from(GRADE * GRADE * perfil.intervalo_ms) / 1000.0;
     Info {
-        width: LARGURA,
+        width: perfil.largura,
         height: altura,
         tile_width: GRADE,
         tile_height: GRADE,
         thumbnail_count: miniaturas,
-        interval: INTERVALO_MS,
+        interval: perfil.intervalo_ms,
         bandwidth: ((maior_folha_bytes as f64 * 8.0) / segundos).ceil() as u64,
     }
 }
@@ -119,6 +181,12 @@ impl From<String> for FalhaGeracao {
     fn from(erro: String) -> Self { Self::Erro(erro) }
 }
 
+#[derive(Clone, Copy)]
+struct Limites {
+    perfil: Perfil,
+    bytes: u64,
+}
+
 /// Gera as folhas de um título numa pasta temporária e a põe no lugar de uma vez.
 pub async fn gerar(
     cache: &Path,
@@ -129,7 +197,7 @@ pub async fn gerar(
     video_altura: Option<i32>,
 ) -> Result<Info, String> {
     gerar_limitada(cache, id, entrada, duracao_ticks, (video_largura, video_altura),
-        &Recursos::new(false), u64::MAX)
+        &Recursos::new(false), Limites { perfil: Perfil::atual(), bytes: u64::MAX })
         .await.map(|(info, _)| info).map_err(|e| match e {
             FalhaGeracao::Erro(e) => e,
             FalhaGeracao::Ocupado => t!("Geração adiada", "Generation postponed").into(),
@@ -154,8 +222,9 @@ async fn gerar_limitada(
     duracao_ticks: i64,
     dimensoes: (Option<i32>, Option<i32>),
     recursos: &Recursos,
-    restante: u64,
+    limites: Limites,
 ) -> Result<(Info, u64), FalhaGeracao> {
+    let Limites { perfil, bytes: restante } = limites;
     let temporaria = cache.join("trickplay").join(format!(".gerando-{id}"));
     let _ = tokio::fs::remove_dir_all(&temporaria).await;
     tokio::fs::create_dir_all(&temporaria).await.map_err(|e| tf!(
@@ -164,7 +233,7 @@ async fn gerar_limitada(
     ))?;
 
     let ffmpeg = Command::new(transcode::ffmpeg_path())
-        .args(argumentos_ffmpeg(entrada, &temporaria))
+        .args(argumentos_do_perfil(entrada, &temporaria, perfil))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -217,7 +286,7 @@ async fn gerar_limitada(
         let _ = tokio::fs::remove_dir_all(&temporaria).await;
         return Err(FalhaGeracao::SemEspaco);
     }
-    let miniaturas = contar_miniaturas(duracao_ticks);
+    let miniaturas = perfil.contar(duracao_ticks);
     if folhas == 0 || folhas < miniaturas.div_ceil(GRADE * GRADE) {
         let _ = tokio::fs::remove_dir_all(&temporaria).await;
         let esperadas = miniaturas.div_ceil(GRADE * GRADE);
@@ -227,7 +296,7 @@ async fn gerar_limitada(
         ).into());
     }
 
-    let destino = pasta(cache, id, LARGURA);
+    let destino = pasta(cache, id, perfil.largura);
     let _ = tokio::fs::remove_dir_all(&destino).await;
     if let Some(pai) = destino.parent() {
         tokio::fs::create_dir_all(pai).await.map_err(|e| e.to_string())?;
@@ -236,7 +305,8 @@ async fn gerar_limitada(
         "não moveu as folhas: {e}",
         "could not move the sheets: {e}",
     ))?;
-    Ok((descrever(altura_para(dimensoes.0, dimensoes.1), miniaturas, maior), total))
+    let altura = perfil.altura(dimensoes.0, dimensoes.1);
+    Ok((descrever(perfil, altura, miniaturas, maior), total))
 }
 
 type Pendente = (String, String, i64, Option<i32>, Option<i32>);
@@ -275,6 +345,7 @@ pub async fn gerar_pendentes_com_recursos(pool: &DbPool, cache: &Path, recursos:
     if !transcode::can_transcode() {
         return;
     }
+    let perfil = Perfil::atual();
     let limite = crate::cache::limite_trickplay();
     if limite == 0 {
         return;
@@ -305,11 +376,12 @@ pub async fn gerar_pendentes_com_recursos(pool: &DbPool, cache: &Path, recursos:
             "Seek thumbnails: generating for {caminho}",
         ));
         let (json, resultado) = match gerar_limitada(
-            cache, &id, Path::new(&caminho), duracao, (largura, altura), recursos, limite - usados,
+            cache, &id, Path::new(&caminho), duracao, (largura, altura), recursos,
+            Limites { perfil, bytes: limite - usados },
         ).await {
             Ok((i, bytes)) => {
                 usados = usados.saturating_add(bytes);
-                (HashMap::from([(LARGURA.to_string(), i)]), None)
+                (HashMap::from([(i.width.to_string(), i)]), None)
             }
             Err(FalhaGeracao::Ocupado) => {
                 info!("{}", t!("Trickplay adiado durante reprodução.", "Trickplay postponed during playback."));
@@ -395,8 +467,74 @@ mod tests {
     }
 
     #[test]
+    fn perfil_valida_largura_e_intervalo_independentemente() {
+        assert_eq!(Perfil::de_valores(None, None), Perfil::default());
+        assert_eq!(Perfil::de_valores(Some("160"), Some("30")),
+            Perfil { largura: 160, intervalo_ms: 30_000 });
+        assert_eq!(Perfil::de_valores(Some(" 160 "), Some("60")).intervalo_ms, 60_000);
+        assert_eq!(Perfil::de_valores(Some("320"), Some("5")).intervalo_ms, 5_000);
+        for ruim in ["0", "80", "9999", "-1", "abc", "4294967296"] {
+            assert_eq!(Perfil::de_valores(Some(ruim), Some("30")).largura, 320);
+        }
+        for ruim in ["0", "4", "61", "-1", "abc", "4294967296"] {
+            let perfil = Perfil::de_valores(Some("160"), Some(ruim));
+            assert_eq!((perfil.largura, perfil.intervalo_ms), (160, 10_000));
+        }
+    }
+
+    #[test]
+    fn perfil_economico_alinha_argumentos_dimensoes_e_metadados() {
+        let perfil = Perfil { largura: 160, intervalo_ms: 30_000 };
+        assert_eq!(perfil.altura(Some(1920), Some(1080)), 90);
+        assert_eq!(perfil.altura(Some(720), Some(480)), 106);
+        assert_eq!(perfil.altura(Some(1920), Some(800)), 66);
+        assert_eq!(perfil.altura(None, None), 90);
+        let args = argumentos_do_perfil(Path::new("filme.mp4"), Path::new("saida"), perfil);
+        assert!(args.iter().any(|a| a == "fps=1000/30000,scale=160:-2,tile=10x10"));
+        let info = descrever(perfil, 90, perfil.contar(7_200 * 10_000_000), 250_000);
+        assert_eq!((info.width, info.height, info.interval, info.thumbnail_count),
+            (160, 90, 30_000, 240));
+        assert_eq!(info.bandwidth, 667);
+        let json = serde_json::to_string(&HashMap::from([("160", info.clone())])).unwrap();
+        assert_eq!(anuncio("abc", Some(&json)).unwrap()["abc"]["160"], info);
+    }
+
+    // Executado separadamente na CI depois de instalar FFmpeg/FFprobe.
+    #[tokio::test]
+    #[ignore = "requer FFmpeg e FFprobe reais"]
+    async fn gera_folha_economica_com_ffmpeg_real() {
+        let cache = std::env::temp_dir().join(format!("rustyfin-trickplay-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&cache).await.unwrap();
+        let entrada = cache.join("sintetico.mp4");
+        let status = Command::new("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i",
+                "testsrc2=size=720x480:rate=1", "-t", "122", "-c:v", "libx264",
+                "-g", "1", "-threads", "1", "-preset", "ultrafast", "-pix_fmt", "yuv420p"])
+            .arg(&entrada).status().await.unwrap();
+        assert!(status.success());
+        let perfil = Perfil { largura: 160, intervalo_ms: 30_000 };
+        let Ok((info, bytes)) = gerar_limitada(
+            &cache, "abc", &entrada, 1_220_000_000, (Some(720), Some(480)),
+            &Recursos::new(false), Limites { perfil, bytes: 64 * 1024 * 1024 },
+        ).await else {
+            panic!("falha ao gerar folha econômica");
+        };
+        assert_eq!((info.width, info.height, info.interval, info.thumbnail_count),
+            (160, 106, 30_000, 4));
+        assert!(bytes > 0);
+        let folha = arquivo_da_folha(&cache, "abc", 160, 0).unwrap();
+        let probe = Command::new("ffprobe")
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries",
+                "stream=width,height", "-of", "csv=p=0"])
+            .arg(folha).output().await.unwrap();
+        assert!(probe.status.success());
+        assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "1600,1060");
+        tokio::fs::remove_dir_all(cache).await.unwrap();
+    }
+
+    #[test]
     fn info_no_formato_do_jellyfin_e_anuncio_por_fonte_de_midia() {
-        let info = descrever(180, 721, 250_000);
+        let info = descrever(Perfil::default(), 180, 721, 250_000);
         assert_eq!((info.width, info.height, info.tile_width, info.tile_height, info.interval), (320, 180, 10, 10, 10_000));
         assert_eq!(info.bandwidth, 2_000); // 250 kB * 8 em 1.000 s de vídeo por folha
         let json = serde_json::to_string(&HashMap::from([("320".to_string(), info.clone())])).unwrap();

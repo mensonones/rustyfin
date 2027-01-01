@@ -258,9 +258,24 @@ Users who chose nothing get Japanese audio and Portuguese subtitles (Smart) in [
 ## Seek thumbnails (trickplay)
 
 When dragging the progress bar, the Jellyfin apps show the scene at each position. Rustyfin generates these thumbnails on
-its own: **one every 10 seconds**, 320 pixels wide, in sheets of 10 x 10 thumbnails (JPEG), stored in
-`<cache>/trickplay/<id>/320/`. The item details announce them in `Trickplay`, and the sheets are served at
-`GET /Videos/{id}/Trickplay/320/{n}.jpg`.
+its own: by default, **one every 10 seconds**, 320 pixels wide, in sheets of 10 x 10 thumbnails (JPEG), stored in
+`<cache>/trickplay/<id>/<width>/`. Item details announce the actual width and interval in `Trickplay`;
+sheets are served at `GET /Videos/{id}/Trickplay/{width}/{n}.jpg`.
+
+Starting with v0.60.0, new generations can use a smaller profile (for instance, on a Linux NAS):
+
+```sh
+RUSTYFIN_TRICKPLAY_WIDTH=160
+RUSTYFIN_TRICKPLAY_INTERVAL_SECS=30
+RUSTYFIN_TRICKPLAY_MAX_BYTES=67108864
+```
+
+Configure these variables in the service environment (in Docker, in `.env`) and restart the server. Accepted
+widths are 160 and 320 px and whole-second intervals range from 5 to 60. Invalid values fall back to their defaults.
+A 160 px thumbnail has about a quarter of the pixels at the same aspect ratio; at 30 s, there are a third as
+many thumbnails as at 10 s. Actual storage/CPU savings depend on the video and compression and have not been
+measured on devices. Previously advertised sets remain valid with their original parameters; changing settings
+does not trigger regeneration. Direct Play only mode prevents new generations even with these options.
 
 - **In the background and without getting in the way of viewers:** after each scan, the server generates the pending
   titles **one at a time**, with a single ffmpeg thread (keyframes only, which is fast), and **waits while any transcode
@@ -269,7 +284,8 @@ its own: **one every 10 seconds**, 320 pixels wide, in sheets of 10 x 10 thumbna
   Videos under two minutes get no thumbnails.
 - **Always in sync with the file:** if the file is replaced (different size or duration), the sheets are deleted and
   redone; if it only moved folders, they are kept. Folders of titles that no longer exist are cleaned up.
-- **Space:** about 3 to 8 MB per hour of video, depending on the content. `RUSTYFIN_TRICKPLAY=0` turns generation off.
+- **Space:** about 3 to 8 MB per hour of video in the default profile, depending on content. The quota limits
+  new generation without deleting existing sets. `RUSTYFIN_TRICKPLAY=0` turns generation off.
 - A title where ffmpeg failed (or without video) stays without thumbnails until the file changes; the reason shows up in
   the log as seek thumbnails not generated.
 

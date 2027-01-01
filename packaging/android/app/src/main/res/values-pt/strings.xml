@@ -158,6 +158,9 @@
     <string name="encoder_mediacodec">MediaCodec (HW)</string>
     <string name="hw_accel_hint">Testa h264_mediacodec na inicialização e volta automaticamente para libx264 se não suportado.</string>
     <string name="hw_accel_saved">Configuração de encoder salva</string>
+    <string name="trickplay_mobile_hint">Miniaturas opcionais ao avançar: 160 px a cada 30 segundos, cota de geração de 64 MiB. Pode aumentar consumo e aquecimento. Pare o servidor para alterar.</string>
+    <string name="trickplay_mobile_enable">Ativar miniaturas ao avançar</string>
+    <string name="trickplay_mobile_disable">Desativar miniaturas ao avançar</string>
 
     <!-- Serviço e notificação -->
     <string name="running_at">Rodando em %1$s</string>

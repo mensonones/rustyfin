@@ -33,6 +33,11 @@ services:
       - RUSTYFIN_OPENSUBTITLES_PASSWORD=${RUSTYFIN_OPENSUBTITLES_PASSWORD:-}
       # Idioma das mensagens do servidor: inglês por padrão; pt-BR para português.
       - RUSTYFIN_LANG=${RUSTYFIN_LANG:-}
+      # Miniaturas ao avançar: perfil padrão ou econômico (160 px, a cada 30 s).
+      - RUSTYFIN_TRICKPLAY=${RUSTYFIN_TRICKPLAY:-1}
+      - RUSTYFIN_TRICKPLAY_WIDTH=${RUSTYFIN_TRICKPLAY_WIDTH:-320}
+      - RUSTYFIN_TRICKPLAY_INTERVAL_SECS=${RUSTYFIN_TRICKPLAY_INTERVAL_SECS:-10}
+      - RUSTYFIN_TRICKPLAY_MAX_BYTES=${RUSTYFIN_TRICKPLAY_MAX_BYTES:-536870912}
       - RUST_LOG=rustyfin=info,tower_http=debug
     # Aceleração por hardware (GPU Intel ou AMD, Linux): rode `sh tools/gpu-setup.sh` uma vez. Ele detecta a GPU e o
     # grupo `render` do host e grava no `.env` (RENDER_GID e COMPOSE_FILE com docker-compose.gpu.yml); depois basta
