@@ -1708,7 +1708,7 @@ async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
     assert!(lista.as_array().unwrap().iter().all(|s| s["playback"].is_null()));
 
     let relato = json!({
-        "ItemId": item, "PlaySessionId": sessao, "PositionTicks": 100000000,
+        "ItemId": item, "PlaySessionId": sessao, "PositionTicks": 100_000_000,
         "IsPaused": false,
     });
     assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing", Some(&token),
@@ -1732,7 +1732,7 @@ async fn painel_monitora_reproducao_sem_confundir_plano_com_stream() {
     assert_eq!(a["playback"]["protocolo"], "HTTP");
 
     let pausa = json!({
-        "ItemId": item, "PlaySessionId": sessao, "PositionTicks": 200000000,
+        "ItemId": item, "PlaySessionId": sessao, "PositionTicks": 200_000_000,
         "IsPaused": true, "PlayMethod": "Transcode",
     });
     assert_eq!(call(&s.app, Method::POST, "/Sessions/Playing/Progress", Some(&token),
