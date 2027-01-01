@@ -158,6 +158,34 @@ As prioridades da fase atual estão em [Foco em reprodução](#-foco-em-reprodu�
   dispositivos locais, com orçamento de disco, pausa durante reprodução e originais preservados.
 - [x] ~~**Busca local de cenas com proteção contra spoilers.**~~ Removida na 0.29.0, para manter o foco na reprodução.
 
+## Planejamento após a v0.60.0
+
+A próxima etapa prioriza a experiência de reprodução, principalmente séries e animes. As versões e a ordem
+abaixo são propostas, condicionadas à validação dos clientes e à manutenção da filosofia de baixo consumo.
+Nenhum dos itens abaixo está implementado ainda.
+
+| Versão prevista | Entrega | Prioridade |
+| --- | --- | --- |
+| v0.61.0 | Edição manual de segmentos de abertura, recapitulação e créditos pelo painel; preservar capítulos existentes | Alta |
+| v0.62.0 | Detectar aberturas recorrentes por temporada usando áudio local, em segundo plano e apenas quando ocioso | Alta |
+| v0.63.0 | Detecção de créditos e revisão manual de segmentos | Média |
+| v0.64.0 | Download automático de legendas nos idiomas preferidos, respeitando cotas dos provedores | Média |
+| v0.65.0 | Playlists e coleções personalizadas | Média |
+| v0.66.0 | SyncPlay: sincronização de reprodução entre clientes compatíveis | Baixa |
+
+### Validação em paralelo
+
+- [ ] Testar a v0.60.0 em Android (servidor com tela apagada) e TV Samsung/Tizen: Direct Play, remux, seek,
+  pular segmentos, quedas de rede e consumo de bateria/temperatura. Confirmar também a prévia econômica.
+- [ ] Realizar rodadas nativas de 8/24 horas e atualizar o comparativo de desempenho com versões fixadas;
+  separar resultados sintéticos de reprodução real.
+- [ ] Testar OpenWrt/ARM em hardware real (Direct Play, disco USB, boot e impacto no roteamento).
+- [ ] Validar GPU NVIDIA/NVENC e VAAPI em hardware compatível e continuar verificando a CI e a cadeia de suprimentos.
+- [ ] Ampliar testes de compatibilidade com Moonfin, Swiftfin, Findroid e outros clientes Jellyfin.
+
+A detecção automática será local, opcional e com limites de recursos. A integração será validada em clientes
+compatíveis com `MediaSegments`, sem prometer exibição de botões em clientes que não os implementam.
+
 ## 🎯 Foco em reprodução (prioridades)
 
 Levantamento (novembro de 2026) do que Jellyfin, Plex e Emby oferecem e o Rustyfin ainda não tem, ordenado pelo valor para
