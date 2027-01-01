@@ -7,6 +7,19 @@ com o *harness* que está em [`tools/bench/`](../tools/bench/README.md) e os res
 [`tools/bench/results/`](../tools/bench/results/). Os números são de uma máquina e de uma rodada completa, não um estudo
 estatístico: leia as [ressalvas](#ressalvas) antes de citá-los.
 
+## Benchmark nativo (v0.59.0+)
+
+O [harness nativo](../tools/bench/README.md#benchmark-nativo-e-estabilidade-v0590) complementa
+o comparativo Docker: usa mídia sintética e dados temporários, valida HTTP Range, remux e
+transcode HLS e stream progressivo, verifica limpeza de sessões e salva métricas JSON
+em repouso, carga e recuperação. Tem um perfil Direct Play para dispositivos embarcados.
+
+É possível executar ciclos durante 8 ou 24 horas. A CI cobre apenas uma rodada curta;
+não há novos números comparativos nesta versão, limites universais de memória/latência,
+nem confirmação de estabilidade em Android/OpenWrt. As medições são do processo servidor
+(CPU/RSS não incluem FFmpeg); ciclos sintéticos não equivalem a reprodução real contínua.
+Os resultados históricos abaixo continuam sendo os das versões mencionadas.
+
 ## Resumo
 
 Mesma biblioteca (18 vídeos reais, ~30 GB), um sistema por vez, em dois perfis de container: **folgado** (4 CPUs,

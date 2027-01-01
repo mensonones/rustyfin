@@ -121,6 +121,8 @@
 - [x] *Seek* livre em HLS: na transcodificação completa a playlist é VOD (todos os segmentos de 6 s, com `ENDLIST`) e os segmentos são gerados sob demanda; ao avançar ou voltar além do que o ffmpeg vai gerar, ele é reiniciado no segmento pedido (`-ss`, `-start_number` e `-output_ts_offset` mantêm a linha do tempo). Validado no Docker com TS e fMP4, com e sem ABR. Com vídeo copiado (*remux*) os cortes dependem dos quadros-chave e a playlist continua `EVENT`.
 - Validação manual opcional: testar HLS no Swiftfin e em outros clientes, incluindo o avanço no vídeo em uma TV Samsung.
 - [x] Desempenho: o benchmark ([docs/desempenho.md](docs/desempenho.md)) apontou a varredura com hash de arquivo inteiro (v0.17.3), as sessões HLS simultâneas e a velocidade de transcodificação (v0.17.4) e o reinício lento por falta de tratamento do `SIGTERM` (v0.17.5); todos corrigidos. O Rustyfin só empata na transcodificação com 4 sessões e 4 CPUs.
+- [x] Harness nativo reproduzível com mídia sintética, HTTP Range byte a byte, HLS/remux/transcode, stream progressivo e diagnóstico por fase. Rodadas curtas na CI, relatórios JSON e perfil Direct Play embarcado (v0.59.0).
+- [ ] Executar as rodadas prolongadas (8 e 24 h) e comparar uso de recursos/latência em Linux ARM64; validar reprodução real com tela apagada no Android e hardware OpenWrt. Publicar resultados com versões e configuração, sem extrapolar o teste sintético.
 - [x] Legendas: as de texto (SRT, ASS, mov_text, WebVTT) são extraídas pelo ffmpeg para `/Videos/{id}/{src}/Subtitles/{n}/[{ticks}/]Stream.{srt|vtt|ass}` (com cache) e anunciadas como `External` no `PlaybackInfo`; as de imagem (PGS/DVD) são queimadas no vídeo (transcode com *overlay*, ainda sem teste com arquivo real).
 - [x] Legendas externas ao lado do vídeo (`Filme.srt` para `Filme.mkv`): detectadas na varredura e anunciadas como `External` nos detalhes do item e no `PlaybackInfo`.
 - [x] HLS em fMP4 quando o perfil do cliente solicita MP4 com protocolo HLS. Perfis HLS sem essa opção usam segmentos MPEG-TS.
@@ -210,6 +212,7 @@ quem só quer assistir. Cada item é uma versão própria, com testes, documenta
 - [x] **0.56.0:** build ARM64 musl, perfil de baixo consumo e serviço OpenWrt experimental.
 - [x] **0.57.0:** proteção opt-in por marcador de volume, revalidação das raízes, limpeza bloqueada em scans com erro e diagnóstico de varredura no painel web/Android.
 - [x] **0.58.0:** fallback inicial no stream progressivo, timeout e detecção de falhas, ciclo de vida HLS e nova tentativa de EVENT antes da playlist.
+- [x] **0.59.0:** benchmark nativo com fixture sintética, perfil embarcado, relatórios por fase e smoke test automatizado.
 - [ ] Validar fallback progressivo e reprodução remux prolongada em clientes físicos (incluindo Android com tela apagada).
 - [ ] Validar OpenWrt/ARM em hardware real: consumo, disco USB, boot, reprodução prolongada e impacto no roteamento.
 

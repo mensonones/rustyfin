@@ -7,6 +7,20 @@ Comparison measured on **November 17 and 18, 2026** with Rustyfin **v0.17.5** an
 [`tools/bench/results/`](../../tools/bench/results/). The numbers come from one machine and one full run, not a
 statistical study: read the [caveats](#caveats) before quoting them.
 
+## Native benchmark (v0.59.0+)
+
+The [native harness](../../tools/bench/README.md#benchmark-nativo-e-estabilidade-v0590)
+complements the Docker comparison: it uses synthetic media and temporary data, checks
+HTTP Range, HLS remux/transcode and progressive streaming, verifies session cleanup,
+and records JSON measurements during idle, load and recovery. It also offers an
+embedded Direct Play profile.
+
+Runs can repeat cycles for 8 or 24 hours. CI only runs a short smoke test; there are no new
+comparative numbers, universal memory/latency limits, or verified Android/OpenWrt stability
+claims in this release. CPU/RSS measure the server process, excluding FFmpeg. Synthetic cycles
+do not represent uninterrupted real-world playback. Historical results below still apply
+to the versions stated above.
+
 ## Summary
 
 Same library (18 real videos, ~30 GB), one system at a time, in two container profiles: **roomy** (4 CPUs, 4 GB) and

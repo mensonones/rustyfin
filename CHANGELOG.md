@@ -3,6 +3,16 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versionamento [SemVer](https://semver.org/lang/pt-BR/) (na série 0.x, mudanças incompatíveis sobem o MINOR).
 
+## [0.59.0] - 2027-01-01
+
+### Adicionado
+- Benchmark nativo isolado (`tools/bench/native.py`): mídia sintética, verificação de integridade HTTP Range, tempo de início de remux/transcode HLS, streaming progressivo e encerramento das sessões.
+- Teste prolongado configurável com diagnósticos de memória, CPU do processo e cache em repouso, carga e recuperação; relatórios JSON incrementais, percentis com janela limitada e perfil embarcado Direct Play.
+- Testes do harness e smoke test com FFmpeg real na CI; sem novas dependências do servidor. As medições de 8/24 horas e em hardware Android/OpenWrt permanecem pendentes.
+
+### Atualizado
+- APK Android: versionName 0.59.0 e versionCode 30.
+
 ## [0.58.0] - 2027-01-01
 
 ### Corrigido
